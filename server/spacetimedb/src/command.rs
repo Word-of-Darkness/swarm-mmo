@@ -2307,6 +2307,7 @@ pub fn set_upgrade_automation_bulk(
 pub(crate) const GIFT_KIND_PLANET: u8 = balance::GIFT_KIND_PLANET;
 pub(crate) const GIFT_KIND_SUN: u8 = balance::GIFT_KIND_SUN;
 pub(crate) const GIFT_KIND_BLACK_HOLE: u8 = balance::GIFT_KIND_BLACK_HOLE;
+pub(crate) const GIFT_KIND_BASE: u8 = balance::GIFT_KIND_BASE;
 
 /// Master switch for the whole gifting mechanic. Flip to `true` (together with
 /// `GIFTING_ENABLED` in `client/src/gifting.ts`) to bring it back.
@@ -2337,7 +2338,7 @@ pub fn give_bodies(
     }
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
-    if !matches!(kind, GIFT_KIND_PLANET | GIFT_KIND_SUN | GIFT_KIND_BLACK_HOLE) {
+    if !matches!(kind, GIFT_KIND_PLANET | GIFT_KIND_SUN | GIFT_KIND_BLACK_HOLE | GIFT_KIND_BASE) {
         return Err("Unknown body kind".to_string());
     }
     bulk_len_valid(body_ids.len())?;
@@ -2362,6 +2363,7 @@ pub fn give_bodies(
         let result = match kind {
             GIFT_KIND_PLANET => give_planet_as(ctx, sender, to, id),
             GIFT_KIND_SUN => give_sun_as(ctx, sender, to, id),
+            GIFT_KIND_BASE => give_base_as(ctx, sender, to, id),
             _ => give_black_hole_as(ctx, sender, to, id),
         };
         match result {

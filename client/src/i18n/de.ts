@@ -700,6 +700,12 @@ export const de: Catalog = {
   "rim.zoomOut": "Raus",
   "canvas.zoomInHelp": "Vergrössern. Gedrückt halten, um weiter zu zoomen.",
   "canvas.zoomOutHelp": "Verkleinern. Gedrückt halten, um weiter zu zoomen.",
+  "canvas.baseUnclaimed": "herrenlos",
+  "canvas.raiseBaseTitle": "Basis errichten?",
+  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
+    `Damit entsteht auf dieser Zelle eine neutrale Basis mit ${f.n(garrison)} Supersonden. Das kostet nichts und gehört niemandem. Sie einzunehmen ist ein gewöhnlicher Angriff und kostet rund ${f.n(probes)} Sonden: das kann jede Person, auch wer sie nicht errichtet hat.`,
+  "canvas.raiseBaseConfirm": "Errichten",
+  "flash.raiseNoModifiers": "Eine Basis zu errichten verbraucht keine Sonden. Ohne Taste loslassen.",
   "canvas.collapseBlackHole": "Schwarzes Loch kollabieren lassen",
   "canvas.collapseWarning":
     "Das zerstört die ganze Galaxie — jeden Planeten und jede Sonne darin, deine eigenen eingeschlossen.",

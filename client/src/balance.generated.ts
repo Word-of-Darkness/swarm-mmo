@@ -156,6 +156,29 @@ export const TECH_TERRAFORMING_PER_LEVEL: number = 0.005;
  */
 export const TECH_NAVIGATION_PER_LEVEL: number = 0.005;
 
+/**
+ * Superprobes a freshly raised neutral base holds. Doing two jobs at once: it is the entry
+ * price of a base, since raising one is free and beating this garrison is the only cost, and
+ * it is what keeps the upgrade curve worth climbing. Below roughly 67000 the cheapest energy
+ * stops being a level-10 base and slides down the curve, leaving the top levels dead. Not a
+ * free difficulty dial.
+ */
+export const BASE_NEUTRAL_GARRISON: number = 100000;
+
+/**
+ * Superprobes to upgrade a base are this times the level squared. A separate leaf from
+ * PLANET_UPGRADE_COST_PER_LEVEL: same number today, different currency, which is what makes it
+ * a hundred times the real cost.
+ */
+export const BASE_UPGRADE_COST_PER_LEVEL: number = 100;
+
+/**
+ * Energy a base pays per minute per level. Upkeep is also the level, so at 1 this is one
+ * superprobe burned for one energy paid. The only dial on how much energy a base network can
+ * ever produce.
+ */
+export const BASE_ENERGY_PER_LEVEL: number = 1;
+
 export const SWARM_SPEED_RIM: number = 4;
 
 /** Speed at the core is RIM - RANGE, so it is not authored separately. */
@@ -403,11 +426,12 @@ export const BULK_KIND_SUN_BLACK_HOLE: number = 3;
 
 // ── giftKind ─────────────────────────────────────────────────────────────────────
 
-/** The three body kinds `give_bodies` takes on the wire. */
+/** The body kinds `give_bodies` takes on the wire. */
 
 export const GIFT_KIND_PLANET: number = 0;
 export const GIFT_KIND_SUN: number = 1;
 export const GIFT_KIND_BLACK_HOLE: number = 2;
+export const GIFT_KIND_BASE: number = 3;
 
 // ── quest ─────────────────────────────────────────────────────────────────────
 
@@ -453,3 +477,5 @@ export const LOG_TYPE_METEORITE: string = "meteorite";
 export const LOG_TYPE_REFERRAL: string = "referral";
 export const LOG_TYPE_GAVE: string = "gave";
 export const LOG_TYPE_RECEIVED: string = "received";
+export const LOG_TYPE_BASE_RAISED: string = "base_raised";
+export const LOG_TYPE_BASE_LOST: string = "base_lost";

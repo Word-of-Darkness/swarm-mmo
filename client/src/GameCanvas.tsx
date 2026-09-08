@@ -30,7 +30,9 @@ import {
   TEXT_COLOR,
   FONT_FAMILY,
   MAX_LEVEL,
+  BASE_NEUTRAL_GARRISON,
   PLANET_RADIUS,
+  SUPERPROBE_COST,
   SUN_BODY_RADIUS_PX,
   productionPerTick,
   constructionInterval,
@@ -86,6 +88,7 @@ import {
   launchInputs,
   upgradeCostLadder,
   nearFriendlySun,
+  baseSuperprobesNow,
   velocityMultiplier,
   type BodyData,
   type DerivedData,
@@ -736,6 +739,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Confirmation line for actions whose only other feedback is a faint change on the
   // map (automation set or cleared, a group toggle). Cleared on a timer.
   const [toast, setToast] = useState<string | null>(null);
+  // The cell a drag-to-empty-space is asking to raise a base on. Raising is free and
+  // instant, so there is nothing to choose: the confirmation exists to say what appears
+  // there, and that it belongs to nobody until somebody fights for it.
+  const [raisePrompt, setRaisePrompt] = useState<{ x: number; y: number } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((text: string) => {
     if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
@@ -891,6 +898,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const selectedPlanetIdsRef = useRef<Set<bigint>>(new Set());
   const selectedSunIdsRef = useRef<Set<bigint>>(new Set());
   const selectedBlackHoleIdsRef = useRef<Set<bigint>>(new Set());
+  // Never populated: a base carries no automation and cannot launch, so a selection of
+  // them would have nothing to act on. It exists so `Record<BodyKind, ...>` is total.
+  const selectedBaseIdsRef = useRef<Set<bigint>>(new Set());
 
   // When each selected body was first found missing from the local cache, for the staleness
   // sweep in the render loop. An entry lives only while its body is absent: it is cleared the
@@ -1007,6 +1017,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn]
   );
 
+  // A base is drawn at the planet radius and sits on a cell nothing else can occupy, so it
+  // needs no precedence rule of its own — it simply cannot collide with another body.
+  const findBaseAt = useCallback(
+    (wx: number, wy: number): bigint | null => {
+      const zoom = cameraRef.current.zoom;
+      const r = (zoom < ZOOMED_OUT_GRID_THRESHOLD ? zoomedOutBodySize(zoom) / 2 : PLANET_RADIUS)
+        + hitSlopRef.current;
+      return nearestWithin(
+        conn.db.base.iter(), wx, wy, r,
+        (b) => [b.positionX * GRID_UNIT, b.positionY * GRID_UNIT],
+        (b) => b.baseId,
+      );
+    },
+    [conn]
+  );
+
   // The body under a world point. `planetFirst` mirrors the drop handler for a planet
   // source, which tests the planet grid before anything else; every other path (clicks,
   // sun drags, the hover preview) tests black hole, then sun, then planet.
@@ -1020,11 +1046,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (bh !== null) return { kind: "blackhole", id: bh };
       const s = findSunAt(wx, wy);
       if (s !== null) return { kind: "sun", id: s };
+      const b = findBaseAt(wx, wy);
+      if (b !== null) return { kind: "base", id: b };
       if (planetFirst) return null;
       const p = findPlanetAt(wx, wy);
       return p !== null ? { kind: "planet", id: p } : null;
     },
-    [findPlanetAt, findSunAt, findBlackHoleAt],
+    [findPlanetAt, findSunAt, findBlackHoleAt, findBaseAt],
   );
 
   // The target's grid position and galaxy, by kind. Planets, suns and black holes all
@@ -1039,6 +1067,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (kind === "sun") {
         const t = conn.db.sun2.sun_id.find(targetId);
         return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
+      }
+      if (kind === "base") {
+        const t = conn.db.base.baseId.find(targetId);
+        if (!t) return null;
+        // A base belongs to no galaxy, so the toll it costs to reach is the toll of
+        // whichever disk its cell falls inside — and none out in deep space. Mirrors the
+        // server's `galaxy_containing`.
+        const r = BigInt(0);
+        let galaxyId = r;
+        for (const g of conn.db.galaxy.iter()) {
+          const dx = t.positionX - g.centerX;
+          const dy = t.positionY - g.centerY;
+          if (dx * dx + dy * dy <= GALAXY_RADIUS * GALAXY_RADIUS) { galaxyId = g.galaxyId; break; }
+        }
+        return { x: t.positionX, y: t.positionY, galaxyId };
       }
       const t = conn.db.black_hole.galaxyId.find(targetId);
       return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
@@ -1511,10 +1554,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // exclusive) and closes that kind's popup. forceUpdate so the header and any open
   // menu re-render.
   const toggleSelection = useCallback((kind: BodyKind, id: bigint) => {
+    // A base is not selectable: it carries no automation and cannot launch, so there is
+    // nothing a multi-selection of them could do. It still needs an entry, because
+    // `BodyKind` covers it — an empty set that never gains a member.
     const refs: Record<BodyKind, React.RefObject<Set<bigint>>> = {
       planet: selectedPlanetIdsRef,
       sun: selectedSunIdsRef,
       blackhole: selectedBlackHoleIdsRef,
+      base: selectedBaseIdsRef,
     };
     const s = refs[kind].current;
     if (s.has(id)) {
@@ -2769,6 +2816,59 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const gaugeBatches: Map<string, { lit: Path2D; unlit: Path2D }> | null =
         showGauge ? new Map() : null;
 
+      // Draw bases. Their own pass, because a base is not a planet row: its garrison is in
+      // super-probes, it has no galaxy, and the level gauge means something different on it.
+      //
+      // The square outline is what separates one from a planet at a glance. Ownership still
+      // reads through the colour, but a neutral base is not just another grey body — it is
+      // 100'000 super-probes of unclaimed value, so it gets the amber treatment a meteorite
+      // gets and a dashed ring while nobody holds it.
+      {
+        const br = PLANET_RADIUS;
+        for (const base of conn.db.base.iter()) {
+          const px = base.positionX * GRID_UNIT;
+          const py = base.positionY * GRID_UNIT;
+          if (px + br < left || px - br > right || py + br < top || py - br > bottom) continue;
+
+          const isOwned = base.ownerId != null;
+          const ownerHex = isOwned ? hexOf(base.ownerId!) : "";
+          const isMine = isOwned && ownerHex === myIdentity;
+          const unclaimed = !isOwned;
+          const ringColor = unclaimed
+            ? METEORITE_COLOR
+            : isMine
+              ? myColor
+              : playerColors.get(ownerHex)?.color || PINK;
+          const fillColor = unclaimed ? "#2a1e08" : isMine ? "#0a1a2a" : "#1a0a1a";
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(px - br, py - br, br * 2, br * 2);
+          ctx.fillStyle = fillColor;
+          ctx.fill();
+          ctx.strokeStyle = ringColor;
+          ctx.lineWidth = 3;
+          if (unclaimed) ctx.setLineDash([8, 6]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // The garrison, counted down live from the last settle rather than waiting for
+          // the 30 s sweep. In SUPER-PROBES: the "sp" suffix is the only thing stopping a
+          // player reading it as a planet's probe count and being wrong by a hundred times.
+          const live = baseSuperprobesNow(base, serverNow());
+          ctx.fillStyle = unclaimed ? METEORITE_COLOR : ringColor;
+          ctx.font = PLANET_PROBE_FONT;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`${live} sp`, px, py - 6);
+          // Level, and whether it is finished. Below MAX_LEVEL a base burns upkeep for a
+          // smaller payout, so the level is the difference between an asset and a drain.
+          ctx.font = PLANET_LEVEL_FONT;
+          ctx.fillText(unclaimed ? t("canvas.baseUnclaimed") : `L${base.level}`, px, py + br * 0.45);
+          ctx.restore();
+        }
+      }
+
       // Draw planets
       const r = PLANET_RADIUS;
       for (const planet of conn.db.planet.iter()) {
@@ -3476,6 +3576,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.fillRect(-size / 2, -size / 2, size, size);
         ctx.globalAlpha = 1;
         ctx.strokeRect(-size / 2, -size / 2, size, size);
+        ctx.restore();
+      }
+
+      // Bases in the zoomed-out map. Subscribed whole like meteorites, so they survive into
+      // the galaxy-cluster view — a base sits outside every galaxy and would otherwise be
+      // invisible at exactly the zoom a player uses to find one.
+      for (const base of conn.db.base.iter()) {
+        const px = base.positionX * GRID_UNIT;
+        const py = base.positionY * GRID_UNIT;
+        const size = Math.max(GRID_UNIT * 0.9, 9 / cam.zoom);
+        if (px + size < left || px - size > right || py + size < top || py - size > bottom) continue;
+        const isOwned = base.ownerId != null;
+        const ownerHex = isOwned ? hexOf(base.ownerId!) : "";
+        const color = !isOwned
+          ? METEORITE_COLOR
+          : ownerHex === myIdentity
+            ? myColor
+            : playerColors.get(ownerHex)?.color || PINK;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 / cam.zoom;
+        if (!isOwned) ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom]);
+        ctx.strokeRect(px - size / 2, py - size / 2, size, size);
         ctx.restore();
       }
 
@@ -4859,7 +4982,30 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           } else {
             openAttackMenu([drag.sourcePlanetId], ATTACK.planetSun, targetSunId);
           }
+          return;
         }
+
+        // Dropped on a base: capture a neutral one or reinforce one already held. Probes
+        // convert at the flat SUPERPROBE_COST on arrival, so this is the sun flow without
+        // the Conversion discount.
+        const targetBaseId = findBaseAt(wx, wy);
+        if (targetBaseId !== null) {
+          openAttackMenu([drag.sourcePlanetId], ATTACK.planetBase, targetBaseId);
+          return;
+        }
+
+        // Dropped on empty space: raise a neutral base on that cell. Free and instant, so
+        // there is nothing to slide — the confirmation is the whole interaction. The
+        // modifier shortcuts have no meaning here and must not silently do something else.
+        const cell = { x: Math.round(wx / GRID_UNIT), y: Math.round(wy / GRID_UNIT) };
+        if (findBodyAt(cell.x * GRID_UNIT, cell.y * GRID_UNIT, true) !== null) {
+          return; // a body the pointer missed but the cell holds; treat as a cancel
+        }
+        if (keys.has(" ") || keys.has("c") || keys.has("C") || quickPercent !== undefined) {
+          showFlash(t("flash.raiseNoModifiers"), wx, wy);
+          return;
+        }
+        setRaisePrompt(cell);
       }
     };
 
@@ -5717,6 +5863,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }}
         onCancel={() => setGivePicker(null)}
       />
+      {raisePrompt !== null && (
+        <ConfirmDialog
+          open
+          title={t("canvas.raiseBaseTitle")}
+          detail={t("canvas.raiseBaseDetail", BASE_NEUTRAL_GARRISON, BASE_NEUTRAL_GARRISON * SUPERPROBE_COST)}
+          confirmLabel={t("canvas.raiseBaseConfirm")}
+          onConfirm={() => {
+            if (!requireConnection()) return;
+            conn.reducers.raiseBase({ targetX: raisePrompt.x, targetY: raisePrompt.y });
+            setRaisePrompt(null);
+          }}
+          onCancel={() => setRaisePrompt(null)}
+        />
+      )}
       {confirmGive !== null && (
         // No checkbox, unlike the collapse: this is reversible in practice, since the
         // recipient can hand the body straight back.

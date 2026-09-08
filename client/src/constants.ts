@@ -82,6 +82,9 @@ export {
   TECH_GATE_LEVELS,
   TECH_NAVIGATION_PER_LEVEL,
   TECH_SALVAGE_PER_LEVEL,
+  BASE_ENERGY_PER_LEVEL,
+  BASE_NEUTRAL_GARRISON,
+  BASE_UPGRADE_COST_PER_LEVEL,
   TECH_TERRAFORMING_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
   TECH_VELOCITY_PER_LEVEL,
@@ -92,6 +95,10 @@ export {
   UPGRADE_RESET_COST_CREDITS,
 } from "./balance.generated";
 import {
+  // Used by the helpers below, so imported as well as re-exported above: the block at the
+  // top of this file is `export ... from`, which does not bind the names locally.
+  BASE_ENERGY_PER_LEVEL,
+  BASE_UPGRADE_COST_PER_LEVEL,
   BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
   BLACK_HOLE_CONSUMPTION_START_PER_DAY,
   BLACK_HOLE_INSTABILITY_DAYS,
@@ -615,6 +622,48 @@ export const SUN_BODY_RADIUS_PX = 48;
 export function productionPerTick(level: number): number {
   if (level <= 0) return 0;
   return level;
+}
+
+// ── Bases ──────────────────────────────────────────────────────────────────────
+// A base's garrison, upkeep and prices are all in SUPER-PROBES, not probes. Every number
+// below is in that unit; a base showing "450" is worth a hundred times a planet showing it.
+
+// Super-probes a base burns per production interval: its level. Mirror of server
+// `base_upkeep_per_tick`. Level buys throughput, not efficiency.
+export function baseUpkeepPerTick(level: number): number {
+  return Math.max(1, productionPerTick(level));
+}
+
+// Energy a base pays per interval at `level`. Paired with `baseUpkeepPerTick` so one
+// super-probe burned is one energy paid. Mirror of server `base_energy_per_tick`.
+export function baseEnergyPerTick(level: number): number {
+  return level * BASE_ENERGY_PER_LEVEL;
+}
+
+// Super-probes to take a base FROM `level` to the next: 100·L², in super-probes. Mirror of
+// server `base_upgrade_cost`. No Terraforming discount: no tech applies to a base.
+export function baseUpgradeCost(level: number): number {
+  return BASE_UPGRADE_COST_PER_LEVEL * level * level;
+}
+
+/**
+ * A base's garrison and the whole ticks it ran, `elapsedMs` after its last update. Mirror
+ * of the server's `base_drain`.
+ *
+ * A base that empties partway through ran only the ticks it could afford, which is what it
+ * is owed energy for. Used for the live count between settles, so the number on the body
+ * counts down without waiting for the 30 s sweep.
+ */
+export function baseDrain(
+  superprobes: number,
+  upkeep: number,
+  elapsedMs: number,
+): { remaining: number; ticksRun: number } {
+  const perTick = Math.max(1, upkeep);
+  const elapsedTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
+  const affordable = Math.floor(superprobes / perTick);
+  const ticksRun = Math.max(0, Math.min(elapsedTicks, affordable));
+  return { remaining: superprobes - ticksRun * perTick, ticksRun };
 }
 
 // Probes required to upgrade a planet FROM `level` to the next: 100·L². Mirror of

@@ -394,6 +394,8 @@ const BULK_MAX_BODIES: usize = balance::BULK_MAX_BODIES;
 
 // Log type constants (must match client-side LOG_TYPE_* values)
 const LOG_TYPE_ATTACKED: &str = balance::LOG_TYPE_ATTACKED;
+const LOG_TYPE_BASE_RAISED: &str = balance::LOG_TYPE_BASE_RAISED;
+const LOG_TYPE_BASE_LOST: &str = balance::LOG_TYPE_BASE_LOST;
 const LOG_TYPE_CONQUERED: &str = balance::LOG_TYPE_CONQUERED;
 const LOG_TYPE_LOST: &str = balance::LOG_TYPE_LOST;
 const LOG_TYPE_CLAN_INVITE: &str = balance::LOG_TYPE_CLAN_INVITE;
@@ -748,6 +750,16 @@ pub struct Swarm {
     /// 0 = "targets a planet". Indexed for the same reason as `target_planet_id`.
     #[index(btree)]
     pub target_sun_id: u64,
+    /// Non-zero when this swarm targets a base, to capture or to reinforce it. Like a
+    /// sun-bound swarm it carries probes and converts at SUPERPROBE_COST on arrival, since
+    /// a base's garrison is in super-probes. Indexed for the same reason as the other two
+    /// target columns.
+    ///
+    /// Declared last, with a default, so adding it is a non-breaking migration; see
+    /// `Galaxy.created_at` for why a column added in the middle will not publish.
+    #[index(btree)]
+    #[default(0)]
+    pub target_base_id: u64,
 }
 
 #[table(accessor = swarm_arrival_schedule, scheduled(process_swarm_arrival))]
@@ -807,6 +819,15 @@ pub struct AttackAutomation {
     pub target_sun_id: u64,
     /// Probe count at which this automation fires (player-configurable, 10..=1000).
     pub threshold: u32,
+    /// Non-zero when this planet relays into a base instead of a planet or sun. A base
+    /// carries no automation of its own, so a relay pointed at one is how it gets fed;
+    /// with a network of them and no other mechanism, this is not optional.
+    ///
+    /// A planet still has exactly one auto-target: setting any of the three clears the
+    /// other two. Declared last with a default, as a non-breaking migration.
+    #[index(btree)]
+    #[default(0)]
+    pub target_base_id: u64,
 }
 
 #[table(accessor = upgrade_automation, public)]
@@ -1449,6 +1470,56 @@ pub struct SunAttackAutomation {
     pub threshold: u32,
 }
 
+/// A player-raised refinery outside every galaxy, and the only body a player builds rather
+/// than finds. Marking a free cell raises one, neutral and holding
+/// `BASE_NEUTRAL_GARRISON` super-probes; taking it off the map is an ordinary attack, and
+/// the player who marked the cell has no claim the combat path respects.
+///
+/// Its own table rather than a `planet` row wearing a marker, because its garrison is in
+/// SUPER-PROBES. Putting that in `Planet.probe_count` would leave every read of that column
+/// in this module silently reading the wrong unit, with nothing at the type level to catch
+/// it. Sun-like in what it holds and what it pays, planet-like in having levels; unlike
+/// either, it cannot launch, carries no automation of its own, and no tech applies to it in
+/// any direction.
+///
+/// No `galaxy_id`: a base belongs to no galaxy. `destroy_galaxy` filters `planet` and `sun2`
+/// and never sees this table, which is the whole of "a base outlives the galaxy it sits in".
+#[table(accessor = base, public, index(accessor = base_pos, btree(columns = [position_x, position_y])))]
+pub struct Base {
+    #[primary_key]
+    #[auto_inc]
+    pub base_id: u64,
+    /// Deliberately NOT indexed, for the reason `Planet.owner_id` spells out: SpacetimeDB
+    /// cannot index-filter an `Option`. `owner_key` below is the subscribable mirror.
+    pub owner_id: Option<Identity>,
+    /// Indexed by the `base_pos` composite above, not per column; see `Planet.position_x`.
+    pub position_x: i32,
+    pub position_y: i32,
+    /// SUPER-PROBES, not probes. The column name is the point: this is what the marker-table
+    /// design would have overloaded.
+    pub superprobes: u32,
+    /// 1..=MAX_LEVEL. Sets both the upkeep burned and the energy paid, so one super-probe
+    /// burned is `BASE_ENERGY_PER_LEVEL` energy paid at every level.
+    pub level: u32,
+    pub last_update_tick: Timestamp,
+    /// Who raised this cell, kept after capture for the log trail.
+    ///
+    /// Indexed because `raise_base` refuses a caller who already has a base of theirs
+    /// standing neutral. That guard is a lookup on this column FILTERED BY
+    /// `owner_id.is_none()`, and the filter is the whole point: the slot belongs to
+    /// unclaimed sites, not to every site this player has ever raised. Once anyone captures
+    /// the base — the raiser or an enemy — this row stops matching and the raiser may raise
+    /// again. Counting rows by `raised_by` alone would lock a player out permanently, one
+    /// slot per base they ever put on the map.
+    #[index(btree)]
+    pub raised_by: Identity,
+    pub raised_at: Timestamp,
+    /// Mirror of `owner_id`; see `Planet.owner_key`. Written only by `put_base` /
+    /// `insert_base`.
+    #[index(btree)]
+    pub owner_key: Identity,
+}
+
 /// Stand-in for `None` in the `owner_key` mirror columns. The all-zero identity is not
 /// reachable by any real account, so it can never collide with a player's own key.
 fn unowned_key() -> Identity {
@@ -1459,9 +1530,9 @@ fn owner_key_of(owner: Option<Identity>) -> Identity {
     owner.unwrap_or_else(unowned_key)
 }
 
-// The ONLY four writers of the planet and sun tables. Everything else calls these, so
+// The ONLY six writers of the planet, sun and base tables. Everything else calls these, so
 // the `owner_key` mirror cannot drift from `owner_id` no matter which code path flips
-// ownership. A grep for `planet().planet_id().update` or `sun().insert` (and friends)
+// ownership. A grep for `planet().planet_id().update` or `sun2().insert` (and friends)
 // should find nothing but these.
 fn put_planet(ctx: &ReducerContext, planet: Planet) {
     ctx.db.planet().planet_id().update(Planet {
@@ -1488,6 +1559,20 @@ fn insert_sun(ctx: &ReducerContext, sun: Sun) -> Sun {
     ctx.db.sun2().insert(Sun {
         owner_key: owner_key_of(sun.owner_id),
         ..sun
+    })
+}
+
+fn put_base(ctx: &ReducerContext, base: Base) {
+    ctx.db.base().base_id().update(Base {
+        owner_key: owner_key_of(base.owner_id),
+        ..base
+    });
+}
+
+fn insert_base(ctx: &ReducerContext, base: Base) -> Base {
+    ctx.db.base().insert(Base {
+        owner_key: owner_key_of(base.owner_id),
+        ..base
     })
 }
 
@@ -1541,6 +1626,43 @@ fn distance_grid_units(ax: i32, ay: i32, bx: i32, by: i32) -> f64 {
 /// without bound. A neutral (level-0 / unowned) body produces nothing.
 fn production_per_tick(level: u32) -> u32 {
     level
+}
+
+/// Super-probes a base burns per `PROBE_PRODUCTION_INTERVAL_MS`: its level, the planet
+/// production curve read as a cost instead of an output. Level buys throughput, not
+/// efficiency — a level-10 base eats ten and pays ten.
+fn base_upkeep_per_tick(level: u32) -> u32 {
+    production_per_tick(level)
+}
+
+/// Energy a base pays per tick at `level`. Paired with `base_upkeep_per_tick` so that at
+/// the default `BASE_ENERGY_PER_LEVEL` one super-probe burned is one energy paid.
+fn base_energy_per_tick(level: u32) -> u64 {
+    level as u64 * balance::BASE_ENERGY_PER_LEVEL as u64
+}
+
+/// A base's drain over `elapsed_ms`: what it has left, the whole ticks it actually ran, and
+/// the milliseconds those ticks consumed.
+///
+/// A base that empties partway through the window ran only the ticks it could afford, and
+/// that is exactly what it is owed energy for — paying for wall-clock elapsed would mint
+/// energy out of super-probes that were never there. Unlike a planet, a base drains whether
+/// or not it is owned: an unsupplied base is one nobody is feeding, and that is what stops
+/// an abandoned one from sitting on its cell forever.
+///
+/// Pure: no DB, no Timestamp. `upkeep` of 0 would never empty, so it is treated as 1; no
+/// live level produces it (`level` is 1..=MAX_LEVEL) but the guard keeps the loop bounded.
+fn base_drain(superprobes: u32, upkeep: u32, elapsed_ms: u64, interval_ms: u64) -> (u32, u64, u64) {
+    if interval_ms == 0 {
+        return (superprobes, 0, 0);
+    }
+    let upkeep = upkeep.max(1) as u64;
+    let elapsed_ticks = elapsed_ms / interval_ms;
+    // Ticks it can pay for, which is what caps the payout when the garrison runs out.
+    let affordable = superprobes as u64 / upkeep;
+    let ticks_run = elapsed_ticks.min(affordable);
+    let burned = (ticks_run * upkeep) as u32;
+    (superprobes - burned, ticks_run, ticks_run * interval_ms)
 }
 
 /// Energy a single owned sun grants its owner per `SUN_PRODUCTION_INTERVAL_MS` tick:
@@ -1962,9 +2084,23 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
     let y_start = job.next_y;
     let y_end = (y_start + GALAXY_GEN_BAND_ROWS - 1).min(GALAXY_RADIUS);
 
+    // Cells already holding a player-raised base, for this band only. Generation is the one
+    // placement path with no occupancy check, because until bases existed nothing pre-existed
+    // inside a fresh disk — and a collapsed galaxy's space IS reused, so a new disk can land
+    // on top of one. Collected per band rather than per cell: the table is small, the band is
+    // 16 rows wide, and a base that despawns frees its cell for the next galaxy generated here.
+    let occupied_by_base: HashSet<(i32, i32)> = ctx.db.base().iter()
+        .filter(|b| {
+            let ly = b.position_y - cy;
+            ly >= y_start && ly <= y_end
+        })
+        .map(|b| (b.position_x, b.position_y))
+        .collect();
+
     for ly in y_start..=y_end {
         for lx in -GALAXY_RADIUS..=GALAXY_RADIUS {
             if lx == 0 && ly == 0 { continue; } // reserved for the black hole
+            if occupied_by_base.contains(&(cx + lx, cy + ly)) { continue; }
             let density = galaxy_density(lx, ly, seed, arms);
             if density <= 0.0 { continue; }
             let ax = cx + lx;
@@ -4784,6 +4920,16 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
             });
         }
     }
+    // Bases go neutral rather than being removed. They keep draining (upkeep does not need
+    // an owner), so an abandoned one clears its own cell without anyone having to sweep it.
+    let old_bases: Vec<u64> = ctx.db.base().owner_key().filter(player_id)
+        .map(|b| b.base_id)
+        .collect();
+    for bid in old_bases {
+        if let Some(base) = ctx.db.base().base_id().find(bid) {
+            put_base(ctx, Base { owner_id: None, ..base });
+        }
+    }
     let old_swarms: Vec<u64> = ctx.db.swarm().owner_id().filter(player_id)
         .map(|s| s.swarm_id)
         .collect();
@@ -5203,6 +5349,14 @@ pub fn process_galaxy_maintenance(ctx: &ReducerContext, _job: GalaxyMaintenanceS
     // that `destroy_galaxy`'s last-one-standing backstop may have just provisioned, so this
     // tick cannot create a second.
     consume_unstable_black_holes(ctx);
+    // Settle every base: this is what PAYS an idle finished one, not just cleanup, so it is
+    // load-bearing for the economy. A per-base one-shot schedule would be exact but would
+    // need re-arming wherever a garrison or level changes, and one missed re-arm leaves a
+    // base immortal and unpaid.
+    let base_ids: Vec<u64> = ctx.db.base().iter().map(|b| b.base_id).collect();
+    for base_id in base_ids {
+        settle_base(ctx, base_id);
+    }
     // Ahead of both walks below, because both sort galaxies by `cross_loss_pct`: a galaxy
     // whose shield lapsed on this tick has to already read below UNREACHABLE_LOSS_PCT, or it
     // is counted as a spawn target for one more interval and is missed as an attack target
@@ -5264,6 +5418,31 @@ fn disk_offset_from_rolls(u1: f64, u2: f64, radius: i32) -> (i32, i32) {
 fn cell_occupied(ctx: &ReducerContext, x: i32, y: i32) -> bool {
     ctx.db.planet().planet_pos().filter((x, y)).next().is_some()
         || ctx.db.sun2().sun_pos().filter((x, y)).next().is_some()
+        || ctx.db.base().base_pos().filter((x, y)).next().is_some()
+}
+
+/// The galaxy whose disk contains `(x, y)`, or `None` out in deep space.
+///
+/// A base belongs to no galaxy, so a base-bound launch has no `galaxy_id` to compare
+/// against and `border_toll` would fail closed at 100 on the missing row. This answers the
+/// geometric question instead: which disk is the target cell standing in. The galaxy table
+/// holds a handful of rows, so the scan is cheaper than the index probe it replaces.
+fn galaxy_containing(ctx: &ReducerContext, x: i32, y: i32) -> Option<u64> {
+    let r = GALAXY_RADIUS as i64;
+    ctx.db.galaxy().iter().find(|g| {
+        let dx = (x - g.center_x) as i64;
+        let dy = (y - g.center_y) as i64;
+        dx * dx + dy * dy <= r * r
+    }).map(|g| g.galaxy_id)
+}
+
+/// Whether a base may be raised on `(x, y)`.
+///
+/// `cell_occupied` covers planets, suns and other bases. A black hole sits on a cell no
+/// planet ever occupies, so it needs its own check or a base could be raised on top of one.
+fn cell_free_for_base(ctx: &ReducerContext, x: i32, y: i32) -> bool {
+    !cell_occupied(ctx, x, y)
+        && !ctx.db.black_hole().iter().any(|bh| bh.position_x == x && bh.position_y == y)
 }
 
 /// Place one meteorite on a free cell of `galaxy`, alive for `lifetime_ms`, and arm its
@@ -5348,6 +5527,98 @@ pub fn process_meteorite_spawn(ctx: &ReducerContext, _job: MeteoriteSpawnSchedul
 /// vanish with the meteorite. Their arrival jobs are left to fire and no-op on the missing
 /// row: `swarm_arrival_schedule` has no index on `swarm_id`, so clearing them would cost a
 /// full scan of every pending arrival in the world.
+/// Materialize a base's drain, pay its owner for the ticks it actually ran, and remove it if
+/// it has run out.
+///
+/// THE ONLY path allowed to advance a base's `last_update_tick`. A drain applied anywhere
+/// else is upkeep that never became energy, so every caller that touches a base settles it
+/// first: arrival, capture, upgrade, gifting, and the maintenance sweep.
+///
+/// A neutral base drains and despawns like any other but pays nobody, which is what clears an
+/// unclaimed site off its cell instead of leaving it there forever.
+fn settle_base(ctx: &ReducerContext, base_id: u64) {
+    let Some(base) = ctx.db.base().base_id().find(base_id) else { return };
+    let now_ms = timestamp_ms(ctx.timestamp);
+    let tick_ms = timestamp_ms(base.last_update_tick);
+    let elapsed = now_ms.saturating_sub(tick_ms);
+
+    let (remaining, ticks_run, consumed_ms) = base_drain(
+        base.superprobes,
+        base_upkeep_per_tick(base.level),
+        elapsed,
+        PROBE_PRODUCTION_INTERVAL_MS,
+    );
+    if ticks_run == 0 && remaining > 0 {
+        return; // nothing whole elapsed; leave the tick where it is
+    }
+
+    if let Some(owner_id) = base.owner_id {
+        let gain = ticks_run * base_energy_per_tick(base.level);
+        if gain > 0 {
+            // Mirrors `process_sun_production_v2`, including what it does NOT touch: the
+            // `player` row stays put, so a payout does not broadcast a full row to every
+            // connected client. See the comment there.
+            add_total_energy(ctx, owner_id, gain);
+            update_private(ctx, owner_id, |pp| pp.energy += gain);
+        }
+    }
+
+    if remaining == 0 {
+        remove_base(ctx, base_id);
+        return;
+    }
+    put_base(ctx, Base {
+        superprobes: remaining,
+        // Advance by the ticks actually consumed, not to `now`, so the sub-interval
+        // remainder carries over exactly as it does for a planet.
+        last_update_tick: base.last_update_tick + std::time::Duration::from_millis(consumed_ms),
+        ..base
+    });
+}
+
+/// Remove a base and everything that pointed at it, mirroring `remove_meteorite_body`.
+///
+/// Inbound swarms are deleted rather than delivered: a base that lapses eats every resupply
+/// in flight, which is the same rule a meteorite's body already follows and is documented on
+/// the wiki page.
+///
+/// Nothing here has to release the raiser's slot. The guard in `raise_base` looks for a row
+/// with `owner_id.is_none()`, so deleting the row frees it as a side effect — as does a
+/// capture, which sets `owner_id`. An explicit release would be a second place to forget.
+fn remove_base(ctx: &ReducerContext, base_id: u64) {
+    let base = ctx.db.base().base_id().find(base_id);
+
+    let stale_sources: Vec<u64> = ctx.db.attack_automation().iter()
+        .filter(|a| a.target_base_id == base_id)
+        .map(|a| a.source_planet_id)
+        .collect();
+    for source_id in stale_sources {
+        ctx.db.attack_automation().source_planet_id().delete(source_id);
+        // The source keeps producing and its pending schedule was sized for the automation
+        // just removed — re-evaluate so the timer matches reality.
+        reschedule_planet_automation(ctx, source_id);
+    }
+
+    let inbound: Vec<u64> = ctx.db.swarm().target_base_id().filter(base_id)
+        .map(|s| s.swarm_id)
+        .collect();
+    for swarm_id in inbound {
+        ctx.db.swarm().swarm_id().delete(swarm_id);
+    }
+
+    ctx.db.base().base_id().delete(base_id);
+
+    if let Some(base) = base {
+        if let Some(owner_id) = base.owner_id {
+            insert_log(
+                ctx, owner_id, LOG_TYPE_BASE_LOST,
+                base.position_x, base.position_y,
+                log_detail("log.baseLost", &[]),
+            );
+        }
+    }
+}
+
 fn remove_meteorite_body(ctx: &ReducerContext, planet_id: u64) {
     ctx.db.attack_automation().source_planet_id().delete(planet_id);
     ctx.db.upgrade_automation().planet_id().delete(planet_id);
@@ -6040,6 +6311,7 @@ fn do_launch_swarm(
     source: Planet,
     target_planet_id: u64,
     target_sun_id: u64,
+    target_base_id: u64,
     target_x: i32,
     target_y: i32,
     probe_count: u32,
@@ -6058,6 +6330,10 @@ fn do_launch_swarm(
     // target.
     let target_galaxy_id = if target_sun_id != 0 {
         ctx.db.sun2().sun_id().find(target_sun_id).map(|s| s.galaxy_id)
+    } else if target_base_id != 0 {
+        // A base belongs to no galaxy, so it pays the toll of whichever disk its cell falls
+        // inside, and none out in deep space. See `galaxy_containing`.
+        galaxy_containing(ctx, target_x, target_y)
     } else {
         ctx.db.planet().planet_id().find(target_planet_id).map(|p| p.galaxy_id)
     };
@@ -6080,6 +6356,12 @@ fn do_launch_swarm(
     // `None` is a payload nothing survives, which the floor below refuses by name.
     let unit_cost = if target_sun_id != 0 {
         unit_cost(LaunchKind::PlanetSun, near, get_player_upgrade_level(ctx, owner_id, 4)) // 4 = Conversion
+    } else if target_base_id != 0 {
+        // A base's garrison is in super-probes, so a base-bound swarm converts like a
+        // sun-bound one — but at the FLAT cost, with no Conversion discount, because no tech
+        // applies to a base in any direction. The same planet therefore converts at
+        // different rates depending on what it is aimed at.
+        SUPERPROBE_COST
     } else {
         1
     };
@@ -6120,6 +6402,7 @@ fn do_launch_swarm(
         target_y,
         target_planet_id,
         target_sun_id,
+        target_base_id,
         probe_count: launched,
         launch_time: ctx.timestamp,
         arrival_time,
@@ -6141,6 +6424,19 @@ fn do_launch_swarm(
                         ctx, defender_id, LOG_TYPE_SUN_INCOMING,
                         target_x, target_y,
                         log_detail("log.sunIncoming", &[&attacker_name, &launched.to_string()]),
+                    );
+                }
+            }
+        }
+    } else if target_base_id != 0 {
+        if let Some(target_base) = ctx.db.base().base_id().find(target_base_id) {
+            if let Some(defender_id) = target_base.owner_id {
+                if defender_id != owner_id && !are_allied(ctx, owner_id, defender_id) {
+                    let attacker_name = username_for_identity(ctx, owner_id);
+                    insert_log(
+                        ctx, defender_id, LOG_TYPE_INCOMING,
+                        target_x, target_y,
+                        log_detail("log.incoming", &[&attacker_name, &launched.to_string()]),
                     );
                 }
             }
@@ -6192,7 +6488,7 @@ fn launch_swarm_as(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
-    do_launch_swarm(ctx, sender, source, target_planet_id, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
+    do_launch_swarm(ctx, sender, source, target_planet_id, 0, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
@@ -6249,10 +6545,201 @@ fn launch_swarm_at_sun_as(
     }
     // The trim to whole super-probes is `do_launch_swarm`'s, so it applies to the relay's
     // firings as well as to this one.
-    do_launch_swarm(ctx, sender, source, 0, target_sun_id, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
+    do_launch_swarm(ctx, sender, source, 0, target_sun_id, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
     Ok(())
+}
+
+// ── Bases ────────────────────────────────────────────────────────────────────
+
+player_reducer!(
+    /// Raise a neutral base on a free cell.
+    ///
+    /// Costs nothing and sends nothing: the base is simply there, holding
+    /// `BASE_NEUTRAL_GARRISON` super-probes and owned by nobody. Taking it is an ordinary
+    /// attack (`launch_swarm_at_base`), and the caller has no claim the combat path
+    /// respects — an enemy who gets there first owns it.
+    pub fn raise_base(target_x: i32, target_y: i32) => raise_base_as
+);
+
+fn raise_base_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    target_x: i32,
+    target_y: i32,
+) -> Result<(), String> {
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    if !cell_free_for_base(ctx, target_x, target_y) {
+        return Err("Something is already on that cell".to_string());
+    }
+    // One unclaimed base per player. Raising is free and instant, so without this a player
+    // could carpet the map with bodies that block galaxy generation for nothing. The
+    // `owner_id.is_none()` filter is the whole mechanism: the slot belongs to sites still
+    // standing unclaimed, not to every site this player has ever raised, so it frees the
+    // moment anyone captures the base or it drains away. See `Base.raised_by`.
+    if ctx.db.base().raised_by().filter(sender).any(|b| b.owner_id.is_none()) {
+        return Err("Your last base is still unclaimed. Take it before raising another.".to_string());
+    }
+    let base = insert_base(ctx, Base {
+        base_id: 0,
+        owner_id: None,
+        owner_key: unowned_key(),
+        position_x: target_x,
+        position_y: target_y,
+        superprobes: balance::BASE_NEUTRAL_GARRISON,
+        level: 1,
+        last_update_tick: ctx.timestamp,
+        raised_by: sender,
+        raised_at: ctx.timestamp,
+    });
+    insert_log(
+        ctx, sender, LOG_TYPE_BASE_RAISED,
+        target_x, target_y,
+        log_detail("log.baseRaised", &[&base.superprobes.to_string()]),
+    );
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+player_reducer!(
+    /// Send probes at a base, to capture a neutral one or reinforce one already held.
+    /// The payload converts at SUPERPROBE_COST on arrival, as it does at a sun.
+    pub fn launch_swarm_at_base(source_planet_id: u64, target_base_id: u64, probe_count: u32) => launch_swarm_at_base_as
+);
+
+fn launch_swarm_at_base_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    target_base_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
+    let _launcher = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = require_own_planet(
+        ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
+    )?;
+    let target = ctx.db.base().base_id().find(target_base_id)
+        .ok_or("Target base not found")?;
+    // At least one whole super-probe has to survive the crossing, or the payload converts to
+    // zero and is lost outright. No tech applies at a base, so the floor is priced at the
+    // flat conversion rather than the sender's Conversion level.
+    let raw_toll = galaxy_containing(ctx, target.position_x, target.position_y)
+        .map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
+    let Some(floor) = min_payload_for(SUPERPROBE_COST, raw_toll) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
+    if probe_count < floor {
+        return Err(format!("Need at least {} probes to reach that base", floor));
+    }
+    let (src_interval, src_rate) = effective_interval_and_rate(ctx, &source);
+    let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_rate);
+    if probe_count > current_probes {
+        return Err("Not enough probes".to_string());
+    }
+    do_launch_swarm(
+        ctx, sender, source, 0, 0, target_base_id,
+        target.position_x, target.position_y, probe_count, current_probes, new_tick,
+    )?;
+    reschedule_planet_automation(ctx, source_planet_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Super-probes to take a base from `current_level` to the next: 100·L², in super-probes
+/// rather than probes, which is what makes it a hundred times a planet's price.
+///
+/// No Terraforming discount: no tech applies to a base in any direction.
+fn base_upgrade_cost(current_level: u32) -> u32 {
+    balance::BASE_UPGRADE_COST_PER_LEVEL * current_level * current_level
+}
+
+player_reducer!(
+    /// Spend a base's own garrison to raise its level, which raises both what it burns and
+    /// what it pays.
+    pub fn upgrade_base(base_id: u64) => upgrade_base_as
+);
+
+fn upgrade_base_as(ctx: &ReducerContext, sender: Identity, base_id: u64) -> Result<(), String> {
+    // Settle first: the drain up to now is owed energy at the OLD level, and the upgrade
+    // must not backdate the new rate over time the base spent at the old one.
+    settle_base(ctx, base_id);
+    let base = ctx.db.base().base_id().find(base_id)
+        .ok_or("Base not found")?;
+    if base.owner_id != Some(sender) {
+        return Err("You don't own this base".to_string());
+    }
+    if base.level >= MAX_LEVEL {
+        return Err("Base is already at max level".to_string());
+    }
+    let cost = base_upgrade_cost(base.level);
+    if base.superprobes < cost {
+        return Err(format!("Not enough super-probes. Need {} but have {}", cost, base.superprobes));
+    }
+    put_base(ctx, Base {
+        superprobes: base.superprobes - cost,
+        level: base.level + 1,
+        ..base
+    });
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+/// Combat at a base, mirroring `apply_sun_combat`. The arriving count is already in
+/// super-probes (the swarm converted on arrival).
+///
+/// Uses the plain `resolve_combat`, not `resolve_planet_combat`: no tech applies at a base in
+/// either direction, which is what sun combat already does. Nothing here knows or cares who
+/// raised the base — a capture is an ordinary neutral capture, which is the rule that makes
+/// raising an invitation rather than a claim.
+fn apply_base_combat(ctx: &ReducerContext, base_id: u64, attacker: Identity, arriving: u32) {
+    // Settle first so the drain up to this moment is applied, and its energy paid, before
+    // the garrison is fought over. A base that drained to nothing on the way is already gone.
+    settle_base(ctx, base_id);
+    let Some(base) = ctx.db.base().base_id().find(base_id) else { return };
+
+    let allied = base.owner_id.map_or(false, |def| are_allied(ctx, attacker, def));
+    let (new_count, new_owner) =
+        resolve_combat(base.superprobes, base.owner_id, arriving, attacker, allied);
+    let prev_owner = base.owner_id;
+    let ownership_changed = new_owner != prev_owner;
+    let (px, py) = (base.position_x, base.position_y);
+
+    put_base(ctx, Base { superprobes: new_count, owner_id: new_owner, ..base });
+
+    let is_enemy_attack = Some(attacker) != prev_owner && prev_owner.is_some() && !allied;
+    if is_enemy_attack {
+        if let Some(defender_id) = prev_owner {
+            let attacker_name = username_for_identity(ctx, attacker);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_ATTACKED, px, py,
+                log_detail("log.sentProbes", &[&attacker_name, &arriving.to_string()]),
+            );
+        }
+    }
+    if ownership_changed {
+        if let Some(new_id) = new_owner {
+            let detail = if let Some(prev_id) = prev_owner {
+                log_detail("log.takenFrom", &[&username_for_identity(ctx, prev_id)])
+            } else {
+                log_detail("log.capturedBase", &[])
+            };
+            insert_log(ctx, new_id, LOG_TYPE_CONQUERED, px, py, detail);
+        }
+        if let Some(prev_id) = prev_owner {
+            let attacker_name = username_for_identity(ctx, attacker);
+            insert_log(
+                ctx, prev_id, LOG_TYPE_LOST, px, py,
+                log_detail("log.lostTo", &[&attacker_name]),
+            );
+        }
+    }
+    // A tie leaves the garrison at zero, which is a base with nothing left to burn.
+    if new_count == 0 {
+        remove_base(ctx, base_id);
+    }
 }
 
 // ── Giving a body to a clanmate ───────────────────────────────────────────────
@@ -6336,6 +6823,27 @@ fn give_planet_as(
 /// Nothing to materialize: a sun's garrison changes only through combat, so `probe_count`
 /// carries over untouched and `last_update_tick` is stamped to now exactly as a capture
 /// stamps it.
+fn give_base_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    to: Identity,
+    base_id: u64,
+) -> Result<(i32, i32), String> {
+    // Settle first: the drain up to now is owed to the CURRENT owner, not the recipient.
+    settle_base(ctx, base_id);
+    let base = ctx.db.base().base_id().find(base_id)
+        .ok_or("Base not found")?;
+    if base.owner_id != Some(sender) {
+        return Err("You don't own this base".to_string());
+    }
+    // A base is ordinary territory, unlike a meteorite, which `gift_eligibility` refuses
+    // because it expires out from under the recipient.
+    gift_eligibility(sender, to, true, true, false)?;
+    let (pos_x, pos_y) = (base.position_x, base.position_y);
+    put_base(ctx, Base { owner_id: Some(to), ..base });
+    Ok((pos_x, pos_y))
+}
+
 fn give_sun_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -6500,6 +7008,22 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
     apply_sun_combat(ctx, target, owner_id, arriving);
 }
 
+/// A probe swarm reaching a base. The payload converts at the FLAT `SUPERPROBE_COST` — no
+/// Conversion discount, because no tech applies to a base — and the remainder below a whole
+/// super-probe is lost, exactly as it is at a sun.
+fn process_swarm_base_arrival(ctx: &ReducerContext, swarm: Swarm) {
+    let base_id = swarm.target_base_id;
+    ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+    if ctx.db.base().base_id().find(base_id).is_none() {
+        return; // drained away or was captured to nothing while this was in flight
+    }
+    let arriving = swarm.probe_count / SUPERPROBE_COST;
+    if arriving == 0 {
+        return;
+    }
+    apply_base_combat(ctx, base_id, swarm.owner_id, arriving);
+}
+
 #[reducer]
 pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     if !is_scheduler(ctx, "process_swarm_arrival") { return; }
@@ -6508,6 +7032,10 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     };
     if swarm.target_sun_id != 0 {
         process_swarm_sun_arrival(ctx, swarm);
+        return;
+    }
+    if swarm.target_base_id != 0 {
+        process_swarm_base_arrival(ctx, swarm);
         return;
     }
     let Some(target) = ctx.db.planet().planet_id().find(swarm.target_planet_id) else {
@@ -6879,6 +7407,8 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     // Meteorites and their pending payouts. The spawn loop itself is a world fixture, left
     // to `ensure_world_loops` at the bottom; it cannot end up double-armed because that
     // brings the table to exactly one row.
+    let ids: Vec<u64> = ctx.db.base().iter().map(|b| b.base_id).collect();
+    for id in ids { ctx.db.base().base_id().delete(id); }
     let ids: Vec<u64> = ctx.db.meteorite_expiry_schedule().iter().map(|s| s.scheduled_id).collect();
     for id in ids { ctx.db.meteorite_expiry_schedule().scheduled_id().delete(id); }
     let ids: Vec<u64> = ctx.db.meteorite().iter().map(|m| m.planet_id).collect();
@@ -7632,6 +8162,7 @@ fn set_attack_automation_as(
     // Upsert (planet target → target_sun_id = 0).
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
+        target_base_id: 0,
         source_planet_id,
         owner_id: sender,
         target_planet_id,
@@ -7639,6 +8170,53 @@ fn set_attack_automation_as(
         threshold,
     });
     // Reschedule automation (clears any stale schedule and recomputes)
+    reschedule_planet_automation(ctx, source_planet_id);
+    Ok(())
+}
+
+player_reducer!(
+    /// Set a planet to relay into a BASE: once it reaches `threshold` probes it sends them
+    /// all, converting at SUPERPROBE_COST on arrival. A base carries no automation of its
+    /// own, so this is how one gets fed without a player sending every load by hand.
+    ///
+    /// One auto-target per planet, as with the other two setters.
+    pub fn set_planet_base_attack_automation(source_planet_id: u64, target_base_id: u64, threshold: u32) => set_planet_base_attack_automation_as
+);
+
+fn set_planet_base_attack_automation_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    target_base_id: u64,
+    threshold: u32,
+) -> Result<(), String> {
+    let _player = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = require_own_planet(
+        ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
+    )?;
+    let target = ctx.db.base().base_id().find(target_base_id)
+        .ok_or("Target base not found")?;
+    // A base-bound relay converts, so it takes the tiered range: the floor has to clear one
+    // whole super-probe after the border, or every firing arrives as nothing. Priced at the
+    // flat conversion, since no tech applies at a base.
+    let raw_toll = galaxy_containing(ctx, target.position_x, target.position_y)
+        .map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
+    let Some((floor, ceiling)) = relay_threshold_range(LaunchKind::PlanetSun, raw_toll) else {
+        return Err(UNREACHABLE_GALAXY_ERR.to_string());
+    };
+    if !(floor..=ceiling).contains(&threshold) {
+        return Err(format!("Threshold must be between {} and {}", floor, ceiling));
+    }
+    ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
+    ctx.db.attack_automation().insert(AttackAutomation {
+        source_planet_id,
+        owner_id: sender,
+        target_planet_id: 0,
+        target_sun_id: 0,
+        target_base_id,
+        threshold,
+    });
     reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
 }
@@ -7685,6 +8263,7 @@ fn set_planet_sun_attack_automation_as(
     // Upsert (sun target → target_planet_id = 0).
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
+        target_base_id: 0,
         source_planet_id,
         owner_id: sender,
         target_planet_id: 0,
@@ -7898,7 +8477,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 if let Some(sun) = ctx.db.sun2().sun_id().find(attack_auto.target_sun_id) {
                     let result = do_launch_swarm(
                         ctx, owner_id, planet,
-                        0, attack_auto.target_sun_id, sun.position_x, sun.position_y,
+                        0, attack_auto.target_sun_id, 0, sun.position_x, sun.position_y,
                         current_probes, current_probes, last_tick,
                     );
                     if result.is_err() {
@@ -7908,10 +8487,26 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                     // Target sun gone — remove stale automation
                     ctx.db.attack_automation().source_planet_id().delete(planet_id);
                 }
+            } else if attack_auto.target_base_id != 0 {
+                // Relay into a base. A base carries no automation of its own, so this is
+                // the only way one gets fed without a player sending every load by hand.
+                if let Some(base) = ctx.db.base().base_id().find(attack_auto.target_base_id) {
+                    let result = do_launch_swarm(
+                        ctx, owner_id, planet,
+                        0, 0, attack_auto.target_base_id, base.position_x, base.position_y,
+                        current_probes, current_probes, last_tick,
+                    );
+                    if result.is_err() {
+                        ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                    }
+                } else {
+                    // Target base gone — remove stale automation
+                    ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                }
             } else if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
                 let result = do_launch_swarm(
                     ctx, owner_id, planet,
-                    attack_auto.target_planet_id, 0, target.position_x, target.position_y,
+                    attack_auto.target_planet_id, 0, 0, target.position_x, target.position_y,
                     current_probes, current_probes, last_tick,
                 );
                 if result.is_err() {

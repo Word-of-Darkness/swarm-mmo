@@ -130,6 +130,21 @@
           "value": 0.005,
           "note": "Share of a galaxy's border toll a launch stops paying, per level, so at level 100 a crossing costs half what it did. Never applies to a toll of UNREACHABLE_LOSS_PCT: that value means closed, not expensive."
         },
+        "BASE_NEUTRAL_GARRISON": {
+          "type": "u32",
+          "value": 100000,
+          "note": "Superprobes a freshly raised neutral base holds. Doing two jobs at once: it is the entry price of a base, since raising one is free and beating this garrison is the only cost, and it is what keeps the upgrade curve worth climbing. Below roughly 67000 the cheapest energy stops being a level-10 base and slides down the curve, leaving the top levels dead. Not a free difficulty dial."
+        },
+        "BASE_UPGRADE_COST_PER_LEVEL": {
+          "type": "u32",
+          "value": 100,
+          "note": "Superprobes to upgrade a base are this times the level squared. A separate leaf from PLANET_UPGRADE_COST_PER_LEVEL: same number today, different currency, which is what makes it a hundred times the real cost."
+        },
+        "BASE_ENERGY_PER_LEVEL": {
+          "type": "u32",
+          "value": 1,
+          "note": "Energy a base pays per minute per level. Upkeep is also the level, so at 1 this is one superprobe burned for one energy paid. The only dial on how much energy a base network can ever produce."
+        },
         "SWARM_SPEED_RIM": { "type": "f64", "value": 4.0 },
         "SWARM_SPEED_RANGE": {
           "type": "f64",
@@ -363,13 +378,14 @@
     },
 
     "giftKind": {
-      "doc": "The three body kinds `give_bodies` takes on the wire.",
+      "doc": "The body kinds `give_bodies` takes on the wire.",
       "type": "u8",
       "prefix": "GIFT_KIND_",
       "members": {
         "planet": { "value": 0 },
         "sun": { "value": 1 },
-        "black_hole": { "value": 2 }
+        "black_hole": { "value": 2 },
+        "base": { "value": 3 }
       }
     },
 
@@ -423,7 +439,9 @@
         "meteorite": { "value": "meteorite" },
         "referral": { "value": "referral" },
         "gave": { "value": "gave" },
-        "received": { "value": "received" }
+        "received": { "value": "received" },
+        "base_raised": { "value": "base_raised" },
+        "base_lost": { "value": "base_lost" }
       }
     }
   }

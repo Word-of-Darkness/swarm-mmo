@@ -649,6 +649,12 @@ export const es: Catalog = {
   "rim.zoomOut": "Alejar",
   "canvas.zoomInHelp": "Acercar. Mantén pulsado para seguir acercando.",
   "canvas.zoomOutHelp": "Alejar. Mantén pulsado para seguir alejando.",
+  "canvas.baseUnclaimed": "sin dueño",
+  "canvas.raiseBaseTitle": "¿Levantar una base?",
+  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
+    `Esto coloca en esa celda una base neutral con ${f.n(garrison)} supersondas. No cuesta nada y no pertenece a nadie. Tomarla es un ataque normal y cuesta unas ${f.n(probes)} sondas: puede hacerlo cualquiera, incluso quien no la levantó.`,
+  "canvas.raiseBaseConfirm": "Levantar",
+  "flash.raiseNoModifiers": "Levantar una base no consume sondas. Suelta sin mantener ninguna tecla.",
   "canvas.collapseBlackHole": "Colapsar el agujero negro",
   "canvas.collapseWarning":
     "Esto destruye la galaxia entera — todos sus planetas y soles, incluidos los tuyos.",

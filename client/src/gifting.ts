@@ -5,7 +5,7 @@
 // `targeting.ts` uses for the radial menu's Upgrade gate. The server re-runs the real
 // check in `gift_eligibility`; this exists so the UI can hide a button rather than offer
 // one that fails.
-import { GIFT_KIND_BLACK_HOLE, GIFT_KIND_PLANET, GIFT_KIND_SUN } from "./balance.generated";
+import { GIFT_KIND_BASE, GIFT_KIND_BLACK_HOLE, GIFT_KIND_PLANET, GIFT_KIND_SUN } from "./balance.generated";
 import type { BodyKind } from "./targeting";
 
 /**
@@ -29,6 +29,8 @@ export function giftKind(kind: BodyKind): number {
       return GIFT_KIND_SUN;
     case "blackhole":
       return GIFT_KIND_BLACK_HOLE;
+    case "base":
+      return GIFT_KIND_BASE;
   }
 }
 

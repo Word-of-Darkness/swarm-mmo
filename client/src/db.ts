@@ -475,6 +475,11 @@ export function connect() {
               // is only there for an hour. A few rows per galaxy is a cheap price for
               // being able to mark every one of them on the map from anywhere.
               "SELECT * FROM meteorite",
+              // Small enough to hold whole, which is simpler than the per-tile planet
+              // subscription and means a base stays visible on the map at any zoom. A
+              // neutral one is the most contested thing in the world; nobody should have to
+              // pan onto it to find out it is there.
+              "SELECT * FROM base",
               // Two scalars naming the newest global message, which is all the unread dot
               // needs. The backlog itself streams only while the chat panel is open
               // (`setChatSubscription`).

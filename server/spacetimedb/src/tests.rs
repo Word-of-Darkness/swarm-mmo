@@ -37,6 +37,89 @@
         assert_eq!(crate::migrations::remapped_target_sun(false, 2, &map), None);
     }
 
+    // ── Bases ────────────────────────────────────────────────────────────────
+
+    #[test]
+    fn base_drain_burns_its_level_per_tick() {
+        // Level is throughput: a level-10 base eats ten times what a level-1 one eats over
+        // the same window, which is what caps a galaxy at 74 finished bases.
+        let iv = PROBE_PRODUCTION_INTERVAL_MS;
+        let (left1, ticks1, _) = base_drain(1000, base_upkeep_per_tick(1), 10 * iv, iv);
+        let (left10, ticks10, _) = base_drain(1000, base_upkeep_per_tick(10), 10 * iv, iv);
+        assert_eq!((left1, ticks1), (990, 10));
+        assert_eq!((left10, ticks10), (900, 10));
+    }
+
+    #[test]
+    fn base_drain_pays_only_for_the_ticks_it_could_afford() {
+        // The whole reason `base_drain` returns ticks rather than letting the caller divide
+        // elapsed time: a base that runs out partway through must not be paid for the rest
+        // of the window, or the payout mints energy out of super-probes that were not there.
+        let iv = PROBE_PRODUCTION_INTERVAL_MS;
+        let (left, ticks, consumed) = base_drain(5, base_upkeep_per_tick(1), 100 * iv, iv);
+        assert_eq!(left, 0, "a base that empties is left at zero, not underflowed");
+        assert_eq!(ticks, 5, "paid for five ticks, not a hundred");
+        assert_eq!(consumed, 5 * iv);
+    }
+
+    #[test]
+    fn base_drain_carries_the_sub_interval_remainder() {
+        // Advancing by consumed_ms rather than to `now` is what keeps a base on the same
+        // footing as a planet: settling twice inside one interval must not lose the part-tick.
+        let iv = PROBE_PRODUCTION_INTERVAL_MS;
+        let (left, ticks, consumed) = base_drain(100, base_upkeep_per_tick(3), iv + iv / 2, iv);
+        assert_eq!((left, ticks), (97, 1));
+        assert_eq!(consumed, iv, "only the whole tick is consumed");
+    }
+
+    #[test]
+    fn base_drain_at_a_partial_level_leaves_an_unaffordable_remainder() {
+        // 7 super-probes at 3/tick buys two ticks and strands one: the base is not empty, so
+        // it does not despawn, and the leftover is not silently burned.
+        let iv = PROBE_PRODUCTION_INTERVAL_MS;
+        let (left, ticks, _) = base_drain(7, 3, 100 * iv, iv);
+        assert_eq!((left, ticks), (1, 2));
+    }
+
+    #[test]
+    fn a_maxed_base_pays_what_it_burns() {
+        // The anchor the rest of the economy is priced against: one super-probe in, one
+        // energy out, at every level.
+        for level in 1..=MAX_LEVEL {
+            assert_eq!(
+                base_energy_per_tick(level),
+                base_upkeep_per_tick(level) as u64 * balance::BASE_ENERGY_PER_LEVEL as u64,
+            );
+        }
+    }
+
+    #[test]
+    fn base_upgrades_are_never_free() {
+        // `upgrade_cost(0)` is 0 and means "no level to buy". A base starts at level 1, so
+        // the curve is never asked for level 0 — but a zero here would hand out a free level.
+        for level in 1..MAX_LEVEL {
+            assert!(base_upgrade_cost(level) > 0, "level {} upgrade is free", level);
+        }
+        assert_eq!(base_upgrade_cost(1), balance::BASE_UPGRADE_COST_PER_LEVEL);
+    }
+
+    #[test]
+    fn maxing_a_base_is_the_cheapest_energy() {
+        // The design rests on this: energy and upkeep both scale with level, so on their own
+        // the level would be free to choose and the `L³` upgrade curve would push players to
+        // build wide and cheap. What pins the optimum at MAX_LEVEL is the neutral garrison
+        // being large enough to dominate that curve. If BASE_NEUTRAL_GARRISON is ever
+        // lowered far enough, this fails rather than the top levels quietly going dead.
+        let cost_per_energy = |level: u32| -> f64 {
+            let upgrades: u32 = (1..level).map(base_upgrade_cost).sum();
+            (balance::BASE_NEUTRAL_GARRISON + upgrades) as f64 / base_energy_per_tick(level) as f64
+        };
+        let best = (1..=MAX_LEVEL)
+            .min_by(|a, b| cost_per_energy(*a).partial_cmp(&cost_per_energy(*b)).unwrap())
+            .unwrap();
+        assert_eq!(best, MAX_LEVEL, "cheapest energy is at level {}, not the top", best);
+    }
+
     #[test]
     fn tech_columns_places_each_type_in_its_own_slot() {
         // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,

@@ -13,7 +13,7 @@ import { DbConnection } from "./generated";
 import { bulkKind, chunkBodies, type LaunchKind } from "./launchSpec";
 
 export type SourceKind = "planet" | "sun";
-export type TargetKind = "planet" | "sun" | "blackhole";
+export type TargetKind = "planet" | "sun" | "blackhole" | "base";
 
 /**
  * Why the send dial has an exact-send detent: the payload takes the target off its owner, or
@@ -152,6 +152,50 @@ const planetSun: AttackDescriptor = {
   ...bulkCalls("planet->sun"),
 };
 
+/**
+ * A planet sending at a base, to capture a neutral one or reinforce one already held.
+ *
+ * `key` is deliberately `planet->sun`, not a new pairing. The payload arithmetic is the
+ * same one: probes convert at SUPERPROBE_COST and the part above the last whole conversion
+ * is trimmed at launch. What differs is the discount, and every caller expresses that by
+ * passing `nearFriendlySun: false` — no tech applies at a base, so the flat cost is always
+ * the right one. Adding a fifth `LaunchKind` would have meant a new arm in `unitCost`,
+ * `payloadFloor` and `relayThresholdRange` on both sides of the wire, all of them copies of
+ * the sun arm.
+ *
+ * The bulk calls are the exception and are deliberately absent: there is no bulk base
+ * reducer, and reusing the sun one would send the wrong discriminant. A multi-select at a
+ * base falls back to one launch per source, which the group path already handles.
+ */
+const planetBase: AttackDescriptor = {
+  key: "planet->sun",
+  sourceKind: "planet",
+  targetKind: "base",
+  threshold: { unit: "probes" },
+  launch: (conn, { sourceId, targetId, count }) =>
+    conn.reducers.launchSwarmAtBase({ sourcePlanetId: sourceId, targetBaseId: targetId, probeCount: count }),
+  matchAutomation: (conn, sourceId, targetId) => {
+    const a = conn.db.attack_automation.sourcePlanetId.find(sourceId);
+    return a && a.targetBaseId === targetId ? { threshold: a.threshold } : undefined;
+  },
+  setAutomation: (conn, { sourceId, targetId, threshold }) =>
+    conn.reducers.setPlanetBaseAttackAutomation({ sourcePlanetId: sourceId, targetBaseId: targetId, threshold }),
+  clearAutomation: (conn, sourceId) => conn.reducers.clearAttackAutomation({ sourcePlanetId: sourceId }),
+  launchBulk: (conn, { targetId, sources }) => {
+    for (const { sourceId, count } of sources) {
+      conn.reducers.launchSwarmAtBase({ sourcePlanetId: sourceId, targetBaseId: targetId, probeCount: count });
+    }
+  },
+  setAutomationBulk: (conn, { targetId, sourceIds, threshold }) => {
+    for (const sourceId of sourceIds) {
+      conn.reducers.setPlanetBaseAttackAutomation({ sourcePlanetId: sourceId, targetBaseId: targetId, threshold });
+    }
+  },
+  clearAutomationBulk: (conn, sourceIds) => {
+    for (const sourceId of sourceIds) conn.reducers.clearAttackAutomation({ sourcePlanetId: sourceId });
+  },
+};
+
 const sunSun: AttackDescriptor = {
   key: "sun->sun",
   sourceKind: "sun",
@@ -190,6 +234,7 @@ const sunBlackHole: AttackDescriptor = {
 export const ATTACK = {
   planetPlanet,
   planetSun,
+  planetBase,
   sunSun,
   sunBlackHole,
 } as const;

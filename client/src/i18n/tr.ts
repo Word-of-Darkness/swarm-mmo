@@ -652,6 +652,12 @@ export const tr: Catalog = {
   "rim.zoomOut": "Uzaklaş",
   "canvas.zoomInHelp": "Yakınlaştır. Yakınlaşmaya devam etmek için basılı tut.",
   "canvas.zoomOutHelp": "Uzaklaştır. Uzaklaşmaya devam etmek için basılı tut.",
+  "canvas.baseUnclaimed": "sahipsiz",
+  "canvas.raiseBaseTitle": "Üs kurulsun mu?",
+  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
+    `Bu, o hücreye ${f.n(garrison)} süper sondalık tarafsız bir üs koyar. Hiçbir şeye mal olmaz ve kimseye ait değildir. Onu ele geçirmek sıradan bir saldırıdır ve yaklaşık ${f.n(probes)} sonda tutar: kuran kişi dahil herkes yapabilir.`,
+  "canvas.raiseBaseConfirm": "Kur",
+  "flash.raiseNoModifiers": "Üs kurmak sonda harcamaz. Tuşa basmadan bırakın.",
   "canvas.collapseBlackHole": "Kara deliği çökert",
   "canvas.collapseWarning":
     "Bu bütün galaksiyi yok eder — içindeki her gezegen ve güneş, seninkiler dahil.",

@@ -5,34 +5,55 @@
 import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
 import { MAX_LEVEL } from "./constants";
 
-export type BodyKind = "planet" | "sun" | "blackhole";
+export type BodyKind = "planet" | "sun" | "blackhole" | "base";
 
 export interface DropVerdict {
   /** Whether releasing here launches (or opens the attack menu). */
   ok: boolean;
+  /** What releasing here does, when it does something. "launch" opens the send dial;
+   *  "raise" opens the confirmation that puts a neutral base on an empty cell. */
+  action?: "launch" | "raise";
   /** Why nothing happens, for the notice drawn at the release point. Empty when the
    *  drop is fine, and empty for a release over empty space or back onto the source:
    *  those are how a player cancels, and a cancel needs no explanation. */
   reason: string;
 }
 
-const OK: DropVerdict = { ok: true, reason: "" };
+const OK: DropVerdict = { ok: true, reason: "", action: "launch" };
 const CANCEL: DropVerdict = { ok: false, reason: "" };
+const RAISE: DropVerdict = { ok: true, reason: "", action: "raise" };
 
 /**
- * The outcome of dropping a drag-launch from one body onto another. `isSource` marks a
- * release back on the body the drag started from.
+ * The outcome of dropping a drag-launch from one body onto another, or onto empty space.
+ * `isSource` marks a release back on the body the drag started from.
+ *
+ * `emptyCell` says the release landed on a grid cell holding nothing. A planet drag that
+ * ends there raises a neutral base, which is the one drop that does something without a
+ * target. Passing `false` (the default) keeps the old behaviour of treating empty space as
+ * a cancel, which is still what a sun drag does.
  */
 export function dropVerdict(
   sourceKind: SourceKind,
   target: { kind: BodyKind; isSource: boolean } | null,
+  emptyCell = false,
 ): DropVerdict {
-  if (!target || target.isSource) return CANCEL;
+  if (!target) {
+    // Only a planet raises. A sun holds super-probes it cannot spend on construction, and
+    // silently cancelling is what a sun drag has always done out here.
+    return sourceKind === "planet" && emptyCell ? RAISE : CANCEL;
+  }
+  if (target.isSource) return CANCEL;
   if (sourceKind === "planet") {
     if (target.kind === "blackhole") {
       return { ok: false, reason: "Planets cannot reach a black hole. Send from a sun." };
     }
     return OK;
+  }
+  if (target.kind === "base") {
+    // A base's garrison is super-probes, but so is a sun swarm's payload, and sun-to-base
+    // is not built yet: it needs its own target column and arrival path. Refuse in words
+    // rather than silently, since the drop looks like it should work.
+    return { ok: false, reason: "Sun swarms cannot reach a base. Send from a planet." };
   }
   if (target.kind === "planet") {
     return { ok: false, reason: "Sun swarms only reach suns and black holes." };
@@ -53,7 +74,7 @@ export function groupTargetAllowed(selectionKind: SourceKind, target: { kind: Bo
   if (selectionKind === "sun") {
     return target.kind === "sun" || target.kind === "blackhole";
   }
-  return target.kind === "planet" || target.kind === "sun";
+  return target.kind === "planet" || target.kind === "sun" || target.kind === "base";
 }
 
 /** The attack descriptor for a source/target pair, or null when there is no such attack. */
@@ -64,6 +85,7 @@ export function attackDescriptorFor(
   if (sourceKind === "planet") {
     if (targetKind === "planet") return ATTACK.planetPlanet;
     if (targetKind === "sun") return ATTACK.planetSun;
+    if (targetKind === "base") return ATTACK.planetBase;
     return null;
   }
   if (targetKind === "sun") return ATTACK.sunSun;
@@ -90,6 +112,24 @@ export function planetMenuControls(opts: {
   return {
     showUpgrade: !opts.meteorite,
     canUpgrade: !opts.meteorite && !isMax && opts.probes >= opts.upgradeCost,
+  };
+}
+
+/**
+ * Which controls a click on your own base offers.
+ *
+ * A base has no automation of its own, so unlike a planet's ring there is no Auto entry to
+ * grey out: the ring simply closes up around what is left. Upgrade is live when the base's
+ * own super-probe garrison covers the next level.
+ */
+export function baseMenuControls(opts: {
+  level: number;
+  superprobes: number;
+  /** What the next level costs on this base, in super-probes. */
+  upgradeCost: number;
+}): { canUpgrade: boolean } {
+  return {
+    canUpgrade: opts.level < MAX_LEVEL && opts.superprobes >= opts.upgradeCost,
   };
 }
 

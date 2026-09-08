@@ -4,6 +4,7 @@ import {
   groupTargetAllowed,
   attackDescriptorFor,
   planetMenuControls,
+  baseMenuControls,
   groupPreviewAnchor,
   type PreviewDrag,
 } from "./targeting";
@@ -197,5 +198,52 @@ describe("groupPreviewAnchor", () => {
       currentScreenY: 200,
     };
     expect(groupPreviewAnchor(HOVER, drag)).toEqual({ x: 100, y: 200 });
+  });
+});
+
+describe("dropVerdict over empty space", () => {
+  it("raises a base when a planet drag ends on a free cell", () => {
+    const v = dropVerdict("planet", null, true);
+    expect(v.ok).toBe(true);
+    expect(v.action).toBe("raise");
+  });
+
+  it("still cancels a planet drag released over nothing when the cell is taken", () => {
+    // `emptyCell` is what separates "nothing under the cursor" from "a free grid cell".
+    // A cell holding a body the hit test missed must not raise on top of it.
+    expect(dropVerdict("planet", null, false)).toEqual({ ok: false, reason: "" });
+  });
+
+  it("never raises from a sun", () => {
+    // A sun holds super-probes it cannot spend on construction, and cancelling silently is
+    // what a sun drag has always done out here.
+    expect(dropVerdict("sun", null, true)).toEqual({ ok: false, reason: "" });
+  });
+});
+
+describe("dropVerdict at a base", () => {
+  it("lets a planet send at one", () => {
+    const v = dropVerdict("planet", { kind: "base", isSource: false });
+    expect(v.ok).toBe(true);
+    expect(v.action).toBe("launch");
+  });
+
+  it("refuses a sun in words rather than silently", () => {
+    // Sun-to-base is not built yet, and the drop looks like it should work, so the player
+    // gets told why instead of watching nothing happen.
+    const v = dropVerdict("sun", { kind: "base", isSource: false });
+    expect(v.ok).toBe(false);
+    expect(v.reason).not.toBe("");
+  });
+});
+
+describe("baseMenuControls", () => {
+  it("offers Upgrade once the garrison covers the next level", () => {
+    expect(baseMenuControls({ level: 1, superprobes: 100, upgradeCost: 100 }).canUpgrade).toBe(true);
+    expect(baseMenuControls({ level: 1, superprobes: 99, upgradeCost: 100 }).canUpgrade).toBe(false);
+  });
+
+  it("closes Upgrade at max level", () => {
+    expect(baseMenuControls({ level: MAX_LEVEL, superprobes: 1e9, upgradeCost: 0 }).canUpgrade).toBe(false);
   });
 });

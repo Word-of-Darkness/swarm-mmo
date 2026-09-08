@@ -22,6 +22,7 @@ export const AttackAutomation = __t.object("AttackAutomation", {
   targetPlanetId: __t.u64(),
   targetSunId: __t.u64(),
   threshold: __t.u32(),
+  targetBaseId: __t.u64(),
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
@@ -30,6 +31,20 @@ export const AttestationConfig = __t.object("AttestationConfig", {
   enforce: __t.bool(),
 });
 export type AttestationConfig = __Infer<typeof AttestationConfig>;
+
+export const Base = __t.object("Base", {
+  baseId: __t.u64(),
+  ownerId: __t.option(__t.identity()),
+  positionX: __t.i32(),
+  positionY: __t.i32(),
+  superprobes: __t.u32(),
+  level: __t.u32(),
+  lastUpdateTick: __t.timestamp(),
+  raisedBy: __t.identity(),
+  raisedAt: __t.timestamp(),
+  ownerKey: __t.identity(),
+});
+export type Base = __Infer<typeof Base>;
 
 export const BlackHole = __t.object("BlackHole", {
   galaxyId: __t.u64(),
@@ -598,6 +613,7 @@ export const Swarm = __t.object("Swarm", {
   launchTime: __t.timestamp(),
   arrivalTime: __t.timestamp(),
   targetSunId: __t.u64(),
+  targetBaseId: __t.u64(),
 });
 export type Swarm = __Infer<typeof Swarm>;
 

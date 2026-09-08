@@ -16,4 +16,5 @@ export default __t.row({
   targetPlanetId: __t.u64().name("target_planet_id"),
   targetSunId: __t.u64().name("target_sun_id"),
   threshold: __t.u32(),
+  targetBaseId: __t.u64().name("target_base_id"),
 });

@@ -96,6 +96,20 @@ pub const TECH_TERRAFORMING_PER_LEVEL: f64 = 0.005;
 /// costs half what it did. Never applies to a toll of UNREACHABLE_LOSS_PCT: that value means
 /// closed, not expensive.
 pub const TECH_NAVIGATION_PER_LEVEL: f64 = 0.005;
+/// Superprobes a freshly raised neutral base holds. Doing two jobs at once: it is the entry
+/// price of a base, since raising one is free and beating this garrison is the only cost, and
+/// it is what keeps the upgrade curve worth climbing. Below roughly 67000 the cheapest energy
+/// stops being a level-10 base and slides down the curve, leaving the top levels dead. Not a
+/// free difficulty dial.
+pub const BASE_NEUTRAL_GARRISON: u32 = 100000;
+/// Superprobes to upgrade a base are this times the level squared. A separate leaf from
+/// PLANET_UPGRADE_COST_PER_LEVEL: same number today, different currency, which is what makes it
+/// a hundred times the real cost.
+pub const BASE_UPGRADE_COST_PER_LEVEL: u32 = 100;
+/// Energy a base pays per minute per level. Upkeep is also the level, so at 1 this is one
+/// superprobe burned for one energy paid. The only dial on how much energy a base network can
+/// ever produce.
+pub const BASE_ENERGY_PER_LEVEL: u32 = 1;
 pub const SWARM_SPEED_RIM: f64 = 4.0;
 /// Speed at the core is RIM - RANGE, so it is not authored separately.
 pub const SWARM_SPEED_RANGE: f64 = 3.75;
@@ -297,11 +311,12 @@ pub const BULK_KIND_SUN_BLACK_HOLE: u8 = 3;
 
 // ── giftKind ──────────────────────────────────────────────────────────────
 //
-// The three body kinds `give_bodies` takes on the wire.
+// The body kinds `give_bodies` takes on the wire.
 
 pub const GIFT_KIND_PLANET: u8 = 0;
 pub const GIFT_KIND_SUN: u8 = 1;
 pub const GIFT_KIND_BLACK_HOLE: u8 = 2;
+pub const GIFT_KIND_BASE: u8 = 3;
 
 // ── quest ─────────────────────────────────────────────────────────────────
 //
@@ -347,3 +362,5 @@ pub const LOG_TYPE_METEORITE: &str = "meteorite";
 pub const LOG_TYPE_REFERRAL: &str = "referral";
 pub const LOG_TYPE_GAVE: &str = "gave";
 pub const LOG_TYPE_RECEIVED: &str = "received";
+pub const LOG_TYPE_BASE_RAISED: &str = "base_raised";
+pub const LOG_TYPE_BASE_LOST: &str = "base_lost";

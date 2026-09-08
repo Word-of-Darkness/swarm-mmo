@@ -10,11 +10,13 @@
 // different set of suns for a different access pattern.
 import { DbConnection } from "./generated";
 import type { Identity } from "spacetimedb";
-import type { Meteorite } from "./generated/types";
+import type { Base, Meteorite } from "./generated/types";
 import {
   PRODUCTION_INTERVAL_MS,
   SUN_RADIUS,
   UNREACHABLE_LOSS_PCT,
+  baseDrain,
+  baseUpkeepPerTick,
   constructionInterval,
   productionPerTick,
   tollAtNavigation,
@@ -69,6 +71,15 @@ export interface BodyData {
   sunById: Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>;
   /** planet id -> its meteorite row, for the planets that are meteorites. */
   meteoriteByPlanetId: Map<bigint, Meteorite>;
+  /**
+   * "posX,posY" -> base, and base id -> base. Bases are subscribed whole, so both maps are
+   * complete regardless of which chunks the viewport holds.
+   *
+   * A base is NOT a planet row: its garrison is in super-probes, it belongs to no galaxy,
+   * and no tech applies to it. Nothing that walks `planet` will find one.
+   */
+  baseByPos: Map<string, Base>;
+  baseById: Map<bigint, Base>;
 }
 
 /** The two sections together, as the draw passes and input handlers consume them. */
@@ -170,10 +181,39 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
     meteoriteByPlanetId.set(m.planetId, m);
   }
 
+  const baseByPos = new Map<string, Base>();
+  const baseById = new Map<bigint, Base>();
+  for (const b of conn.db.base.iter()) {
+    baseByPos.set(`${b.positionX},${b.positionY}`, b);
+    baseById.set(b.baseId, b);
+  }
+
   return {
     clanSuns, soloSuns, planetOwnerHexByPos, planetById,
-    sunOwnerHexByPos, sunById, meteoriteByPlanetId,
+    sunOwnerHexByPos, sunById, meteoriteByPlanetId, baseByPos, baseById,
   };
+}
+
+/**
+ * A base's garrison right now, counting down from its last settled value.
+ *
+ * The server settles bases on the 30 s maintenance sweep, so the stored number trails
+ * reality between sweeps. This mirrors `base_drain` so the count on the body ticks down
+ * live, the way `computeProbes` does for a planet.
+ *
+ * Unlike a planet, a base drains whether or not it is owned: an unclaimed one is running
+ * down too, which is what eventually clears its cell.
+ */
+export function baseSuperprobesNow(base: BaseLike, nowMs: number): number {
+  const elapsed = Math.max(0, nowMs - Number(base.lastUpdateTick.toDate().getTime()));
+  return baseDrain(base.superprobes, baseUpkeepPerTick(base.level), elapsed).remaining;
+}
+
+/** The fields of a base any of these helpers reads. */
+export interface BaseLike {
+  superprobes: number;
+  level: number;
+  lastUpdateTick: { toDate(): Date };
 }
 
 /**

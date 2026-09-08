@@ -59,6 +59,7 @@ import KickFromClanReducer from "./kick_from_clan_reducer";
 import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSunSwarmAtBlackHoleReducer from "./launch_sun_swarm_at_black_hole_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
+import LaunchSwarmAtBaseReducer from "./launch_swarm_at_base_reducer";
 import LaunchSwarmAtSunReducer from "./launch_swarm_at_sun_reducer";
 import LaunchSwarmBulkReducer from "./launch_swarm_bulk_reducer";
 import LeaveClanReducer from "./leave_clan_reducer";
@@ -68,6 +69,7 @@ import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
 import PlayAsGuestReferredReducer from "./play_as_guest_referred_reducer";
+import RaiseBaseReducer from "./raise_base_reducer";
 import RecordAttestationReducer from "./record_attestation_reducer";
 import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
@@ -88,6 +90,7 @@ import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
 import SetLocaleReducer from "./set_locale_reducer";
 import SetLogPreferencesReducer from "./set_log_preferences_reducer";
+import SetPlanetBaseAttackAutomationReducer from "./set_planet_base_attack_automation_reducer";
 import SetPlanetSunAttackAutomationReducer from "./set_planet_sun_attack_automation_reducer";
 import SetRelayBulkReducer from "./set_relay_bulk_reducer";
 import SetSunAttackAutomationReducer from "./set_sun_attack_automation_reducer";
@@ -98,6 +101,7 @@ import SetUsernameReducer from "./set_username_reducer";
 import SpawnMeteoriteReducer from "./spawn_meteorite_reducer";
 import StorePendingCodeReducer from "./store_pending_code_reducer";
 import UnregisterPushSubscriptionReducer from "./unregister_push_subscription_reducer";
+import UpgradeBaseReducer from "./upgrade_base_reducer";
 import UpgradePlanetReducer from "./upgrade_planet_reducer";
 import UpgradePlanetsBulkReducer from "./upgrade_planets_bulk_reducer";
 import UpgradePlayerTechReducer from "./upgrade_player_tech_reducer";
@@ -109,6 +113,7 @@ import * as PreviewCommandProcedure from "./preview_command_procedure";
 
 // Import all table schema definitions
 import AttackAutomationRow from "./attack_automation_table";
+import BaseRow from "./base_table";
 import BlackHoleRow from "./black_hole_table";
 import ChatHeadRow from "./chat_head_table";
 import ChatMessageRow from "./chat_message_table";
@@ -153,11 +158,35 @@ const tablesSchema = __schema({
       { accessor: 'source_planet_id', name: 'attack_automation_source_planet_id_idx_btree', algorithm: 'btree', columns: [
         'sourcePlanetId',
       ] },
+      { accessor: 'target_base_id', name: 'attack_automation_target_base_id_idx_btree', algorithm: 'btree', columns: [
+        'targetBaseId',
+      ] },
     ],
     constraints: [
       { name: 'attack_automation_source_planet_id_key', constraint: 'unique', columns: ['sourcePlanetId'] },
     ],
   }, AttackAutomationRow),
+  base: __table({
+    name: 'base',
+    indexes: [
+      { accessor: 'base_id', name: 'base_base_id_idx_btree', algorithm: 'btree', columns: [
+        'baseId',
+      ] },
+      { accessor: 'owner_key', name: 'base_owner_key_idx_btree', algorithm: 'btree', columns: [
+        'ownerKey',
+      ] },
+      { accessor: 'base_pos', name: 'base_position_x_position_y_idx_btree', algorithm: 'btree', columns: [
+        'positionX',
+        'positionY',
+      ] },
+      { accessor: 'raised_by', name: 'base_raised_by_idx_btree', algorithm: 'btree', columns: [
+        'raisedBy',
+      ] },
+    ],
+    constraints: [
+      { name: 'base_base_id_key', constraint: 'unique', columns: ['baseId'] },
+    ],
+  }, BaseRow),
   blackHole: __table({
     name: 'black_hole',
     indexes: [
@@ -582,6 +611,9 @@ const tablesSchema = __schema({
       { accessor: 'swarm_id', name: 'swarm_swarm_id_idx_btree', algorithm: 'btree', columns: [
         'swarmId',
       ] },
+      { accessor: 'target_base_id', name: 'swarm_target_base_id_idx_btree', algorithm: 'btree', columns: [
+        'targetBaseId',
+      ] },
       { accessor: 'target_planet_id', name: 'swarm_target_planet_id_idx_btree', algorithm: 'btree', columns: [
         'targetPlanetId',
       ] },
@@ -640,6 +672,7 @@ const reducersSchema = __reducers(
   __reducerSchema("launch_sun_swarm", LaunchSunSwarmReducer),
   __reducerSchema("launch_sun_swarm_at_black_hole", LaunchSunSwarmAtBlackHoleReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
+  __reducerSchema("launch_swarm_at_base", LaunchSwarmAtBaseReducer),
   __reducerSchema("launch_swarm_at_sun", LaunchSwarmAtSunReducer),
   __reducerSchema("launch_swarm_bulk", LaunchSwarmBulkReducer),
   __reducerSchema("leave_clan", LeaveClanReducer),
@@ -649,6 +682,7 @@ const reducersSchema = __reducers(
   __reducerSchema("migration_update", MigrationUpdateReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
   __reducerSchema("play_as_guest_referred", PlayAsGuestReferredReducer),
+  __reducerSchema("raise_base", RaiseBaseReducer),
   __reducerSchema("record_attestation", RecordAttestationReducer),
   __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
@@ -669,6 +703,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
   __reducerSchema("set_locale", SetLocaleReducer),
   __reducerSchema("set_log_preferences", SetLogPreferencesReducer),
+  __reducerSchema("set_planet_base_attack_automation", SetPlanetBaseAttackAutomationReducer),
   __reducerSchema("set_planet_sun_attack_automation", SetPlanetSunAttackAutomationReducer),
   __reducerSchema("set_relay_bulk", SetRelayBulkReducer),
   __reducerSchema("set_sun_attack_automation", SetSunAttackAutomationReducer),
@@ -679,6 +714,7 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_meteorite", SpawnMeteoriteReducer),
   __reducerSchema("store_pending_code", StorePendingCodeReducer),
   __reducerSchema("unregister_push_subscription", UnregisterPushSubscriptionReducer),
+  __reducerSchema("upgrade_base", UpgradeBaseReducer),
   __reducerSchema("upgrade_planet", UpgradePlanetReducer),
   __reducerSchema("upgrade_planets_bulk", UpgradePlanetsBulkReducer),
   __reducerSchema("upgrade_player_tech", UpgradePlayerTechReducer),

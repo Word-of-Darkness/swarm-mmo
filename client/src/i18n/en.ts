@@ -759,6 +759,12 @@ export const en = {
   "rim.zoomOut": "Out",
   "canvas.zoomInHelp": "Zoom in. Hold to keep zooming.",
   "canvas.zoomOutHelp": "Zoom out. Hold to keep zooming.",
+  "canvas.baseUnclaimed": "unclaimed",
+  "canvas.raiseBaseTitle": "Raise a base?",
+  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
+    `This puts a neutral base of ${f.n(garrison)} super-probes on that cell. It costs nothing and belongs to nobody. Taking it is an ordinary attack, and about ${f.n(probes)} probes: anyone can do it, including a player who did not raise it.`,
+  "canvas.raiseBaseConfirm": "Raise",
+  "flash.raiseNoModifiers": "Raising a base takes no payload. Release without holding a key.",
   "canvas.collapseBlackHole": "Collapse black hole",
   "canvas.collapseWarning":
     "This destroys the entire galaxy — every planet and sun in it, including your own.",

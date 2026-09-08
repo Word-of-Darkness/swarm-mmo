@@ -22,4 +22,5 @@ export default __t.row({
   launchTime: __t.timestamp().name("launch_time"),
   arrivalTime: __t.timestamp().name("arrival_time"),
   targetSunId: __t.u64().name("target_sun_id"),
+  targetBaseId: __t.u64().name("target_base_id"),
 });
