@@ -2385,6 +2385,7 @@ pub fn give_bodies(
         let (gave_key, received_key) = match kind {
             GIFT_KIND_PLANET => ("log.gavePlanet", "log.receivedPlanet"),
             GIFT_KIND_SUN => ("log.gaveSun", "log.receivedSun"),
+            GIFT_KIND_BASE => ("log.gaveBase", "log.receivedBase"),
             _ => ("log.gaveBlackHole", "log.receivedBlackHole"),
         };
         let count = moved.to_string();

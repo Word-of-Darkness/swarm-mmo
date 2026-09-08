@@ -707,6 +707,14 @@ export const tr: Catalog = {
 
   // ── Olaylar: başlıklar ─────────────────────────────────────────────────────────
   "log.title.attacked": "Gezegene saldırıldı",
+  "log.title.base_raised": "Üs kuruldu",
+  "log.title.base_lost": "Üs kaybedildi",
+  "logs.group.bases": "Üsler",
+  "log.baseRaised": (_f: Fmt, n: string) => `${n} süper sondalık sahipsiz üs kuruldu`,
+  "log.baseLost": "Üsün süper sondaları tükendi",
+  "log.capturedBase": "Sahipsiz üs ele geçirildi",
+  "log.gaveBase": (f: Fmt, count: string, name: string) => `${name} kişisine ${f.n(Number(count))} üs verildi`,
+  "log.receivedBase": (f: Fmt, count: string, name: string) => `${name} kişisinden ${f.n(Number(count))} üs alındı`,
   "log.title.conquered": "Gezegen alındı",
   "log.title.lost": "Gezegen kaybedildi",
   "log.title.supported": "Gezegen takviye edildi",

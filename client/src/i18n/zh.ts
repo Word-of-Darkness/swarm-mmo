@@ -688,6 +688,14 @@ export const zh: Catalog = {
 
   // ── 事件：标题 ─────────────────────────────────────────────────────────────────
   "log.title.attacked": "行星遭到攻击",
+  "log.title.base_raised": "基地已建立",
+  "log.title.base_lost": "基地已失去",
+  "logs.group.bases": "基地",
+  "log.baseRaised": (_f: Fmt, n: string) => `已建立无主基地，拥有 ${n} 个超级探针`,
+  "log.baseLost": "基地的超级探针已耗尽",
+  "log.capturedBase": "已占领无主基地",
+  "log.gaveBase": (f: Fmt, count: string, name: string) => `将 ${f.n(Number(count))} 座基地赠予 ${name}`,
+  "log.receivedBase": (f: Fmt, count: string, name: string) => `从 ${name} 处获得 ${f.n(Number(count))} 座基地`,
   "log.title.conquered": "占领行星",
   "log.title.lost": "失去行星",
   "log.title.supported": "行星获得增援",

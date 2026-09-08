@@ -792,6 +792,14 @@ export const en = {
   // Keyed by log_type. The panel and the push notification read the same entries, which
   // is how the two stopped being separate hand-maintained lists that had drifted apart.
   "log.title.attacked": "Planet Attacked",
+  "log.title.base_raised": "Base Raised",
+  "log.title.base_lost": "Base Lost",
+  "logs.group.bases": "Bases",
+  "log.baseRaised": (_f: Fmt, n: string) => `Neutral base raised, holding ${n} super-probes`,
+  "log.baseLost": "Base ran out of super-probes",
+  "log.capturedBase": "Captured neutral base",
+  "log.gaveBase": (f: Fmt, count: string, name: string) => `Gave ${f.n(Number(count))} base(s) to ${name}`,
+  "log.receivedBase": (f: Fmt, count: string, name: string) => `Received ${f.n(Number(count))} base(s) from ${name}`,
   "log.title.conquered": "Planet Conquered",
   "log.title.lost": "Planet Lost",
   "log.title.supported": "Planet Supported",

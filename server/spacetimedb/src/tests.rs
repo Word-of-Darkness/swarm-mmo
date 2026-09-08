@@ -73,12 +73,31 @@
     }
 
     #[test]
-    fn base_drain_at_a_partial_level_leaves_an_unaffordable_remainder() {
-        // 7 super-probes at 3/tick buys two ticks and strands one: the base is not empty, so
-        // it does not despawn, and the leftover is not silently burned.
+    fn a_garrison_too_small_for_one_tick_is_spent_not_stranded() {
+        // The rule is "can no longer pay its upkeep", not "reaches exactly zero". A level-3
+        // base left holding 2 after combat can never afford a tick; treating that as
+        // "nothing elapsed" froze it forever — never paying, never despawning, and holding
+        // its cell against galaxy generation. It is burned out instead, and `settle_base`
+        // removes anything that comes back with nothing left.
         let iv = PROBE_PRODUCTION_INTERVAL_MS;
+        let (left, ticks, _) = base_drain(2, 3, 100 * iv, iv);
+        assert_eq!((left, ticks), (0, 0), "a base that cannot buy a tick must not survive");
+
+        // Still nothing before a whole interval has passed: an under-funded base is not
+        // removed the instant it is created, only once it owes a tick it cannot pay.
+        let (left, ticks, _) = base_drain(2, 3, iv / 2, iv);
+        assert_eq!((left, ticks), (2, 0));
+    }
+
+    #[test]
+    fn base_drain_spends_whole_ticks_and_keeps_what_buys_another() {
+        // 7 super-probes at 3/tick buys two ticks; the 1 left over still cannot buy a third,
+        // so the base is spent rather than left standing on an unusable remainder.
+        let iv = PROBE_PRODUCTION_INTERVAL_MS;
+        let (left, ticks, _) = base_drain(7, 3, 2 * iv, iv);
+        assert_eq!((left, ticks), (1, 2), "two whole ticks paid, remainder held");
         let (left, ticks, _) = base_drain(7, 3, 100 * iv, iv);
-        assert_eq!((left, ticks), (1, 2));
+        assert_eq!((left, ticks), (1, 2), "the third tick is unaffordable, so it is not paid");
     }
 
     #[test]

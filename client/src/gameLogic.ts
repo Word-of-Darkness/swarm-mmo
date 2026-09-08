@@ -152,13 +152,44 @@ export function galaxyLossPct(
  * galaxy, otherwise the target galaxy's toll. Mirror of server `border_toll`, and the only
  * place the client turns a pair of galaxy ids into a toll.
  */
+/**
+ * The galaxy id a body outside every galaxy carries.
+ *
+ * Galaxy ids are auto-increment from 1, so 0 can never name a real one. A base belongs to no
+ * galaxy, and this is what `resolveTarget` and `bodyInfoOf` hand back for one standing in
+ * deep space.
+ */
+export const NO_GALAXY = 0n;
+
 export function crossLossPctFor(
   galaxies: Iterable<{ galaxyId: bigint; crossLossPct: number }>,
   sourceGalaxyId: bigint,
   targetGalaxyId: bigint,
 ): number {
   if (sourceGalaxyId === targetGalaxyId) return 0;
+  // Deep space has no border to cross and so no toll, mirroring the server, where
+  // `galaxy_containing` returns None and the launch pays nothing. Without this a base
+  // outside every disk falls to `galaxyLossPct`, which fails closed at UNREACHABLE for an
+  // id it cannot find, and the dial refuses the one send the mechanic is built around.
+  if (targetGalaxyId === NO_GALAXY) return 0;
   return galaxyLossPct(galaxies, targetGalaxyId);
+}
+
+/**
+ * The id of the galaxy whose disk contains (x, y), or `NO_GALAXY` out in deep space.
+ * Mirrors the server's `galaxy_containing`. Galaxies never overlap, so at most one matches.
+ */
+export function galaxyIdContaining(
+  galaxies: Iterable<{ galaxyId: bigint; centerX: number; centerY: number }>,
+  x: number,
+  y: number,
+): bigint {
+  for (const g of galaxies) {
+    const dx = x - g.centerX;
+    const dy = y - g.centerY;
+    if (dx * dx + dy * dy <= GALAXY_RADIUS * GALAXY_RADIUS) return g.galaxyId;
+  }
+  return NO_GALAXY;
 }
 
 /**

@@ -730,6 +730,14 @@ export const de: Catalog = {
 
   // ── Ereignisse: Titel ──────────────────────────────────────────────────────────
   "log.title.attacked": "Planet angegriffen",
+  "log.title.base_raised": "Basis errichtet",
+  "log.title.base_lost": "Basis verloren",
+  "logs.group.bases": "Basen",
+  "log.baseRaised": (_f: Fmt, n: string) => `Herrenlose Basis errichtet, mit ${n} Supersonden`,
+  "log.baseLost": "Der Basis sind die Supersonden ausgegangen",
+  "log.capturedBase": "Herrenlose Basis eingenommen",
+  "log.gaveBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} Basis/Basen an ${name} übergeben`,
+  "log.receivedBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} Basis/Basen von ${name} erhalten`,
   "log.title.conquered": "Planet erobert",
   "log.title.lost": "Planet verloren",
   "log.title.supported": "Planet unterstützt",

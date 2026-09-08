@@ -19,6 +19,8 @@ import {
   LOG_TYPE_BH_LOST,
   LOG_TYPE_BH_SUPPORTED,
   LOG_TYPE_BH_INCOMING,
+  LOG_TYPE_BASE_LOST,
+  LOG_TYPE_BASE_RAISED,
   LOG_TYPE_METEORITE,
   LOG_TYPE_REFERRAL,
   LOG_TYPE_COMMAND,
@@ -77,6 +79,13 @@ export const LOG_GROUPS: LogGroup[] = [
       LOG_TYPE_SUN_SUPPORTED,
       LOG_TYPE_SUN_INCOMING,
     ],
+  },
+  {
+    // A base is its own body, not a planet, so its events get their own group rather than
+    // being folded into the planet one: a player who wants base alerts and nothing else
+    // should be able to say so.
+    titleKey: "logs.group.bases",
+    types: [LOG_TYPE_BASE_RAISED, LOG_TYPE_BASE_LOST],
   },
   {
     titleKey: "logs.group.blackHoles",

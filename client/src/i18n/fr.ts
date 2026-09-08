@@ -707,6 +707,14 @@ export const fr: Catalog = {
 
   // ── Journal d'événements : titres ───────────────────────────────────────────────
   "log.title.attacked": "Planète attaquée",
+  "log.title.base_raised": "Base érigée",
+  "log.title.base_lost": "Base perdue",
+  "logs.group.bases": "Bases",
+  "log.baseRaised": (_f: Fmt, n: string) => `Base neutre érigée, avec ${n} supersondes`,
+  "log.baseLost": "La base n\u2019a plus de supersondes",
+  "log.capturedBase": "Base neutre prise",
+  "log.gaveBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} base(s) données à ${name}`,
+  "log.receivedBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} base(s) reçues de ${name}`,
   "log.title.conquered": "Planète conquise",
   "log.title.lost": "Planète perdue",
   "log.title.supported": "Planète soutenue",

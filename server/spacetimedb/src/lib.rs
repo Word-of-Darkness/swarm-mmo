@@ -1679,7 +1679,19 @@ fn base_drain(superprobes: u32, upkeep: u32, elapsed_ms: u64, interval_ms: u64) 
     let elapsed_ticks = elapsed_ms / interval_ms;
     // Ticks it can pay for, which is what caps the payout when the garrison runs out.
     let affordable = superprobes as u64 / upkeep;
+    if elapsed_ticks > 0 && affordable == 0 {
+        // A garrison too small to buy even one tick. "Runs out" has to mean "can no longer
+        // pay its upkeep", not "reaches exactly zero": a level-3 base left holding 2 after
+        // combat can never afford a tick, and treating that as "nothing elapsed" would
+        // freeze it forever — never paying, never despawning, holding its cell against
+        // galaxy generation. The dregs are burned and the caller removes it.
+        return (0, 0, elapsed_ticks * interval_ms);
+    }
     let ticks_run = elapsed_ticks.min(affordable);
+    // Safe by construction: ticks_run <= affordable = superprobes / upkeep, so
+    // ticks_run * upkeep <= superprobes, which is a u32. The assertion states the invariant
+    // rather than trusting the reader to re-derive it from the two lines above.
+    debug_assert!(ticks_run * upkeep <= superprobes as u64);
     let burned = (ticks_run * upkeep) as u32;
     (superprobes - burned, ticks_run, ticks_run * interval_ms)
 }
@@ -1987,7 +1999,13 @@ fn pick_galaxy_center(ctx: &ReducerContext) -> (i32, i32) {
             let rr = ctx.rng().r#gen::<f64>().sqrt() * max_r;
             let cx = (rr * ang.cos()).round() as i32;
             let cy = (rr * ang.sin()).round() as i32;
-            if !center_within(&centers, cx, cy, GALAXY_MIN_SEPARATION) {
+            // Also skip a cell already holding a base. The black hole goes on the centre
+            // cell, and `process_galaxy_gen`'s base skip does not cover it because the hole
+            // is placed by `create_galaxy` before generation starts. Two bodies on one cell
+            // is not corruption, but it is unclickable and looks like one.
+            if !center_within(&centers, cx, cy, GALAXY_MIN_SEPARATION)
+                && ctx.db.base().base_pos().filter((cx, cy)).next().is_none()
+            {
                 return (cx, cy);
             }
         }
@@ -5575,6 +5593,9 @@ fn settle_base(ctx: &ReducerContext, base_id: u64) {
     if ticks_run == 0 && remaining > 0 {
         return; // nothing whole elapsed; leave the tick where it is
     }
+    // Falling through with ticks_run == 0 means the garrison was ALREADY zero, which is a
+    // base that has nothing left to burn and so is removed below. Combat normally catches
+    // that itself; this is the backstop for any other route to an empty garrison.
 
     if let Some(owner_id) = base.owner_id {
         let gain = ticks_run * base_energy_per_tick(base.level);
@@ -6652,7 +6673,13 @@ fn launch_swarm_at_base_as(
     // flat conversion rather than the sender's Conversion level.
     let raw_toll = galaxy_containing(ctx, target.position_x, target.position_y)
         .map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
-    let Some(floor) = min_payload_for(SUPERPROBE_COST, raw_toll) else {
+    // Navigation applies to the crossing, exactly as it does on the sun path, because the
+    // toll belongs to the launch and not to the base. Quoting a floor off the raw toll would
+    // refuse a payload `do_launch_swarm` then goes on to accept, since it discounts the same
+    // toll a few lines later.
+    let near = raw_toll > 0 && pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender);
+    let toll = toll_after_navigation(ctx, raw_toll, near, sender);
+    let Some(floor) = min_payload_for(SUPERPROBE_COST, toll) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
     if probe_count < floor {

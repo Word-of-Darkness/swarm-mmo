@@ -707,6 +707,14 @@ export const es: Catalog = {
 
   // ── Eventos: títulos ───────────────────────────────────────────────────────────
   "log.title.attacked": "Planeta atacado",
+  "log.title.base_raised": "Base levantada",
+  "log.title.base_lost": "Base perdida",
+  "logs.group.bases": "Bases",
+  "log.baseRaised": (_f: Fmt, n: string) => `Base neutral levantada, con ${n} supersondas`,
+  "log.baseLost": "La base se quedó sin supersondas",
+  "log.capturedBase": "Base neutral tomada",
+  "log.gaveBase": (f: Fmt, count: string, name: string) => `Diste ${f.n(Number(count))} base(s) a ${name}`,
+  "log.receivedBase": (f: Fmt, count: string, name: string) => `Recibiste ${f.n(Number(count))} base(s) de ${name}`,
   "log.title.conquered": "Planeta conquistado",
   "log.title.lost": "Planeta perdido",
   "log.title.supported": "Planeta reforzado",

@@ -72,6 +72,7 @@ import {
   galaxyCenterFor,
   applyCrossGalaxyLoss,
   crossLossPctFor,
+  galaxyIdContaining,
   pickFocusTarget,
   PRODUCTION_INTERVAL_MS,
   type FocusCandidate,
@@ -229,6 +230,14 @@ const PROBE_PX = (r: number) => Math.max(12, r * 0.55);
 const PROBE_FONT = (r: number) => `${PROBE_PX(r)}px ${FONT_FAMILY}`;
 const LEVEL_PX = (r: number) => Math.max(8, r * 0.26);
 const PLANET_PROBE_FONT = PROBE_FONT(PLANET_RADIUS);
+/**
+ * The launch-spec inputs for a send at a BASE: never near a friendly sun, never any
+ * Conversion. No tech applies to a base in any direction, so the server prices its arrival
+ * at the bare SUPERPROBE_COST. Quoting the sender's own Conversion here would put the
+ * client's floor below what the server accepts and overstate what arrives.
+ */
+const BASE_SPEC_INPUTS: readonly [boolean, number] = [false, 0];
+
 const PLANET_LEVEL_FONT = `${LEVEL_PX(PLANET_RADIUS)}px ${FONT_FAMILY}`;
 // Offset from the body centre to the middle baseline of the level line. The probe count
 // stays centred on the body, so the level hangs under it: half the probe line clears the
@@ -1078,17 +1087,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (kind === "base") {
         const t = conn.db.base.baseId.find(targetId);
         if (!t) return null;
-        // A base belongs to no galaxy, so the toll it costs to reach is the toll of
-        // whichever disk its cell falls inside — and none out in deep space. Mirrors the
-        // server's `galaxy_containing`.
-        const r = BigInt(0);
-        let galaxyId = r;
-        for (const g of conn.db.galaxy.iter()) {
-          const dx = t.positionX - g.centerX;
-          const dy = t.positionY - g.centerY;
-          if (dx * dx + dy * dy <= GALAXY_RADIUS * GALAXY_RADIUS) { galaxyId = g.galaxyId; break; }
-        }
-        return { x: t.positionX, y: t.positionY, galaxyId };
+        // A base belongs to no galaxy, so the toll to reach it is that of whichever disk its
+        // cell falls inside, and NO_GALAXY (no toll) out in deep space.
+        return {
+          x: t.positionX,
+          y: t.positionY,
+          galaxyId: galaxyIdContaining(conn.db.galaxy.iter(), t.positionX, t.positionY),
+        };
       }
       const t = conn.db.black_hole.galaxyId.find(targetId);
       return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
@@ -1180,7 +1185,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           { positionX: sourceX, positionY: sourceY, ownerId: sourceOwnerId },
           crossLossPctFor(conn.db.galaxy.iter(), sourceGalaxyId, target.galaxyId),
         );
-        const floor = payloadFloor(descriptor.key, near, conversion, lossPct) ?? Infinity;
+        // A base takes no tech in any direction, so its arrival is priced at the bare
+        // SUPERPROBE_COST however much Conversion the sender has bought. `descriptor.key`
+        // is deliberately `planet->sun` for a base send (the arithmetic is the same one), so
+        // the discount has to be suppressed here rather than by the key.
+        const [convNear, convLevel] =
+          descriptor.targetKind === "base" ? BASE_SPEC_INPUTS : [near, conversion];
+        const floor = payloadFloor(descriptor.key, convNear, convLevel, lossPct) ?? Infinity;
         const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);
         full.push({
           id, max, distGU, velMult, sourceX, sourceY, cx, cy,
@@ -1188,7 +1199,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // capture requirement both need it, and the requirement needs it because the
           // defender keeps producing while the swarm is in the air.
           travelMs: computeTravelTimeMs(distGU, sourceX, sourceY, cx, cy) / velMult,
-          unitCost: unitCostFor(descriptor.key, near, conversion),
+          unitCost: unitCostFor(descriptor.key, convNear, convLevel),
           floor,
           outOfRange: max < floor,
           lossPct,
@@ -1251,6 +1262,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // A sun garrison is fed only by combat, so it does not grow while the swarm flies,
         // and sun combat reads no tech level.
         return priced(arrivingToCapture(sun.probeCount, 0, s.assault), "capture");
+      }
+
+      if (descriptor.targetKind === "base") {
+        // Its own branch, and it has to come before the planet lookup: base ids and planet
+        // ids are independent sequences, so a base would otherwise be quoted against an
+        // unrelated planet. A base has no level to fund and no tech to defend it, so the
+        // only exact send is the one that takes it, and its garrison drains rather than
+        // growing while the swarm flies.
+        const base = derived.baseById.get(targetId);
+        if (!base) return { kind: "none" };
+        const ownerHex = hexOfOrNull(base.ownerId);
+        if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
+        const atArrival = baseSuperprobesNow(base, serverNow() + s.travelMs);
+        return priced(arrivingToCapture(atArrival, 0, s.assault), "capture");
       }
 
       const planet = conn.db.planet.planetId.find(targetId);
@@ -1319,6 +1344,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     },
     [getDerived],
   );
+
 
   // Open the unified attack/reinforce radial menu for one or more sources → a target,
   // driven by an attack descriptor (source/target kind, conversion floor, reducers).
@@ -1513,9 +1539,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     let targetArea: { x: number; y: number } | null = null;
     if (target && target.kind !== "blackhole") {
       const derived = getDerived();
-      const body = target.kind === "planet"
-        ? derived.planetById.get(target.id)
-        : derived.sunById.get(target.id);
+      // A base is looked up in its own index. Falling through to `sunById` would pin the
+      // subscription around whichever sun shares the number, since the two id sequences are
+      // independent. It grants and takes no bonus, so only its position matters here.
+      const base = target.kind === "base" ? derived.baseById.get(target.id) : undefined;
+      const body = base
+        ? { x: base.positionX, y: base.positionY }
+        : target.kind === "planet"
+          ? derived.planetById.get(target.id)
+          : derived.sunById.get(target.id);
       if (body) targetArea = { x: body.x, y: body.y };
     }
     updatePinnedSubscriptions(active, alliance, targetArea);
@@ -3938,6 +3970,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const s = derived.sunById.get(id);
           return s ? { x: s.x, y: s.y, galaxyId: s.galaxyId, radius: SUN_OUTER_PX } : null;
         }
+        if (kind === "base") {
+          // Its own branch, and it has to come before the fallthrough: base ids and galaxy
+          // ids are independent sequences, so a base would otherwise resolve to whichever
+          // black hole happens to share its number and draw the ring on the wrong body.
+          const b = derived.baseById.get(id);
+          return b
+            ? {
+                x: b.positionX,
+                y: b.positionY,
+                galaxyId: galaxyIdContaining(conn.db.galaxy.iter(), b.positionX, b.positionY),
+                radius: PLANET_RADIUS,
+              }
+            : null;
+        }
         const bh = conn.db.black_hole.galaxyId.find(id);
         // Radius clears the outermost infalling arc, so the target ring sits outside the
         // whole body rather than cutting through it. The hit radius in findBlackHoleAt is
@@ -4110,9 +4156,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const onSourceBody = dropTarget != null && (
           (dropTarget.kind === "planet" && dropTarget.id === activeDrag.sourcePlanetId) ||
           (dropTarget.kind === "sun" && dropTarget.id === activeDrag.sourceSunId));
+        // Whether the cursor is over a free grid cell, which is what separates "raises a
+        // base here" from an ordinary cancel. Resolved the same way the release does, so the
+        // preview and the release cannot disagree — the thing this file's own header warns
+        // about, and the reason `dropVerdict` takes the flag rather than guessing.
+        const [hoverWx, hoverWy] = screenToWorld(activeDrag.currentScreenX, activeDrag.currentScreenY);
+        const hoverCell = dropTarget
+          ? null
+          : { x: Math.round(hoverWx / GRID_UNIT), y: Math.round(hoverWy / GRID_UNIT) };
+        const hoverCellFree =
+          hoverCell != null &&
+          findBodyAt(hoverCell.x * GRID_UNIT, hoverCell.y * GRID_UNIT, true) === null;
         const verdict = dropVerdict(
           dragSourceKind,
           dropTarget ? { kind: dropTarget.kind, isSource: onSourceBody } : null,
+          hoverCellFree,
         );
         const dropDescriptor = verdict.ok && dropTarget
           ? attackDescriptorFor(dragSourceKind, dropTarget.kind)
