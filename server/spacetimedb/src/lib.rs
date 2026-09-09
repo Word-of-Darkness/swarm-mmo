@@ -5946,6 +5946,76 @@ pub fn grant_planets(
     Ok(())
 }
 
+/// Service-only: hand a specific base to `owner_hex`, with `superprobes` left standing.
+///
+/// Exists for the same reason `grant_sun` does: `Base.owner_id` is an `Option<Identity>`,
+/// which SQL can neither write nor filter, so a test that needs an OWNED base has to win one
+/// the way a player does — raise it, then capture it with a real swarm — unless this exists.
+/// Routes through `apply_base_combat`, the real capture path, rather than writing the row
+/// directly, so a granted base pays the same settle-first rule a live capture does.
+#[reducer]
+pub fn grant_base(
+    ctx: &ReducerContext,
+    base_id: u64,
+    owner_hex: String,
+    superprobes: u32,
+) -> Result<(), String> {
+    require_service(ctx)?;
+    let owner = primary_identity(ctx, parse_identity(&owner_hex)?);
+    let base = ctx.db.base().base_id().find(base_id).ok_or("No such base")?;
+    // A stub of ONE super-probe, not zero. `apply_base_combat` calls `settle_base` first,
+    // and a garrison that cannot pay even one tick of upkeep is removed outright — zero
+    // always qualifies, which deletes the base before the capture below ever runs. The
+    // capture then arrives one super-probe over what was asked for, so the stub cancels
+    // out and the base ends up holding exactly `superprobes`.
+    put_base(ctx, Base { superprobes: 1, owner_id: None, ..base });
+    apply_base_combat(ctx, base_id, owner, superprobes.max(1) + 1);
+    Ok(())
+}
+
+/// Service-only: hand a specific comet to `owner_hex`, with `probe_count` left standing.
+///
+/// Same rationale as `grant_base`. Routes through `apply_meteorite_combat` with the comet's
+/// own position standing in for a launch point, which is a synthetic capture rather than a
+/// real one — it only matters if the test also gave the owner Assault or Salvage, which a
+/// grant that needs a plain garrison should not do anyway.
+#[reducer]
+pub fn grant_meteorite(
+    ctx: &ReducerContext,
+    meteorite_id: u64,
+    owner_hex: String,
+    probe_count: u32,
+) -> Result<(), String> {
+    require_service(ctx)?;
+    let owner = primary_identity(ctx, parse_identity(&owner_hex)?);
+    let meteorite = ctx.db.meteorite2().meteorite_id().find(meteorite_id).ok_or("No such meteorite")?;
+    let (x, y) = (meteorite.position_x, meteorite.position_y);
+    put_meteorite(ctx, Meteorite { probe_count: 0, owner_id: None, ..meteorite });
+    apply_meteorite_combat(ctx, meteorite_id, owner, probe_count.max(1), x, y);
+    Ok(())
+}
+
+/// Service-only: hand a galaxy's black hole to `owner_hex`, with `megaprobes` left standing.
+///
+/// The one body no test can otherwise reach at all: `BlackHole.owner_id` is an
+/// `Option<Identity>` with no `owner_key` mirror, and winning one legitimately costs
+/// BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes of real production. Routes through
+/// `apply_black_hole_combat`, the real capture path.
+#[reducer]
+pub fn grant_black_hole(
+    ctx: &ReducerContext,
+    galaxy_id: u64,
+    owner_hex: String,
+    megaprobes: u32,
+) -> Result<(), String> {
+    require_service(ctx)?;
+    let owner = primary_identity(ctx, parse_identity(&owner_hex)?);
+    let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id).ok_or("No such black hole")?;
+    ctx.db.black_hole().galaxy_id().update(BlackHole { probe_count: 0, owner_id: None, ..bh });
+    apply_black_hole_combat(ctx, galaxy_id, owner, megaprobes.max(1));
+    Ok(())
+}
+
 /// Planet ids that are meteorites, for the counters that must ignore them. The table
 /// holds a handful of rows per galaxy, so one set beats an index lookup per planet.
 
@@ -7173,19 +7243,41 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
 /// would have carried it.
 fn process_swarm_meteorite_arrival(ctx: &ReducerContext, swarm: Swarm) {
     let meteorite_id = swarm.target_meteorite_id;
-    let Some(target) = ctx.db.meteorite2().meteorite_id().find(meteorite_id) else {
+    if ctx.db.meteorite2().meteorite_id().find(meteorite_id).is_none() {
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
         return;
-    };
+    }
     let arriving = swarm.probe_count;
     if arriving == 0 {
         ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
         return;
     }
-    let allied = target.owner_id.map_or(false, |def| are_allied(ctx, swarm.owner_id, def));
-    // Defence and Toughness are the DEFENDER's, and only inside the radius of a sun friendly
-    // to them — resolved from the comet's own cell, since there is no `Planet` to hand to
-    // `planet_near_friendly_sun` any more.
+    apply_meteorite_combat(ctx, meteorite_id, swarm.owner_id, arriving, swarm.source_x, swarm.source_y);
+    ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+}
+
+/// Combat at a comet, mirroring `apply_base_combat`'s shape: takes an id and re-finds the
+/// row, so a caller with only the id (the arrival path, and `grant_meteorite`) needs nothing
+/// else in hand.
+///
+/// Unlike a base, a comet fights through the full tech-scaled resolver: Defence and
+/// Toughness are the DEFENDER's, read only inside the radius of a sun friendly to them,
+/// resolved from the comet's own cell since there is no `Planet` to hand to
+/// `planet_near_friendly_sun` any more. Assault and Salvage are the ATTACKER's, resolved
+/// from `source_x`/`source_y` — where the swarm LAUNCHED rather than where it landed, exactly
+/// as the planet path does. `grant_meteorite` has no launch point, so it passes the comet's
+/// own position: a synthetic capture with the tech gate closed, which only matters when the
+/// attacker actually holds Assault or Salvage.
+fn apply_meteorite_combat(
+    ctx: &ReducerContext,
+    meteorite_id: u64,
+    attacker: Identity,
+    arriving: u32,
+    source_x: i32,
+    source_y: i32,
+) {
+    let Some(target) = ctx.db.meteorite2().meteorite_id().find(meteorite_id) else { return };
+    let allied = target.owner_id.map_or(false, |def| are_allied(ctx, attacker, def));
     let (defense_level, toughness_level) = match target.owner_id {
         Some(def) if pos_near_friendly_sun(ctx, target.position_x, target.position_y, def) => (
             get_player_upgrade_level(ctx, def, 2), // 2 = Defense
@@ -7193,40 +7285,37 @@ fn process_swarm_meteorite_arrival(ctx: &ReducerContext, swarm: Swarm) {
         ),
         _ => (0, 0),
     };
-    // Assault and Salvage are the ATTACKER's, resolved from where the swarm LAUNCHED rather
-    // than where it landed, exactly as the planet path does.
     let (assault_level, salvage_level) =
-        if pos_near_friendly_sun(ctx, swarm.source_x, swarm.source_y, swarm.owner_id) {
+        if pos_near_friendly_sun(ctx, source_x, source_y, attacker) {
             (
-                get_player_upgrade_level(ctx, swarm.owner_id, 5), // 5 = Assault
-                get_player_upgrade_level(ctx, swarm.owner_id, 6), // 6 = Salvage
+                get_player_upgrade_level(ctx, attacker, 5), // 5 = Assault
+                get_player_upgrade_level(ctx, attacker, 6), // 6 = Salvage
             )
         } else {
             (0, 0)
         };
     let (new_count, new_owner) = resolve_planet_combat(
-        target.probe_count, target.owner_id, arriving, swarm.owner_id, allied,
+        target.probe_count, target.owner_id, arriving, attacker, allied,
         defense_level, toughness_level, assault_level, salvage_level,
     );
     let prev_owner = target.owner_id;
     let ownership_changed = new_owner != prev_owner;
     let (px, py) = (target.position_x, target.position_y);
     put_meteorite(ctx, Meteorite { probe_count: new_count, owner_id: new_owner, ..target });
-    ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
 
-    let is_enemy_attack = Some(swarm.owner_id) != prev_owner && prev_owner.is_some() && !allied;
+    let is_enemy_attack = Some(attacker) != prev_owner && prev_owner.is_some() && !allied;
     if is_enemy_attack {
         if let Some(defender_id) = prev_owner {
-            let attacker_name = username_for_identity(ctx, swarm.owner_id);
+            let attacker_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, defender_id, LOG_TYPE_ATTACKED, px, py,
                 log_detail("log.sentProbes", &[&attacker_name, &arriving.to_string()]),
             );
         }
     }
-    if allied && Some(swarm.owner_id) != prev_owner {
+    if allied && Some(attacker) != prev_owner {
         if let Some(defender_id) = prev_owner {
-            let supporter_name = username_for_identity(ctx, swarm.owner_id);
+            let supporter_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, defender_id, LOG_TYPE_SUPPORTED, px, py,
                 log_detail("log.sentProbes", &[&supporter_name, &arriving.to_string()]),
@@ -7243,7 +7332,7 @@ fn process_swarm_meteorite_arrival(ctx: &ReducerContext, swarm: Swarm) {
             insert_log(ctx, new_id, LOG_TYPE_CONQUERED, px, py, detail);
         }
         if let Some(prev_id) = prev_owner {
-            let attacker_name = username_for_identity(ctx, swarm.owner_id);
+            let attacker_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, prev_id, LOG_TYPE_LOST, px, py,
                 log_detail("log.lostTo", &[&attacker_name]),
@@ -8044,12 +8133,11 @@ fn set_sun_black_hole_attack_automation_as(
 /// id 0 and navigate by the (x, y) the Logs panel pans to, matching the incoming log in
 /// `launch_sun_swarm_at_black_hole`.
 fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
-    let owner_id = swarm.owner_id;
     let galaxy_id = swarm.target_sun_id; // black-hole swarms carry the galaxy id here
-    let Some(target) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else {
+    if ctx.db.black_hole().galaxy_id().find(galaxy_id).is_none() {
         ctx.db.sun_swarm2().swarm_id().delete(swarm.swarm_id);
         return;
-    };
+    }
     ctx.db.sun_swarm2().swarm_id().delete(swarm.swarm_id);
 
     // Convert super-probes into megaprobes; any sub-MEGAPROBE_COST remainder is lost.
@@ -8057,27 +8145,37 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
     if arriving == 0 {
         return;
     }
+    apply_black_hole_combat(ctx, galaxy_id, swarm.owner_id, arriving);
+}
 
+/// Combat at a black hole, mirroring `apply_base_combat`'s shape: takes the galaxy id (a
+/// black hole's own primary key) and re-finds the row, so a caller with only that id (the
+/// arrival path, and `grant_black_hole`) needs nothing else in hand. `arriving` is already
+/// in MEGAPROBES; the conversion from super-probes happens before this is called.
+///
+/// No tech applies here, like a sun: `resolve_combat`, not `resolve_planet_combat`.
+fn apply_black_hole_combat(ctx: &ReducerContext, galaxy_id: u64, attacker: Identity, arriving: u32) {
+    let Some(target) = ctx.db.black_hole().galaxy_id().find(galaxy_id) else { return };
     let old_owner = target.owner_id;
     let pos_x = target.position_x;
     let pos_y = target.position_y;
-    let allied = old_owner.map_or(false, |def_id| are_allied(ctx, owner_id, def_id));
+    let allied = old_owner.map_or(false, |def_id| are_allied(ctx, attacker, def_id));
     let (new_count, new_owner) = resolve_combat(
-        target.probe_count, old_owner, arriving, owner_id, allied,
+        target.probe_count, old_owner, arriving, attacker, allied,
     );
 
     // ── Pre-flip logs (support / attack against the current defender) ──
-    if allied && Some(owner_id) != old_owner {
+    if allied && Some(attacker) != old_owner {
         if let Some(defender_id) = old_owner {
-            let supporter_name = username_for_identity(ctx, owner_id);
+            let supporter_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, defender_id, LOG_TYPE_BH_SUPPORTED, pos_x, pos_y,
                 log_detail("log.sentMegaprobes", &[&supporter_name, &arriving.to_string()]),
             );
         }
     } else if let Some(defender_id) = old_owner {
-        if owner_id != defender_id {
-            let attacker_name = username_for_identity(ctx, owner_id);
+        if attacker != defender_id {
+            let attacker_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, defender_id, LOG_TYPE_BH_ATTACKED, pos_x, pos_y,
                 log_detail("log.sentMegaprobes", &[&attacker_name, &arriving.to_string()]),
@@ -8105,7 +8203,7 @@ fn process_sun_swarm_black_hole_arrival(ctx: &ReducerContext, swarm: SunSwarm) {
             insert_log(ctx, new_id, LOG_TYPE_BH_CONQUERED, pos_x, pos_y, detail);
         }
         if let Some(prev_id) = old_owner {
-            let attacker_name = username_for_identity(ctx, owner_id);
+            let attacker_name = username_for_identity(ctx, attacker);
             insert_log(
                 ctx, prev_id, LOG_TYPE_BH_LOST, pos_x, pos_y,
                 log_detail("log.lostTo", &[&attacker_name]),

@@ -356,7 +356,7 @@ test.describe("Sun launches", () => {
     // A garrison the source cannot take on purpose: an affordable capture puts a fifth,
     // emphasised detent on the ring, and what this test commits is the plain full send.
     const outOfReach = GARRISON * 10;
-    expect(await execSql(`UPDATE sun SET probe_count = ${outOfReach} WHERE sun_id = ${target.id}`)).toBe(true);
+    expect(await execSql(`UPDATE sun2 SET probe_count = ${outOfReach} WHERE sun_id = ${target.id}`)).toBe(true);
 
     await ownSunAt(page, source.id, zoom, centre);
     await waitForCachedSun(page, target.id, (s) => s.probes === outOfReach);
@@ -523,7 +523,7 @@ test.describe("Sun launches", () => {
         // Out of reach on purpose, so the ring carries no capture mark and the last detent
         // is the plain full send `commitFullSend` presses.
         const outOfReach = GARRISON * 10;
-        expect(await execSql(`UPDATE sun SET probe_count = ${outOfReach} WHERE sun_id = ${dest.id}`)).toBe(true);
+        expect(await execSql(`UPDATE sun2 SET probe_count = ${outOfReach} WHERE sun_id = ${dest.id}`)).toBe(true);
         await waitForCachedSun(page, dest.id, (s) => !s.owned && s.probes === outOfReach);
       } else {
         // Granted after `ownSunAt` has already centred the camera, which picks whichever

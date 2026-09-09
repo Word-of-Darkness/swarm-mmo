@@ -171,7 +171,7 @@ test.describe("Zoomed-out map targeting", () => {
     // Out of reach on purpose, so the ring carries no capture/exact mark and the last
     // detent is the plain full send `commitFullSend` presses (same reasoning as
     // z-sun-relay.spec.ts's `outOfReach`).
-    expect(await execSql(`UPDATE sun SET probe_count = 999999 WHERE sun_id = ${sun.id}`)).toBe(true);
+    expect(await execSql(`UPDATE sun2 SET probe_count = 999999 WHERE sun_id = ${sun.id}`)).toBe(true);
     // A fresh home planet starts well under SUPERPROBE_COST (100), so a planet->sun send
     // would floor out at zero super-probes and the dial would never actually commit.
     expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${homeId}`)).toBe(true);
