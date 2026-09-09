@@ -7,6 +7,45 @@ import { MAX_LEVEL } from "./constants";
 
 export type BodyKind = "planet" | "sun" | "blackhole" | "base" | "comet";
 
+/** Every body kind, for the table-driven rules below and their tests. */
+export const BODY_KINDS: readonly BodyKind[] = [
+  "planet", "comet", "sun", "base", "blackhole",
+];
+
+/**
+ * Which unit a body holds, as a rung on the 100:1 ladder: probes, then super-probes, then
+ * megaprobes. Two bodies share each of the lower rungs, and that is the point — a comet
+ * holds what a planet holds, a base holds what a sun holds, so a launch between them
+ * converts nothing.
+ *
+ * Nearly every rule about a launch follows from the source's rung and the target's, which
+ * is why this is a table rather than a chain of body-name comparisons. The server twin is
+ * `Tier` in launch_spec.rs.
+ */
+export const TIER: Record<BodyKind, 0 | 1 | 2> = {
+  planet: 0,
+  comet: 0,
+  sun: 1,
+  base: 1,
+  blackhole: 2,
+};
+
+/** The unit noun for a tier, for a count-aware `t(...)` call. Indexed by `TIER[kind]`. */
+export const UNIT_KEY = ["noun.probe", "noun.superProbe", "noun.megaprobe"] as const;
+
+/**
+ * Whether a launch from `source` may aim at `target`: the same rung, or exactly one up.
+ *
+ * Sending down a rung would have to un-convert, and skipping one would have to convert
+ * twice in flight; neither exists. Every allowed pairing in the game falls out of this,
+ * so the drop preview, the release and the group send all read it here rather than each
+ * keeping their own copy of the matrix.
+ */
+export function pairAllowed(source: BodyKind, target: BodyKind): boolean {
+  const step = TIER[target] - TIER[source];
+  return step === 0 || step === 1;
+}
+
 export interface DropVerdict {
   /** Whether releasing here launches (or opens the attack menu). */
   ok: boolean;

@@ -122,7 +122,7 @@ import {
   relayThresholdRange,
   unitCost as unitCostFor,
 } from "./launchSpec";
-import { attackDescriptorFor, dropVerdict, groupPreviewAnchor, groupTargetAllowed, type BodyKind } from "./targeting";
+import { attackDescriptorFor, dropVerdict, groupPreviewAnchor, groupTargetAllowed, TIER, UNIT_KEY, type BodyKind } from "./targeting";
 import { useActionLockout } from "./useActionLockout";
 import { getAllianceHexes } from "./dbHelpers";
 import {
@@ -427,12 +427,15 @@ function mapModes(t: TFunc): Array<{ mode: MapMode; icon: React.ReactNode; label
 }
 
 /**
- * What a payload becomes where it lands: probes at a planet, super-probes at a sun,
- * megaprobes at a black hole. Takes the count so the noun agrees with it.
+ * What a payload becomes where it lands, as the target's own unit. Takes the count so the
+ * noun agrees with it.
+ *
+ * Read off the tier table rather than named per body: this used to test planet, then sun,
+ * then fall through to megaprobes, which called a base arrival and a comet arrival
+ * megaprobes. A base takes super-probes and a comet takes probes.
  */
 function arrivingUnit(t: TFunc, targetKind: BodyKind, count: number): string {
-  if (targetKind === "planet") return t("noun.probe", count);
-  return targetKind === "sun" ? t("noun.superProbe", count) : t("noun.megaprobe", count);
+  return t(UNIT_KEY[TIER[targetKind]], count);
 }
 
 /**
@@ -4327,10 +4330,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.restore();
 
         // Readout at the cursor: what is going, where it lands, and what it costs.
-        const sourceUnit =
-          dragSourceKind === "planet"
-            ? t("noun.probe", sendCount)
-            : t("noun.superProbe", sendCount);
+        const sourceUnit = t(UNIT_KEY[TIER[dragSourceKind]], sendCount);
         const readout: OverlayBlock["lines"] = [];
         if (verdict.reason) {
           readout.push({ text: verdict.reason, color: PINK });

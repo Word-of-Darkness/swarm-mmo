@@ -6,6 +6,11 @@ import {
   planetMenuControls,
   baseMenuControls,
   groupPreviewAnchor,
+  pairAllowed,
+  BODY_KINDS,
+  TIER,
+  UNIT_KEY,
+  type BodyKind,
   type PreviewDrag,
 } from "./targeting";
 import { ATTACK } from "./attackControls";
@@ -228,5 +233,60 @@ describe("baseMenuControls", () => {
 
   it("closes Upgrade at max level", () => {
     expect(baseMenuControls({ level: MAX_LEVEL, superprobes: 1e9, upgradeCost: 0 }).canUpgrade).toBe(false);
+  });
+});
+
+describe("the tier ladder", () => {
+  it("puts the two bodies that share a unit on the same rung", () => {
+    // The whole point of the table: a comet holds what a planet holds and a base holds what
+    // a sun holds, so a launch between either pair converts nothing.
+    expect(TIER.comet).toBe(TIER.planet);
+    expect(TIER.base).toBe(TIER.sun);
+    expect(TIER.blackhole).toBe(2);
+  });
+
+  it("names every body kind exactly once", () => {
+    expect([...BODY_KINDS].sort()).toEqual(Object.keys(TIER).sort());
+    expect(new Set(BODY_KINDS).size).toBe(BODY_KINDS.length);
+  });
+
+  it("has a unit noun for every rung", () => {
+    for (const kind of BODY_KINDS) expect(UNIT_KEY[TIER[kind]]).toBeTruthy();
+    // The bug this table replaced: a base arrival and a comet arrival were both called
+    // megaprobes, because the old helper tested planet, then sun, then fell through.
+    expect(UNIT_KEY[TIER.base]).toBe("noun.superProbe");
+    expect(UNIT_KEY[TIER.comet]).toBe("noun.probe");
+  });
+});
+
+describe("pairAllowed", () => {
+  it("allows the same rung and exactly one up, and nothing else", () => {
+    for (const source of BODY_KINDS) {
+      for (const target of BODY_KINDS) {
+        const step = TIER[target] - TIER[source];
+        expect(
+          pairAllowed(source, target),
+          `${source} -> ${target} (step ${step})`,
+        ).toBe(step === 0 || step === 1);
+      }
+    }
+  });
+
+  it("reads the pairings the game already has off the table", () => {
+    const cases: [BodyKind, BodyKind, boolean][] = [
+      ["planet", "planet", true],
+      ["planet", "sun", true],
+      ["planet", "base", true],
+      ["planet", "comet", true],
+      ["planet", "blackhole", false], // two rungs up
+      ["sun", "sun", true],
+      ["sun", "blackhole", true],
+      ["sun", "planet", false], // a rung down
+      ["blackhole", "blackhole", true],
+      ["blackhole", "sun", false], // a rung down
+    ];
+    for (const [source, target, want] of cases) {
+      expect(pairAllowed(source, target), `${source} -> ${target}`).toBe(want);
+    }
   });
 });

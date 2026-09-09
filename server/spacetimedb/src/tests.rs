@@ -5297,3 +5297,189 @@
         log::info!("Wrote generated world image ({}x{}) to {}", width, height, path);
         log::info!("seed {}, {} arms — {} planets, {} suns", world_seed, arms, planet_count, sun_count);
     }
+
+    // ─── the tier ladder and the launch planner ─────────────────────────────
+    //
+    // All pure, so every case here runs without a `ReducerContext`. That matters more than
+    // usual: the four launch write paths have no Rust coverage at all, so this is what
+    // makes "the unification changed no arithmetic" a checkable claim rather than a promise.
+
+    use crate::launch_spec::{
+        arrival_resolver, arrival_unit_cost, arriving_units_at, launch_needs_near, pair_allowed,
+        plan_launch, ArrivalResolver, BodyKind as LaunchBody, LaunchRefusal, Tier,
+    };
+
+    /// Every toll worth testing a rule at: none, a mid-range border, and the wall.
+    const TOLL_AXIS: [u32; 4] = [0, 50, TEST_BORDER_TOLL_PCT, 100];
+
+    #[test]
+    fn the_two_bodies_that_share_a_unit_share_a_rung() {
+        assert_eq!(LaunchBody::Comet.tier(), LaunchBody::Planet.tier());
+        assert_eq!(LaunchBody::Base.tier(), LaunchBody::Sun.tier());
+        assert_eq!(LaunchBody::BlackHole.tier(), Tier::Mega);
+    }
+
+    #[test]
+    fn a_launch_reaches_its_own_rung_and_one_up_only() {
+        for source in LaunchBody::ALL {
+            for target in LaunchBody::ALL {
+                let step = target.tier() as i8 - source.tier() as i8;
+                assert_eq!(
+                    pair_allowed(source, target),
+                    step == 0 || step == 1,
+                    "{:?} -> {:?}",
+                    source,
+                    target
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_sun_prices_its_arrival_with_conversion() {
+        // A base sits on the sun's rung but takes no tech in either direction, so the same
+        // planet converts at different rates depending on which of the two it aims at.
+        let discounted = arrival_unit_cost(Tier::Probe, LaunchBody::Sun, true, MAX_UPGRADE_LEVEL);
+        assert!(discounted < SUPERPROBE_COST);
+        assert_eq!(
+            arrival_unit_cost(Tier::Probe, LaunchBody::Base, true, MAX_UPGRADE_LEVEL),
+            SUPERPROBE_COST
+        );
+        // Off the tech, a sun costs the flat rate like everything else.
+        assert_eq!(
+            arrival_unit_cost(Tier::Probe, LaunchBody::Sun, false, MAX_UPGRADE_LEVEL),
+            SUPERPROBE_COST
+        );
+    }
+
+    #[test]
+    fn nothing_converts_within_a_rung() {
+        for body in LaunchBody::ALL {
+            assert_eq!(arrival_unit_cost(body.tier(), body, true, MAX_UPGRADE_LEVEL), 1);
+        }
+        // The mistake this guards: routing a super-probe swarm at a base through the
+        // planet-sourced arrival, which divides by SUPERPROBE_COST. A silent 100x loss.
+        assert_eq!(arriving_units_at(Tier::Super, LaunchBody::Base, 500, false, 0, 0), 500);
+        assert_eq!(arriving_units_at(Tier::Probe, LaunchBody::Base, 500, false, 0, 0), 5);
+        // Same shape one rung up: megaprobes arriving at a black hole do not convert again.
+        assert_eq!(arriving_units_at(Tier::Mega, LaunchBody::BlackHole, 7, false, 0, 0), 7);
+        assert_eq!(
+            arriving_units_at(Tier::Super, LaunchBody::BlackHole, 700, false, 0, 0),
+            700 / MEGAPROBE_COST
+        );
+    }
+
+    #[test]
+    fn tech_scaled_combat_is_decided_by_the_target_alone() {
+        for body in LaunchBody::ALL {
+            let want = match body {
+                LaunchBody::Planet | LaunchBody::Comet => ArrivalResolver::TechScaled,
+                _ => ArrivalResolver::Plain,
+            };
+            assert_eq!(arrival_resolver(body), want, "{:?}", body);
+        }
+    }
+
+    #[test]
+    fn proximity_is_resolved_only_when_a_tech_could_read_it() {
+        // The hot path: a same-galaxy send within one rung converts nothing and pays no
+        // toll, so neither tech that reads proximity can change its answer.
+        assert!(!launch_needs_near(LaunchBody::Planet, Tier::Probe, 0));
+        assert!(!launch_needs_near(LaunchBody::Comet, Tier::Probe, 0));
+        // Conversion can move a sun-bound payload even with no border to cross.
+        assert!(launch_needs_near(LaunchBody::Sun, Tier::Probe, 0));
+        // A base converts too, but takes no tech, so only a toll makes proximity matter.
+        assert!(!launch_needs_near(LaunchBody::Base, Tier::Probe, 0));
+        assert!(launch_needs_near(LaunchBody::Base, Tier::Probe, 1));
+        // Navigation discounts any crossing, whatever the pairing.
+        for body in LaunchBody::ALL {
+            assert!(launch_needs_near(body, body.tier(), 50), "{:?}", body);
+        }
+    }
+
+    /// THE invariant that makes the unification safe.
+    ///
+    /// The four launch write paths disagree today about whether the floor is checked
+    /// against the requested payload or the trimmed one. This says the answer is the same
+    /// either way, so collapsing them onto one order cannot tighten a path. That matters
+    /// because one of those paths is the relay firing, which DELETES the player's standing
+    /// order when a launch returns `Err`.
+    #[test]
+    fn a_request_at_the_floor_always_trims_to_something_at_the_floor() {
+        for kind in LaunchKind::ALL {
+            for loss in TOLL_AXIS {
+                for near in [false, true] {
+                    for conversion in [0, MAX_UPGRADE_LEVEL] {
+                        let Some(floor) = payload_floor(kind, near, conversion, loss) else {
+                            continue; // unreachable border: no floor to be at
+                        };
+                        let cost = unit_cost(kind, near, conversion);
+                        for extra in [0, 1, 7, 99, 1000] {
+                            let request = floor.saturating_add(extra);
+                            let trimmed = loss_free_payload(request, cost, loss)
+                                .expect("at or above the floor, something converts");
+                            assert!(
+                                trimmed >= floor,
+                                "{:?} loss={} near={} conv={} request={} trimmed={} floor={}",
+                                kind, loss, near, conversion, request, trimmed, floor,
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_plan_refuses_in_a_fixed_order() {
+        let k = LaunchKind::PlanetSun;
+        // Empty beats everything, including a garrison that could not have paid anyway.
+        assert_eq!(plan_launch(k, 0, 0, false, 0, 100), Err(LaunchRefusal::Empty));
+        // Short beats unreachable: "you do not have that many" is the more actionable of
+        // the two, and it is true regardless of where the payload was going.
+        assert_eq!(plan_launch(k, 5, 10, false, 0, 100), Err(LaunchRefusal::NotEnough));
+        // Unreachable beats the floor, because at a total toll there is no floor to name.
+        assert_eq!(plan_launch(k, 10_000, 10_000, false, 0, 100), Err(LaunchRefusal::Unreachable));
+        // And under the floor carries the floor, for the message.
+        let floor = payload_floor(k, false, 0, 0).unwrap();
+        assert_eq!(
+            plan_launch(k, 10_000, floor - 1, false, 0, 0),
+            Err(LaunchRefusal::BelowFloor(floor))
+        );
+    }
+
+    #[test]
+    fn a_plan_debits_only_what_converts() {
+        // One rung up with no toll: 250 probes buy two super-probes and the odd 50 stay
+        // home rather than being spent and destroyed on arrival.
+        let plan = plan_launch(LaunchKind::PlanetSun, 1000, 250, false, 0, 0).unwrap();
+        assert_eq!(plan.payload, 2 * SUPERPROBE_COST);
+        assert_eq!(plan.launched, 2 * SUPERPROBE_COST);
+        assert_eq!(plan.remaining, 1000 - 2 * SUPERPROBE_COST);
+        // The swarm carries SOURCE units; the arrival is what divides.
+        assert_eq!(
+            arriving_units_at(Tier::Probe, LaunchBody::Sun, plan.launched, false, 0, 0),
+            2
+        );
+    }
+
+    #[test]
+    fn a_plan_within_a_rung_moves_the_whole_request() {
+        let plan = plan_launch(LaunchKind::PlanetPlanet, 500, 137, false, 0, 0).unwrap();
+        assert_eq!(plan.payload, 137);
+        assert_eq!(plan.launched, 137);
+        assert_eq!(plan.remaining, 363);
+    }
+
+    #[test]
+    fn a_plan_never_flies_an_empty_swarm() {
+        // Every accepted plan lands at least one unit, at every toll and every pairing.
+        for kind in LaunchKind::ALL {
+            for loss in TOLL_AXIS {
+                let Some(floor) = payload_floor(kind, false, 0, loss) else { continue };
+                let plan = plan_launch(kind, u32::MAX, floor, false, 0, loss).unwrap();
+                assert!(plan.launched >= 1, "{:?} loss={}", kind, loss);
+                assert!(plan.payload <= floor, "{:?} loss={}", kind, loss);
+            }
+        }
+    }
