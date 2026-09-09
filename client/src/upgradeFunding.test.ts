@@ -67,8 +67,8 @@ describe("projectPlanetGrowth", () => {
   });
 
   it("buys nothing on a body that produces nothing", () => {
-    // A meteorite is refused before this is ever called; the guard is what keeps the loop
-    // from spinning if a rate-0 body reaches it anyway.
+    // Nothing in the game produces at rate 0 any more, but the guard is what keeps the
+    // loop from spinning if a rate-0 body ever reaches it.
     const g = growth({ probes: 5, rateAtLevel: () => 0, elapsedMs: 10_000 * MINUTE });
     expect(projectPlanetGrowth(g)).toEqual({ level: 1, probes: 5 });
   });

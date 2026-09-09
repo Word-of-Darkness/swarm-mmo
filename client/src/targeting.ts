@@ -5,7 +5,7 @@
 import { ATTACK, type AttackDescriptor, type SourceKind } from "./attackControls";
 import { MAX_LEVEL } from "./constants";
 
-export type BodyKind = "planet" | "sun" | "blackhole" | "base";
+export type BodyKind = "planet" | "sun" | "blackhole" | "base" | "comet";
 
 export interface DropVerdict {
   /** Whether releasing here launches (or opens the attack menu). */
@@ -43,6 +43,13 @@ export function dropVerdict(
     return sourceKind === "planet" && emptyCell ? RAISE : CANCEL;
   }
   if (target.isSource) return CANCEL;
+  if (target.kind === "comet") {
+    // A comet's garrison is in probes, like a planet's, so a planet send works and a sun
+    // send does not: a sun swarm carries super-probes and there is no conversion back.
+    return sourceKind === "planet"
+      ? OK
+      : { ok: false, reason: "Sun swarms cannot reach a comet. Send from a planet." };
+  }
   if (sourceKind === "planet") {
     if (target.kind === "blackhole") {
       return { ok: false, reason: "Planets cannot reach a black hole. Send from a sun." };
@@ -74,7 +81,8 @@ export function groupTargetAllowed(selectionKind: SourceKind, target: { kind: Bo
   if (selectionKind === "sun") {
     return target.kind === "sun" || target.kind === "blackhole";
   }
-  return target.kind === "planet" || target.kind === "sun" || target.kind === "base";
+  return target.kind === "planet" || target.kind === "sun" || target.kind === "base"
+    || target.kind === "comet";
 }
 
 /** The attack descriptor for a source/target pair, or null when there is no such attack. */
@@ -86,6 +94,7 @@ export function attackDescriptorFor(
     if (targetKind === "planet") return ATTACK.planetPlanet;
     if (targetKind === "sun") return ATTACK.planetSun;
     if (targetKind === "base") return ATTACK.planetBase;
+    if (targetKind === "comet") return ATTACK.planetComet;
     return null;
   }
   if (targetKind === "sun") return ATTACK.sunSun;
@@ -96,13 +105,10 @@ export function attackDescriptorFor(
 /**
  * Which upgrade controls a click on your own planet offers, and whether Upgrade is live.
  *
- * A meteorite gets neither control. The server refuses both `upgrade_planet` and
- * `set_upgrade_automation` on one, so the ring closes up around Close and Select instead of
- * carrying two dead buttons and a line explaining them. Every other planet gets both, with
- * Upgrade dead at max level or while the probes are short.
+ * Every planet gets both, with Upgrade dead at max level or while the probes are short.
+ * A comet used to be the exception here; it is its own body now and has no ring at all.
  */
 export function planetMenuControls(opts: {
-  meteorite: boolean;
   level: number;
   probes: number;
   /** What the next level costs on THIS planet, Terraforming included. */
@@ -110,8 +116,8 @@ export function planetMenuControls(opts: {
 }): { showUpgrade: boolean; canUpgrade: boolean } {
   const isMax = opts.level >= MAX_LEVEL;
   return {
-    showUpgrade: !opts.meteorite,
-    canUpgrade: !opts.meteorite && !isMax && opts.probes >= opts.upgradeCost,
+    showUpgrade: true,
+    canUpgrade: !isMax && opts.probes >= opts.upgradeCost,
   };
 }
 

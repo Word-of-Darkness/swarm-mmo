@@ -85,17 +85,17 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Meteoriten",
       title: "Meteoriten & Gratis-Credits" + SUFFIX,
       description:
-        "Meteoriten sind zeitlich begrenzte Planeten in Swarm MMO. Halte einen die Stunde lang, die er besteht, und er zahlt 1 Credit, eine von drei Arten, Credits ohne Kauf zu verdienen.",
+        "Meteoriten sind zeitlich begrenzte Körper in Swarm MMO. Halte einen die Stunde lang, die er besteht, und er zahlt 1 Credit, eine von drei Arten, Credits ohne Kauf zu verdienen.",
       heading: "Meteoriten",
-      lead: "Zeitlich begrenzte Planeten, die dem einen Credit zahlen, der sie am Ende hält.",
+      lead: "Zeitlich begrenzte Körper, die dem einen Credit zahlen, der sie am Ende hält.",
       body: `
 <p>In jeder Galaxie landet alle <b>${b.meteoriteSpawnMinutes} Minuten</b> ein Meteorit auf einem leeren Feld und bleibt <b>1 Stunde</b>. Hältst du ihn, wenn die Stunde um ist, bekommst du <b>${b.meteoriteReward} Credit</b>.</p>
 <p>Er ist bernsteinfarben markiert, mit einem Ring, der sich leert, während die Stunde abläuft, und der Restzeit darunter.</p>
 <h2>Einen einnehmen</h2>
 <p>Ein Meteorit startet neutral und wird eingenommen wie jeder andere Planet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Was er kostet, hängt davon ab, wo er gelandet ist: Meteoriten in der äusseren Hälfte einer Galaxie halten <b>${b.neutralProbeRimMin} bis ${b.neutralProbeRimMax} Sonden</b>, und die Garnison steigt zum Kern hin, bis auf <b>${b.neutralProbeCoreMin} bis ${b.neutralProbeCoreMax} Sonden</b> im Zentrum. Die meisten landen in der äusseren Hälfte.</p>
-<p>Er bleibt seine Stunde lang ein Planet auf Stufe 1 und produziert <b>keine Sonden</b>, seine Garnison ändert sich also nur, wenn Schwärme ankommen oder abfliegen. Aufwerten lässt er sich nicht, und eine <a href="/de/wiki/automation">Automatik</a> kann ihn nicht anvisieren, weil er innerhalb der Stunde weg wäre. Nimm einen von Hand.</p>
+<p>Er hat keine Stufe und produziert <b>keine Sonden</b>, seine Garnison ändert sich also nur, wenn Schwärme ankommen oder abfliegen. Aufwerten lässt er sich nicht, und eine <a href="/de/wiki/automation">Automatik</a> kann ihn nicht anvisieren, weil er innerhalb der Stunde weg wäre. Nimm einen von Hand.</p>
 <h2>Die Auszahlung</h2>
-<p>Wer den Meteoriten am Ende der Stunde besitzt, bekommt den Credit, und der Planet verschwindet. Einer, den niemand genommen hat, oder einer, der wieder neutral wurde, zahlt nichts. Sonden, die auf ihm stehen, gehen mit ihm verloren, und Schwärme, die noch unterwegs sind, ebenfalls.</p>
+<p>Wer den Meteoriten am Ende der Stunde besitzt, bekommt den Credit, und er verschwindet. Einer, den niemand genommen hat, oder einer, der wieder neutral wurde, zahlt nichts. Sonden, die auf ihm stehen, gehen mit ihm verloren, und Schwärme, die noch unterwegs sind, ebenfalls.</p>
 <p>Meteoriten sind der stetige Weg zu Credits ohne Kauf, und sie funktionieren auf einem Gastkonto. Die übrigen Gratisquellen stehen unter <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },

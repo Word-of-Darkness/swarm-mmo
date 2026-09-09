@@ -84,17 +84,17 @@ export function wikiPages(b: Balance): WikiPage[] {
     // that used to be here was escaped again and showed up as literal "&amp;" in the tab.
     title: "Meteorites & Free Credits" + SUFFIX,
     description:
-      "Meteorites are temporary planets in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of three ways to earn credits without buying them.",
+      "Meteorites are temporary bodies in Swarm MMO. Hold one for the hour it lasts and it pays 1 credit, one of three ways to earn credits without buying them.",
     heading: "Meteorites",
-    lead: "Temporary planets that pay a credit to whoever holds them at the end.",
+    lead: "Temporary bodies that pay a credit to whoever holds them at the end.",
     body: `
 <p>A meteorite lands on an empty tile in every galaxy every <b>${b.meteoriteSpawnMinutes} minutes</b> and lasts <b>1 hour</b>. Hold it when the hour is up and you are paid <b>${b.meteoriteReward} credit</b>.</p>
 <p>It is marked in amber, with a ring that empties as the hour runs down and the time left written underneath.</p>
 <h2>Taking one</h2>
 <p>A meteorite starts neutral and is captured like any other planet (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). What it costs depends on where it landed: meteorites in the outer half of a galaxy hold <b>${b.neutralProbeRimMin} to ${b.neutralProbeRimMax} probes</b>, and the garrison climbs toward the core, up to <b>${b.neutralProbeCoreMin} to ${b.neutralProbeCoreMax} probes</b> at the centre. Most land in the outer half.</p>
-<p>It stays a level-1 planet for its hour and produces <b>no probes</b>, so its garrison only changes when swarms arrive or leave. You cannot upgrade it, and you cannot point an <a href="/wiki/automation">automation</a> at it, since it would be gone within the hour. Take one by hand.</p>
+<p>It has no level and produces <b>no probes</b>, so its garrison only changes when swarms arrive or leave. You cannot upgrade it, and you cannot point an <a href="/wiki/automation">automation</a> at it, since it would be gone within the hour. Take one by hand.</p>
 <h2>The payout</h2>
-<p>Whoever owns the meteorite when the hour ends gets the credit, and the planet disappears. One nobody took, or one that fell back to neutral, pays nothing. Probes sitting on it are lost with it, and so are swarms still on their way.</p>
+<p>Whoever owns the meteorite when the hour ends gets the credit, and it disappears. One nobody took, or one that fell back to neutral, pays nothing. Probes sitting on it are lost with it, and so are swarms still on their way.</p>
 <p>Meteorites are the steady way to earn credits without buying them, and they work on a guest account. <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a> lists the other free sources.</p>`,
     related: ["planets", "attacking", "cosmetics"],
   },

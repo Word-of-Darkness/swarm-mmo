@@ -191,7 +191,6 @@ export const fr: Catalog = {
   "cc.error.pickSun": "Choisissez un soleil sur la carte.",
   "cc.error.pickPlayer": "Choisissez un joueur.",
   "cc.error.pickTarget": "Choisissez une cible sur la carte.",
-  "cc.error.meteoriteTarget": "Une météorite ne peut pas être une cible d'automatisation.",
 
   "cc.section.filter": "Filtre",
   "cc.section.action": "Action",
@@ -517,8 +516,6 @@ export const fr: Catalog = {
   "radial.unreachable": "INACCESSIBLE",
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% perdu en transit`,
   "radial.unreachableDetail": "cette galaxie est encore dans sa période de grâce",
-  "radial.meteoriteNoAuto":
-    "Une météorite expire en moins d'une heure et ne peut pas être automatisée",
   "rim.give": "Donner",
   "radial.takesIt": "la conquiert",
   "radial.levelsUp": "la fait monter",
@@ -561,7 +558,6 @@ export const fr: Catalog = {
   "rim.boxAdd": "Cadre+",
 
   "drag.auto": "AUTO",
-  "drag.meteoriteTooSoon": "les météorites expirent trop tôt pour être automatisées",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `tire à ${f.n(threshold)} ${unit}`,
   "drag.releaseOnTarget": "relâchez sur une cible",
@@ -627,8 +623,6 @@ export const fr: Catalog = {
   "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
     `besoin de ${f.n(count)} ${unit} pour son niveau suivant`,
   "flash.sunSwarmsTargets": "Les essaims de soleil ne rejoignent que les soleils et les trous noirs.",
-  "flash.meteoriteNoAuto":
-    "Les météorites expirent en moins d'une heure et ne peuvent pas être automatisées.",
   "flash.planetsCannotReachBlackHole":
     "Les planètes ne peuvent pas atteindre un trou noir. Envoyez depuis un soleil.",
 

@@ -106,7 +106,7 @@ describe("computeProbes", () => {
     expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 3)).toBe(65);
   });
 
-  it("does not grow at rate 0 (a meteorite)", () => {
+  it("does not grow at rate 0", () => {
     expect(computeProbes(5, 1, true, 20 * PRODUCTION_INTERVAL_MS, PRODUCTION_INTERVAL_MS, 0)).toBe(5);
   });
 

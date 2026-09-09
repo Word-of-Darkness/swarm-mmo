@@ -763,6 +763,12 @@ pub struct Swarm {
     #[index(btree)]
     #[default(0)]
     pub target_base_id: u64,
+    /// Non-zero when this swarm targets a comet. A comet's garrison is in probes, like a
+    /// planet's, so nothing converts on arrival: this is an ordinary planet fight that
+    /// happens to be against a body on its own table. Indexed like the others.
+    #[index(btree)]
+    #[default(0)]
+    pub target_meteorite_id: u64,
 }
 
 #[table(accessor = swarm_arrival_schedule, scheduled(process_swarm_arrival))]
@@ -1003,24 +1009,45 @@ pub struct BlackHole {
 
 /// A temporary planet worth METEORITE_REWARD_CREDITS to whoever owns it at `expires_at`.
 ///
-/// The body itself is an ordinary `planet` row — capturable, launchable, reinforceable —
-/// so most existing mechanics apply to it unchanged. This row adds the deadline, and the
-/// two rules that follow from it: a meteorite produces nothing (`effective_interval_and_rate`)
-/// and cannot be upgraded (`do_upgrade_planet`). `planet_id` is the primary key, the same
-/// one-row-per-planet shape as `upgrade_automation`.
+/// Player-facing name: comet. `meteorite` throughout the code, which is the older name;
+/// renaming the table and renaming its shape in one change would make the diff unreadable.
 ///
-/// Position is duplicated from the planet on purpose. Clients subscribe to planets one
-/// viewport chunk at a time and drop them entirely below galaxy zoom, whereas this table
-/// is small enough to subscribe to whole — so the client can mark a meteorite on the map
-/// from anywhere, which is the only reason anyone finds one inside its hour.
-#[table(accessor = meteorite, public)]
+/// Its own table since bases made that the house pattern. It used to be an ordinary
+/// `planet` row plus a marker carrying the deadline, which meant six rules about comets
+/// lived as `if` branches inside functions about planets: produces nothing, cannot be
+/// upgraded, cannot be gifted, does not count toward `planet_count`, cannot be a spawn
+/// home, and refuses two Command Center actions. A comet is simply not a planet now, so
+/// none of those functions has to remember it.
+///
+/// Two of those rules became absent columns rather than branches. There is no `level`,
+/// because a comet cannot be upgraded, and no `last_update_tick`, because it produces
+/// nothing and its garrison only ever moves through combat.
+///
+/// Subscribed whole, unlike planets, which the client takes one viewport chunk at a time
+/// and drops below galaxy zoom. That is the only reason anyone finds a comet inside its
+/// hour.
+///
+/// Canonical name `meteorite2`: the primary key changed from `planet_id` to its own
+/// sequence, which SpacetimeDB cannot apply in place. See `migrations.rs`.
+#[table(accessor = meteorite2, name = "meteorite2", public,
+        index(accessor = meteorite_pos, btree(columns = [position_x, position_y])))]
 pub struct Meteorite {
     #[primary_key]
-    pub planet_id: u64,
+    #[auto_inc]
+    pub meteorite_id: u64,
+    /// Deliberately NOT indexed, for the reason `Planet.owner_id` spells out: SpacetimeDB
+    /// cannot index-filter an `Option`. `owner_key` below is the subscribable mirror.
+    pub owner_id: Option<Identity>,
+    #[index(btree)]
+    pub owner_key: Identity,
     #[index(btree)]
     pub galaxy_id: u64,
+    /// Indexed by the `meteorite_pos` composite above, not per column; see
+    /// `Planet.position_x`.
     pub position_x: i32,
     pub position_y: i32,
+    /// PROBES, like a planet's. Unlike a base, nothing about a comet changes unit.
+    pub probe_count: u32,
     pub expires_at: Timestamp,
 }
 
@@ -1034,15 +1061,21 @@ pub struct MeteoriteSpawnSchedule {
     pub scheduled_at: ScheduleAt,
 }
 
-/// One-shot per meteorite, fired at its `expires_at` to pay out and remove it.
-#[table(accessor = meteorite_expiry_schedule, scheduled(process_meteorite_expiry))]
+/// One-shot per comet, fired at its `expires_at` to pay out and remove it.
+///
+/// Canonical name `meteorite_expiry_schedule2`: the key it carries changed from a planet id
+/// to the comet's own id, and 2.8.3 refuses that as a column removal on a live table. A
+/// scheduled table also cannot have its schedule taken off or repointed, so the original
+/// name stays bound to a stub reducer in `migrations.rs` until a later deploy drops it once
+/// it is empty. Same treatment `sun_production_schedule` had.
+#[table(accessor = meteorite_expiry_schedule2, name = "meteorite_expiry_schedule2", scheduled(process_meteorite_expiry_v2))]
 pub struct MeteoriteExpirySchedule {
     #[primary_key]
     #[auto_inc]
     pub scheduled_id: u64,
     pub scheduled_at: ScheduleAt,
     #[index(btree)]
-    pub planet_id: u64,
+    pub meteorite_id: u64,
 }
 
 /// A player's shareable invite code, the `<code>` in `.../?ref=<code>`. Same shape as
@@ -1549,7 +1582,7 @@ fn owner_key_of(owner: Option<Identity>) -> Identity {
     owner.unwrap_or_else(unowned_key)
 }
 
-// The ONLY six writers of the planet, sun and base tables. Everything else calls these, so
+// The ONLY eight writers of the planet, sun, base and comet tables. Everything else calls these, so
 // the `owner_key` mirror cannot drift from `owner_id` no matter which code path flips
 // ownership. A grep for `planet().planet_id().update` or `sun2().insert` (and friends)
 // should find nothing but these.
@@ -1578,6 +1611,20 @@ fn insert_sun(ctx: &ReducerContext, sun: Sun) -> Sun {
     ctx.db.sun2().insert(Sun {
         owner_key: owner_key_of(sun.owner_id),
         ..sun
+    })
+}
+
+fn put_meteorite(ctx: &ReducerContext, meteorite: Meteorite) {
+    ctx.db.meteorite2().meteorite_id().update(Meteorite {
+        owner_key: owner_key_of(meteorite.owner_id),
+        ..meteorite
+    });
+}
+
+fn insert_meteorite(ctx: &ReducerContext, meteorite: Meteorite) -> Meteorite {
+    ctx.db.meteorite2().insert(Meteorite {
+        owner_key: owner_key_of(meteorite.owner_id),
+        ..meteorite
     })
 }
 
@@ -2233,15 +2280,12 @@ fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
 /// pins that.
 fn spawn_search_inputs(ctx: &ReducerContext, galaxy_id: u64) -> (Vec<SpawnBody>, Vec<(i32, i32)>) {
     let homes = blocking_homes(homes_near_galaxy(ctx, galaxy_id).into_iter());
-    // A meteorite is a valid target but never a home — it vanishes within the hour.
-    let meteorites = meteorite_planet_ids(ctx);
     let bodies: Vec<SpawnBody> = ctx.db.planet().galaxy_id().filter(galaxy_id)
         .map(|p| SpawnBody {
             x: p.position_x,
             y: p.position_y,
             owned: p.owner_id.is_some(),
             in_galaxy: true,
-            meteorite: meteorites.contains(&p.planet_id),
         })
         .collect();
     (bodies, homes)
@@ -2311,11 +2355,10 @@ struct SpawnBody {
     y: i32,
     owned: bool,
     in_galaxy: bool,
-    meteorite: bool,
 }
 
 /// Every body that could be a joining player's home: inside the searched galaxy, neutral,
-/// not a meteorite, out in the spawn ring, and clear of both every existing home
+/// out in the spawn ring, and clear of both every existing home
 /// (`PLAYER_SPAWN_SPACING`) and every owned planet (`SPAWN_ENEMY_CLEAR_RADIUS`).
 ///
 /// Pure core of `find_spawn_planet`. It returns the WHOLE list because the caller draws from
@@ -2354,7 +2397,11 @@ fn has_spawn_room(bodies: &[SpawnBody], homes: &[(i32, i32)], gcx: i32, gcy: i32
 }
 
 /// Bodies that could be a home before the proximity rules are applied: in the searched galaxy,
-/// neutral, not a meteorite, and out in the spawn ring.
+/// neutral, and out in the spawn ring.
+///
+/// A comet used to need excluding here, because it was a planet row and a spawn could land on
+/// one that vanished within the hour. Comets have their own table now, so nothing this walks
+/// can be one.
 fn eligible_ring_bodies<'a>(
     bodies: &'a [SpawnBody],
     gcx: i32,
@@ -2363,7 +2410,7 @@ fn eligible_ring_bodies<'a>(
     let spawn_min_radius = (GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64).max(0.0);
     let rim_min2 = (spawn_min_radius * spawn_min_radius) as i64;
     bodies.iter().filter(move |b| {
-        if !b.in_galaxy || b.owned || b.meteorite {
+        if !b.in_galaxy || b.owned {
             return false;
         }
         let ddx = (b.x - gcx) as i64;
@@ -2492,14 +2539,13 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
     for s in ctx.db.sun2().sun_pos().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
         occupied.insert((s.position_x, s.position_y));
     }
-    // Meteorites count as occupied above (nothing may be dropped on one) but not as
-    // starter planets: the pocket has to still be there in an hour.
-    let meteorites = meteorite_planet_ids(ctx);
+    // Comets used to need excluding here: they were planet rows, so a starter pocket could
+    // be built out of bodies that vanish within the hour. They are their own table now, so
+    // this walk cannot see one. `cell_occupied` still keeps anything from landing on one.
     let mut neutral_nearby = ctx.db.planet().planet_pos()
         .filter(x_min..=x_max)
         .filter(|p| {
             if p.owner_id.is_some() { return false; }
-            if meteorites.contains(&p.planet_id) { return false; }
             let dx = (p.position_x - pos.x) as i64;
             let dy = (p.position_y - pos.y) as i64;
             dx * dx + dy * dy <= r2
@@ -3231,7 +3277,6 @@ fn gift_eligibility(
     // up owning a body while flagged eliminated.
     recipient_playable: bool,
     allied: bool,
-    is_meteorite: bool,
 ) -> Result<(), String> {
     if recipient == sender {
         return Err("You already own that".to_string());
@@ -3241,9 +3286,6 @@ fn gift_eligibility(
     }
     if !allied {
         return Err("You can only give to a clanmate".to_string());
-    }
-    if is_meteorite {
-        return Err("A meteorite cannot be given away".to_string());
     }
     Ok(())
 }
@@ -3412,8 +3454,7 @@ fn compute_schedule_delay_ms(
 /// leaderboard flicker as they expire and would credit a player for holdings they cannot
 /// keep.
 fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
-    let meteorites = meteorite_planet_ids(ctx);
-    let count = countable_planets(owned_planet_ids(ctx, player_id), &meteorites);
+    let count = countable_planets(owned_planet_ids(ctx, player_id));
     write_planet_count(ctx, player_id, count);
     // Every capture and every level change routes through here, so this is where the
     // planet-flavoured quests are checked. Runs after the write above so it reads the new count.
@@ -3424,8 +3465,8 @@ fn recount_planets(ctx: &ReducerContext, player_id: Identity) {
 ///
 /// Split out from `recount_planets` so the exclusion is unit-testable — a test player never
 /// captures a meteorite, so an end-to-end test cannot tell whether this filter is applied.
-fn countable_planets(owned_ids: impl Iterator<Item = u64>, meteorites: &HashSet<u64>) -> u32 {
-    owned_ids.filter(|id| !meteorites.contains(id)).count() as u32
+fn countable_planets(owned_ids: impl Iterator<Item = u64>) -> u32 {
+    owned_ids.count() as u32
 }
 
 /// Recount owned suns for a player and update their sun_count.
@@ -3990,9 +4031,6 @@ fn interval_and_rate_near(
     planet: &Planet,
     near_owner: Option<Identity>,
 ) -> (u64, u32) {
-    if ctx.db.meteorite().planet_id().find(planet.planet_id).is_some() {
-        return (PROBE_PRODUCTION_INTERVAL_MS, 0);
-    }
     let base_rate = production_per_tick(planet.level);
     if let Some(owner_id) = near_owner {
         let construction = get_player_upgrade_level(ctx, owner_id, 1); // 1 = Construction
@@ -5076,16 +5114,11 @@ fn owned_fraction_of(
 /// Weighted fraction of a galaxy that is owned by some player (0.0 = everything neutral,
 /// 1.0 = fully claimed), counting planets, suns and the black hole. Empty galaxy → 0.0.
 fn galaxy_owned_fraction(ctx: &ReducerContext, galaxy_id: u64) -> f64 {
-    // Meteorites are not capacity — they come and go on their own timer. Build the set
-    // once (a handful of rows) rather than an index lookup per planet: this runs on the
-    // galaxy-maintenance tick over every planet in the galaxy.
-    let meteorites: HashSet<u64> = ctx.db.meteorite().galaxy_id().filter(galaxy_id)
-        .map(|m| m.planet_id)
-        .collect();
+    // Comets are not capacity and never were; they used to need excluding here because they
+    // were planet rows. Their own table means this walk cannot see one.
     let mut total_planets = 0u64;
     let mut owned_planets = 0u64;
     for p in ctx.db.planet().galaxy_id().filter(galaxy_id) {
-        if meteorites.contains(&p.planet_id) { continue; }
         total_planets += 1;
         if p.owner_id.is_some() { owned_planets += 1; }
     }
@@ -5461,6 +5494,7 @@ fn cell_occupied(ctx: &ReducerContext, x: i32, y: i32) -> bool {
     ctx.db.planet().planet_pos().filter((x, y)).next().is_some()
         || ctx.db.sun2().sun_pos().filter((x, y)).next().is_some()
         || ctx.db.base().base_pos().filter((x, y)).next().is_some()
+        || ctx.db.meteorite2().meteorite_pos().filter((x, y)).next().is_some()
 }
 
 /// The galaxy whose disk contains `(x, y)`, or `None` out in deep space.
@@ -5495,7 +5529,7 @@ fn cell_free_for_base(ctx: &ReducerContext, x: i32, y: i32) -> bool {
 /// distance from the core (`initial_neutral_probe_count`) — the same roll galaxy
 /// generation uses, which is what makes rim meteorites free money and core ones a fight.
 fn try_spawn_meteorite(ctx: &ReducerContext, galaxy: &Galaxy, lifetime_ms: u64) -> Option<u64> {
-    if ctx.db.meteorite().galaxy_id().filter(galaxy.galaxy_id).count() >= METEORITE_MAX_PER_GALAXY {
+    if ctx.db.meteorite2().galaxy_id().filter(galaxy.galaxy_id).count() >= METEORITE_MAX_PER_GALAXY {
         return None;
     }
     let (cx, cy) = (galaxy.center_x, galaxy.center_y);
@@ -5512,31 +5546,25 @@ fn try_spawn_meteorite(ctx: &ReducerContext, galaxy: &Galaxy, lifetime_ms: u64) 
         if cell_occupied(ctx, ax, ay) {
             continue;
         }
-        let planet = insert_planet(ctx, Planet {
-            planet_id: 0,
-            owner_id: None,
-            position_x: ax,
-            position_y: ay,
-            probe_count: initial_neutral_probe_count(ctx, ax, ay, cx, cy),
-            level: 1,
-            last_update_tick: ctx.timestamp,
-            galaxy_id: galaxy.galaxy_id,
-            owner_key: unowned_key(), // `insert_planet` derives it from `owner_id` anyway
-        });
         let expires_at = ctx.timestamp + std::time::Duration::from_millis(lifetime_ms);
-        ctx.db.meteorite().insert(Meteorite {
-            planet_id: planet.planet_id,
+        let meteorite = insert_meteorite(ctx, Meteorite {
+            meteorite_id: 0,
+            owner_id: None,
+            owner_key: unowned_key(), // `insert_meteorite` derives it from `owner_id` anyway
             galaxy_id: galaxy.galaxy_id,
             position_x: ax,
             position_y: ay,
+            // The same roll galaxy generation uses, which is what makes rim comets free
+            // money and core ones a fight.
+            probe_count: initial_neutral_probe_count(ctx, ax, ay, cx, cy),
             expires_at,
         });
-        ctx.db.meteorite_expiry_schedule().insert(MeteoriteExpirySchedule {
+        ctx.db.meteorite_expiry_schedule2().insert(MeteoriteExpirySchedule {
             scheduled_id: 0,
             scheduled_at: ScheduleAt::Time(expires_at),
-            planet_id: planet.planet_id,
+            meteorite_id: meteorite.meteorite_id,
         });
-        return Some(planet.planet_id);
+        return Some(meteorite.meteorite_id);
     }
     log::warn!(
         "try_spawn_meteorite: no free cell in galaxy {} after {} attempts",
@@ -5664,37 +5692,20 @@ fn remove_base(ctx: &ReducerContext, base_id: u64) {
     }
 }
 
-fn remove_meteorite_body(ctx: &ReducerContext, planet_id: u64) {
-    ctx.db.attack_automation().source_planet_id().delete(planet_id);
-    ctx.db.upgrade_automation().planet_id().delete(planet_id);
-    let scheds: Vec<u64> = ctx.db.planet_automation_schedule().planet_id().filter(planet_id)
-        .map(|s| s.scheduled_id)
-        .collect();
-    for sid in scheds {
-        ctx.db.planet_automation_schedule().scheduled_id().delete(sid);
-    }
-
-    let stale_sources: Vec<u64> = ctx.db.attack_automation().iter()
-        .filter(|a| a.target_sun_id == 0 && a.target_planet_id == planet_id)
-        .map(|a| a.source_planet_id)
-        .collect();
-    for source_id in stale_sources {
-        ctx.db.attack_automation().source_planet_id().delete(source_id);
-        // The source keeps producing and its pending schedule was sized for the
-        // automation just removed — re-evaluate so the timer matches reality.
-        reschedule_planet_automation(ctx, source_id);
-    }
-
-    let inbound: Vec<u64> = ctx.db.swarm().target_planet_id().filter(planet_id)
-        .filter(|s| s.target_sun_id == 0)
+fn remove_meteorite_body(ctx: &ReducerContext, meteorite_id: u64) {
+    // A comet is not a planet, so there is no planet row, no automation ON it and no
+    // production schedule to clear: those three sweeps went away with the marker table.
+    // Nor can anything relay AT one — `set_attack_automation` names a planet id, and a comet
+    // is no longer a planet, so the refusal that used to sit in that setter is now
+    // structurally impossible rather than enforced. Inbound swarms are all that is left.
+    let inbound: Vec<u64> = ctx.db.swarm().target_meteorite_id().filter(meteorite_id)
         .map(|s| s.swarm_id)
         .collect();
     for swarm_id in inbound {
         ctx.db.swarm().swarm_id().delete(swarm_id);
     }
 
-    ctx.db.planet().planet_id().delete(planet_id);
-    ctx.db.meteorite().planet_id().delete(planet_id);
+    ctx.db.meteorite2().meteorite_id().delete(meteorite_id);
 }
 
 /// Pay out a meteorite and remove it. Whoever owns the body at this moment gets
@@ -5709,25 +5720,23 @@ fn remove_meteorite_body(ctx: &ReducerContext, planet_id: u64) {
 /// `process_guest_decay` and the log-in path in `verify_email` for the two invariants
 /// this decision changed.
 #[reducer]
-pub fn process_meteorite_expiry(ctx: &ReducerContext, job: MeteoriteExpirySchedule) {
-    if !is_scheduler(ctx, "process_meteorite_expiry") { return; }
-    let Some(meteorite) = ctx.db.meteorite().planet_id().find(job.planet_id) else {
+pub fn process_meteorite_expiry_v2(ctx: &ReducerContext, job: MeteoriteExpirySchedule) {
+    if !is_scheduler(ctx, "process_meteorite_expiry_v2") { return; }
+    let Some(meteorite) = ctx.db.meteorite2().meteorite_id().find(job.meteorite_id) else {
         return; // already collapsed away with its galaxy, or reset
     };
-    if let Some(planet) = ctx.db.planet().planet_id().find(job.planet_id) {
-        if let Some(owner) = planet.owner_id {
-            // Credit the ACCOUNT, not the device: a player logged in on a second device
-            // holds planets under an alias identity whose own private row is discarded.
-            let account = primary_identity(ctx, owner);
-            add_credits(ctx, account, METEORITE_REWARD_CREDITS);
-            insert_log(
-                ctx, account, LOG_TYPE_METEORITE,
-                meteorite.position_x, meteorite.position_y,
-                log_detail("log.meteorite", &[&METEORITE_REWARD_CREDITS.to_string()]),
-            );
-        }
+    if let Some(owner) = meteorite.owner_id {
+        // Credit the ACCOUNT, not the device: a player logged in on a second device
+        // holds bodies under an alias identity whose own private row is discarded.
+        let account = primary_identity(ctx, owner);
+        add_credits(ctx, account, METEORITE_REWARD_CREDITS);
+        insert_log(
+            ctx, account, LOG_TYPE_METEORITE,
+            meteorite.position_x, meteorite.position_y,
+            log_detail("log.meteorite", &[&METEORITE_REWARD_CREDITS.to_string()]),
+        );
     }
-    remove_meteorite_body(ctx, job.planet_id);
+    remove_meteorite_body(ctx, job.meteorite_id);
 }
 
 /// Service-only: force a meteorite into `galaxy_id` now, outside the spawn cadence, with
@@ -5848,7 +5857,6 @@ pub fn grant_planets(
     if count > GRANT_PLANETS_MAX {
         return Err(format!("At most {GRANT_PLANETS_MAX} planets per call"));
     }
-    let meteorites = meteorite_planet_ids(ctx);
     // Distance is squared and in i64: a galaxy spans hundreds of grid units, so the square of
     // one edge-to-edge separation overflows i32.
     let home_dist2 = |p: &Planet| -> i64 {
@@ -5857,7 +5865,7 @@ pub fn grant_planets(
         dx * dx + dy * dy
     };
     let mut candidates: Vec<(i64, u64)> = ctx.db.planet().iter()
-        .filter(|p| p.owner_id.is_none() && !meteorites.contains(&p.planet_id))
+        .filter(|p| p.owner_id.is_none())
         .map(|p| (home_dist2(&p), p.planet_id))
         .collect();
     candidates.sort_unstable();
@@ -5888,9 +5896,6 @@ pub fn grant_planets(
 
 /// Planet ids that are meteorites, for the counters that must ignore them. The table
 /// holds a handful of rows per galaxy, so one set beats an index lookup per planet.
-fn meteorite_planet_ids(ctx: &ReducerContext) -> HashSet<u64> {
-    ctx.db.meteorite().iter().map(|m| m.planet_id).collect()
-}
 
 // ── Referral links ────────────────────────────────────────────────────────────
 
@@ -6323,9 +6328,6 @@ fn do_upgrade_planet(
     // bought on one buys nothing at all: the probes are spent, the production they would
     // pay for stays at zero, and the planet is gone before the garrison could be spent
     // elsewhere. Reinforcing one is still fine — that is how it is held to the payout.
-    if ctx.db.meteorite().planet_id().find(planet.planet_id).is_some() {
-        return Err("A meteorite cannot be upgraded".to_string());
-    }
     if planet.level >= MAX_LEVEL {
         return Err("Planet is already at max level".to_string());
     }
@@ -6357,6 +6359,7 @@ fn do_launch_swarm(
     target_planet_id: u64,
     target_sun_id: u64,
     target_base_id: u64,
+    target_meteorite_id: u64,
     target_x: i32,
     target_y: i32,
     probe_count: u32,
@@ -6379,6 +6382,8 @@ fn do_launch_swarm(
         // A base belongs to no galaxy, so it pays the toll of whichever disk its cell falls
         // inside, and none out in deep space. See `galaxy_containing`.
         galaxy_containing(ctx, target_x, target_y)
+    } else if target_meteorite_id != 0 {
+        ctx.db.meteorite2().meteorite_id().find(target_meteorite_id).map(|m| m.galaxy_id)
     } else {
         ctx.db.planet().planet_id().find(target_planet_id).map(|p| p.galaxy_id)
     };
@@ -6448,6 +6453,7 @@ fn do_launch_swarm(
         target_planet_id,
         target_sun_id,
         target_base_id,
+        target_meteorite_id,
         probe_count: launched,
         launch_time: ctx.timestamp,
         arrival_time,
@@ -6469,6 +6475,19 @@ fn do_launch_swarm(
                         ctx, defender_id, LOG_TYPE_SUN_INCOMING,
                         target_x, target_y,
                         log_detail("log.sunIncoming", &[&attacker_name, &launched.to_string()]),
+                    );
+                }
+            }
+        }
+    } else if target_meteorite_id != 0 {
+        if let Some(target) = ctx.db.meteorite2().meteorite_id().find(target_meteorite_id) {
+            if let Some(defender_id) = target.owner_id {
+                if defender_id != owner_id && !are_allied(ctx, owner_id, defender_id) {
+                    let attacker_name = username_for_identity(ctx, owner_id);
+                    insert_log(
+                        ctx, defender_id, LOG_TYPE_INCOMING,
+                        target_x, target_y,
+                        log_detail("log.incoming", &[&attacker_name, &launched.to_string()]),
                     );
                 }
             }
@@ -6533,7 +6552,7 @@ fn launch_swarm_as(
     }
     let target = ctx.db.planet().planet_id().find(target_planet_id)
         .ok_or("Target planet not found")?;
-    do_launch_swarm(ctx, sender, source, target_planet_id, 0, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
+    do_launch_swarm(ctx, sender, source, target_planet_id, 0, 0, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
     // Probes left this planet — reschedule automation to the correct later time
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
@@ -6590,7 +6609,41 @@ fn launch_swarm_at_sun_as(
     }
     // The trim to whole super-probes is `do_launch_swarm`'s, so it applies to the relay's
     // firings as well as to this one.
-    do_launch_swarm(ctx, sender, source, 0, target_sun_id, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
+    do_launch_swarm(ctx, sender, source, 0, target_sun_id, 0, 0, target.position_x, target.position_y, probe_count, current_probes, new_tick)?;
+    reschedule_planet_automation(ctx, source_planet_id);
+    touch_active(ctx, sender);
+    Ok(())
+}
+
+player_reducer!(
+    /// Send probes at a comet. A comet's garrison is in probes, so nothing converts on
+    /// arrival: this is an ordinary planet fight against a body on its own table.
+    pub fn launch_swarm_at_meteorite(source_planet_id: u64, target_meteorite_id: u64, probe_count: u32) => launch_swarm_at_meteorite_as
+);
+
+fn launch_swarm_at_meteorite_as(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    target_meteorite_id: u64,
+    probe_count: u32,
+) -> Result<(), String> {
+    let _launcher = ctx.db.player().identity().find(sender)
+        .ok_or("Player not found")?;
+    let source = require_own_planet(
+        ctx, sender, source_planet_id, "Source planet not found", "You don't own the source planet",
+    )?;
+    let target = ctx.db.meteorite2().meteorite_id().find(target_meteorite_id)
+        .ok_or("Target comet not found")?;
+    let (src_interval, src_rate) = effective_interval_and_rate(ctx, &source);
+    let (current_probes, new_tick) = apply_production_with_interval(&source, ctx.timestamp, src_interval, src_rate);
+    if probe_count == 0 || probe_count > current_probes {
+        return Err("Not enough probes".to_string());
+    }
+    do_launch_swarm(
+        ctx, sender, source, 0, 0, 0, target_meteorite_id,
+        target.position_x, target.position_y, probe_count, current_probes, new_tick,
+    )?;
     reschedule_planet_automation(ctx, source_planet_id);
     touch_active(ctx, sender);
     Ok(())
@@ -6691,7 +6744,7 @@ fn launch_swarm_at_base_as(
         return Err("Not enough probes".to_string());
     }
     do_launch_swarm(
-        ctx, sender, source, 0, 0, target_base_id,
+        ctx, sender, source, 0, 0, target_base_id, 0,
         target.position_x, target.position_y, probe_count, current_probes, new_tick,
     )?;
     reschedule_planet_automation(ctx, source_planet_id);
@@ -6839,10 +6892,7 @@ fn give_planet_as(
     // The recipient half of the gate was proven once by the caller, so only the meteorite
     // branch can fire here. Passing it through the same function anyway keeps one list of
     // reasons a gift is refused.
-    gift_eligibility(
-        sender, to, true, true,
-        ctx.db.meteorite().planet_id().find(planet_id).is_some(),
-    )?;
+    gift_eligibility(sender, to, true, true)?;
 
     // Materialize production BEFORE the flip. `effective_interval_and_rate` resolves the
     // Construction boost through the planet's *owner*, so flipping first would pay the
@@ -6889,7 +6939,7 @@ fn give_base_as(
     }
     // A base is ordinary territory, unlike a meteorite, which `gift_eligibility` refuses
     // because it expires out from under the recipient.
-    gift_eligibility(sender, to, true, true, false)?;
+    gift_eligibility(sender, to, true, true)?;
     let (pos_x, pos_y) = (base.position_x, base.position_y);
     put_base(ctx, Base { owner_id: Some(to), ..base });
     Ok((pos_x, pos_y))
@@ -6902,7 +6952,7 @@ fn give_sun_as(
     sun_id: u64,
 ) -> Result<(i32, i32), String> {
     let sun = require_own_sun(ctx, sender, sun_id, "Sun not found", "You don't own this sun")?;
-    gift_eligibility(sender, to, true, true, false)?;
+    gift_eligibility(sender, to, true, true)?;
 
     let pos_x = sun.position_x;
     let pos_y = sun.position_y;
@@ -6942,7 +6992,7 @@ fn give_black_hole_as(
     if bh.owner_id != Some(sender) {
         return Err("You don't own this black hole".to_string());
     }
-    gift_eligibility(sender, to, true, true, false)?;
+    gift_eligibility(sender, to, true, true)?;
 
     let pos_x = bh.position_x;
     let pos_y = bh.position_y;
@@ -7059,6 +7109,97 @@ fn process_swarm_sun_arrival(ctx: &ReducerContext, swarm: Swarm) {
     apply_sun_combat(ctx, target, owner_id, arriving);
 }
 
+/// A probe swarm reaching a comet.
+///
+/// Behaviour-preserving: a comet used to be a planet row and fought through the ordinary
+/// planet path, so the defender's Defence and Toughness apply when it sits inside a friendly
+/// sun's radius, and the attacker's Assault and Salvage apply from where the swarm launched.
+/// Quietly dropping either would be a balance change smuggled into a table move.
+///
+/// What it does NOT do is materialize production: a comet produces nothing, which used to be
+/// a zero-rate branch in `interval_and_rate_near` and is now the absence of the columns that
+/// would have carried it.
+fn process_swarm_meteorite_arrival(ctx: &ReducerContext, swarm: Swarm) {
+    let meteorite_id = swarm.target_meteorite_id;
+    let Some(target) = ctx.db.meteorite2().meteorite_id().find(meteorite_id) else {
+        ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+        return;
+    };
+    let arriving = swarm.probe_count;
+    if arriving == 0 {
+        ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+        return;
+    }
+    let allied = target.owner_id.map_or(false, |def| are_allied(ctx, swarm.owner_id, def));
+    // Defence and Toughness are the DEFENDER's, and only inside the radius of a sun friendly
+    // to them — resolved from the comet's own cell, since there is no `Planet` to hand to
+    // `planet_near_friendly_sun` any more.
+    let (defense_level, toughness_level) = match target.owner_id {
+        Some(def) if pos_near_friendly_sun(ctx, target.position_x, target.position_y, def) => (
+            get_player_upgrade_level(ctx, def, 2), // 2 = Defense
+            get_player_upgrade_level(ctx, def, 3), // 3 = Toughness
+        ),
+        _ => (0, 0),
+    };
+    // Assault and Salvage are the ATTACKER's, resolved from where the swarm LAUNCHED rather
+    // than where it landed, exactly as the planet path does.
+    let (assault_level, salvage_level) =
+        if pos_near_friendly_sun(ctx, swarm.source_x, swarm.source_y, swarm.owner_id) {
+            (
+                get_player_upgrade_level(ctx, swarm.owner_id, 5), // 5 = Assault
+                get_player_upgrade_level(ctx, swarm.owner_id, 6), // 6 = Salvage
+            )
+        } else {
+            (0, 0)
+        };
+    let (new_count, new_owner) = resolve_planet_combat(
+        target.probe_count, target.owner_id, arriving, swarm.owner_id, allied,
+        defense_level, toughness_level, assault_level, salvage_level,
+    );
+    let prev_owner = target.owner_id;
+    let ownership_changed = new_owner != prev_owner;
+    let (px, py) = (target.position_x, target.position_y);
+    put_meteorite(ctx, Meteorite { probe_count: new_count, owner_id: new_owner, ..target });
+    ctx.db.swarm().swarm_id().delete(swarm.swarm_id);
+
+    let is_enemy_attack = Some(swarm.owner_id) != prev_owner && prev_owner.is_some() && !allied;
+    if is_enemy_attack {
+        if let Some(defender_id) = prev_owner {
+            let attacker_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_ATTACKED, px, py,
+                log_detail("log.sentProbes", &[&attacker_name, &arriving.to_string()]),
+            );
+        }
+    }
+    if allied && Some(swarm.owner_id) != prev_owner {
+        if let Some(defender_id) = prev_owner {
+            let supporter_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx, defender_id, LOG_TYPE_SUPPORTED, px, py,
+                log_detail("log.sentProbes", &[&supporter_name, &arriving.to_string()]),
+            );
+        }
+    }
+    if ownership_changed {
+        if let Some(new_id) = new_owner {
+            let detail = if let Some(prev_id) = prev_owner {
+                log_detail("log.takenFrom", &[&username_for_identity(ctx, prev_id)])
+            } else {
+                log_detail("log.capturedNeutralPlanet", &[])
+            };
+            insert_log(ctx, new_id, LOG_TYPE_CONQUERED, px, py, detail);
+        }
+        if let Some(prev_id) = prev_owner {
+            let attacker_name = username_for_identity(ctx, swarm.owner_id);
+            insert_log(
+                ctx, prev_id, LOG_TYPE_LOST, px, py,
+                log_detail("log.lostTo", &[&attacker_name]),
+            );
+        }
+    }
+}
+
 /// A probe swarm reaching a base. The payload converts at the FLAT `SUPERPROBE_COST` — no
 /// Conversion discount, because no tech applies to a base — and the remainder below a whole
 /// super-probe is lost, exactly as it is at a sun.
@@ -7087,6 +7228,10 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
     }
     if swarm.target_base_id != 0 {
         process_swarm_base_arrival(ctx, swarm);
+        return;
+    }
+    if swarm.target_meteorite_id != 0 {
+        process_swarm_meteorite_arrival(ctx, swarm);
         return;
     }
     let Some(target) = ctx.db.planet().planet_id().find(swarm.target_planet_id) else {
@@ -7321,11 +7466,11 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
     // expiry jobs go too: `process_meteorite_expiry` tolerates a missing row, but a
     // pending job for a body that no longer exists is dead weight on the scheduler.
     // Nobody is paid — a galaxy collapsing mid-hour voids the prize.
-    let meteorite_ids: Vec<u64> = ctx.db.meteorite().galaxy_id().filter(galaxy_id).map(|m| m.planet_id).collect();
-    for pid in meteorite_ids {
-        let jobs: Vec<u64> = ctx.db.meteorite_expiry_schedule().planet_id().filter(pid).map(|j| j.scheduled_id).collect();
-        for id in jobs { ctx.db.meteorite_expiry_schedule().scheduled_id().delete(id); }
-        ctx.db.meteorite().planet_id().delete(pid);
+    let meteorite_ids: Vec<u64> = ctx.db.meteorite2().galaxy_id().filter(galaxy_id).map(|m| m.meteorite_id).collect();
+    for mid in meteorite_ids {
+        let jobs: Vec<u64> = ctx.db.meteorite_expiry_schedule2().meteorite_id().filter(mid).map(|j| j.scheduled_id).collect();
+        for id in jobs { ctx.db.meteorite_expiry_schedule2().scheduled_id().delete(id); }
+        ctx.db.meteorite2().meteorite_id().delete(mid);
     }
 
     // Delete this galaxy's suns + their automations and pending relay ticks. The energy
@@ -7460,10 +7605,10 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     // brings the table to exactly one row.
     let ids: Vec<u64> = ctx.db.base().iter().map(|b| b.base_id).collect();
     for id in ids { ctx.db.base().base_id().delete(id); }
-    let ids: Vec<u64> = ctx.db.meteorite_expiry_schedule().iter().map(|s| s.scheduled_id).collect();
-    for id in ids { ctx.db.meteorite_expiry_schedule().scheduled_id().delete(id); }
-    let ids: Vec<u64> = ctx.db.meteorite().iter().map(|m| m.planet_id).collect();
-    for id in ids { ctx.db.meteorite().planet_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.meteorite_expiry_schedule2().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.meteorite_expiry_schedule2().scheduled_id().delete(id); }
+    let ids: Vec<u64> = ctx.db.meteorite2().iter().map(|m| m.meteorite_id).collect();
+    for id in ids { ctx.db.meteorite2().meteorite_id().delete(id); }
 
     // Planet swarms in transit and their arrivals.
     let ids: Vec<u64> = ctx.db.swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
@@ -8207,9 +8352,6 @@ fn set_attack_automation_as(
     // so an automation aimed at one would fire a few times and spend the rest of its
     // life pointing at a planet id that no longer exists. Taking a meteorite is a
     // manual `launch_swarm`.
-    if ctx.db.meteorite().planet_id().find(target_planet_id).is_some() {
-        return Err("Cannot automate attacks on a meteorite".to_string());
-    }
     // Upsert (planet target → target_sun_id = 0).
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
@@ -8369,9 +8511,6 @@ fn set_upgrade_automation_as(
     )?;
     // Nothing for the automation to do: `do_upgrade_planet` refuses a meteorite, and it
     // produces nothing, so the row would sit there until the body expired under it.
-    if ctx.db.meteorite().planet_id().find(planet_id).is_some() {
-        return Err("A meteorite cannot be upgraded".to_string());
-    }
     if ctx.db.upgrade_automation().planet_id().find(planet_id).is_none() {
         ctx.db.upgrade_automation().insert(UpgradeAutomation {
             planet_id,
@@ -8451,13 +8590,9 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 
     // ── 4. Clean stale automations ──
     if let Some(auto) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
-        // A meteorite is checked here as well as in the setter, so the inline upgrade in
-        // step 5 cannot act on a row that predates the setter's refusal.
         if auto.owner_id != owner_id {
             ctx.db.upgrade_automation().planet_id().delete(planet_id);
         } else if planet.level >= MAX_LEVEL {
-            ctx.db.upgrade_automation().planet_id().delete(planet_id);
-        } else if ctx.db.meteorite().planet_id().find(planet_id).is_some() {
             ctx.db.upgrade_automation().planet_id().delete(planet_id);
         }
     }
@@ -8528,7 +8663,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 if let Some(sun) = ctx.db.sun2().sun_id().find(attack_auto.target_sun_id) {
                     let result = do_launch_swarm(
                         ctx, owner_id, planet,
-                        0, attack_auto.target_sun_id, 0, sun.position_x, sun.position_y,
+                        0, attack_auto.target_sun_id, 0, 0, sun.position_x, sun.position_y,
                         current_probes, current_probes, last_tick,
                     );
                     if result.is_err() {
@@ -8544,7 +8679,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 if let Some(base) = ctx.db.base().base_id().find(attack_auto.target_base_id) {
                     let result = do_launch_swarm(
                         ctx, owner_id, planet,
-                        0, 0, attack_auto.target_base_id, base.position_x, base.position_y,
+                        0, 0, attack_auto.target_base_id, 0, base.position_x, base.position_y,
                         current_probes, current_probes, last_tick,
                     );
                     if result.is_err() {
@@ -8557,7 +8692,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
             } else if let Some(target) = ctx.db.planet().planet_id().find(attack_auto.target_planet_id) {
                 let result = do_launch_swarm(
                     ctx, owner_id, planet,
-                    attack_auto.target_planet_id, 0, 0, target.position_x, target.position_y,
+                    attack_auto.target_planet_id, 0, 0, 0, target.position_x, target.position_y,
                     current_probes, current_probes, last_tick,
                 );
                 if result.is_err() {

@@ -170,9 +170,6 @@ pub struct BodyFacts {
     pub y: i32,
     /// Probes needed for the next level; 0 at max level.
     pub upgrade_cost: u32,
-    /// Whether this planet is a meteorite, which bars every upgrade action on it.
-    /// Always false for suns and black holes, which have no level to buy.
-    pub meteorite: bool,
     pub has_upgrade_auto: bool,
     pub has_attack_auto: bool,
     pub auto_target_id: u64,
@@ -413,7 +410,7 @@ pub(crate) fn filter_matches(f: &CommandFilter, b: &BodyFacts) -> bool {
         F_LEVEL_EQ => (b.level as i64) == v0,
         F_MAX_LEVEL => b.level >= MAX_LEVEL,
         F_NOT_MAX_LEVEL => b.level < MAX_LEVEL,
-        F_CAN_UPGRADE => !b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost,
+        F_CAN_UPGRADE => b.level < MAX_LEVEL && b.probes >= b.upgrade_cost,
         F_HAS_UPGRADE_AUTO => b.has_upgrade_auto,
         F_NO_UPGRADE_AUTO => !b.has_upgrade_auto,
         F_NEAR_FRIENDLY_SUN => b.near_friendly_sun,
@@ -497,13 +494,11 @@ pub(crate) fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
     let noop = |cond: bool| if cond { OUTCOME_CHANGE } else { OUTCOME_NOOP };
     match req.action {
         // Automation on a maxed planet is dropped by `reschedule_planet_automation`
-        // as stale, so setting it there changes nothing. A meteorite refuses every
-        // upgrade action, so a batch that sweeps one reports it as a no-op rather than
-        // failing the slice on it.
-        A_SET_UPGRADE_AUTO => noop(!b.meteorite && !b.has_upgrade_auto && b.level < MAX_LEVEL),
+        // as stale, so setting it there changes nothing.
+        A_SET_UPGRADE_AUTO => noop(!b.has_upgrade_auto && b.level < MAX_LEVEL),
         A_CLEAR_UPGRADE_AUTO => noop(b.has_upgrade_auto),
         A_UPGRADE_ONCE | A_UPGRADE_MAX => {
-            noop(!b.meteorite && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
+            noop(b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
         }
         A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
         // Every match is selected, by definition.
@@ -1012,10 +1007,12 @@ impl BodyGrid {
 
 /// Unclaimed planets in `galaxy_id`, bucketed for nearest lookup.
 pub(crate) fn neutral_planet_grid(ctx: &ReducerContext, galaxy_id: u64) -> BodyGrid {
-    let meteorites = meteorite_planet_ids(ctx);
+    // Comets used to need excluding here, because they were planet rows and "expand to the
+    // nearest neutral planet" would happily walk an empire into one that vanished within the
+    // hour. They are their own table now, so this walk cannot see one.
     BodyGrid::build(
         ctx.db.planet().galaxy_id().filter(galaxy_id)
-            .filter(|p| p.owner_id.is_none() && !meteorites.contains(&p.planet_id))
+            .filter(|p| p.owner_id.is_none())
             .map(|p| (p.planet_id, p.position_x, p.position_y)),
     )
 }
@@ -1352,15 +1349,6 @@ pub(crate) fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) 
         Some(PickedTarget { planet_id: 0, sun_id: s.sun_id, galaxy_id: s.galaxy_id })
     } else {
         let p = ctx.db.planet().planet_id().find(req.target_id)?;
-        // `set_attack_automation` refuses a meteorite, so a relay pointed at one would
-        // fail on every body in the empire. Resolve it as no target instead: the slice
-        // then stops before it starts, the same as for a target that has vanished.
-        // Sending at a meteorite is still fine — only the automation is barred.
-        if req.action == A_RELAY_PICKED_TARGET
-            && ctx.db.meteorite().planet_id().find(p.planet_id).is_some()
-        {
-            return None;
-        }
         Some(PickedTarget { planet_id: p.planet_id, sun_id: 0, galaxy_id: p.galaxy_id })
     }
 }
@@ -1368,8 +1356,8 @@ pub(crate) fn resolve_picked_target(ctx: &ReducerContext, req: &CommandRequest) 
 /// Apply one planet action to one already-matched planet. Reuses the ordinary
 /// reducers' bodies wherever they are cheap, so validation and rescheduling stay in
 /// exactly one place. The exception is upgrading: `upgrade_planet` ends with
-/// `recount_planets`, which walks every planet the owner holds (plus the meteorite
-/// table) and re-evaluates their quests, which would make a batch quadratic. An upgrade
+/// `recount_planets`, which walks every planet the owner holds and re-evaluates their
+/// quests, which would make a batch quadratic. An upgrade
 /// changes no ownership, so the count cannot move and `do_upgrade_planet` is used
 /// directly instead; the quest half of `recount_planets` is hoisted to once per slice at
 /// the end of `run_command_slice`.
@@ -1683,10 +1671,6 @@ pub(crate) fn planet_facts(
             // nothing extra here — and the preview has to quote the price Apply will charge.
             upgrade_cost_near(ctx, planet.level, near_owner)
         },
-        // Unconditional, unlike the `FactNeeds` fields: this is one indexed lookup on a
-        // table that holds at most METEORITE_MAX_PER_GALAXY rows per galaxy, and every
-        // upgrade action reads it.
-        meteorite: ctx.db.meteorite().planet_id().find(id).is_some(),
         has_upgrade_auto: ctx.db.upgrade_automation().planet_id().find(id).is_some(),
         has_attack_auto: auto.is_some(),
         auto_target_id: auto.as_ref().map_or(0, |a| {
@@ -1733,7 +1717,6 @@ pub(crate) fn sun_facts(
         x: sun.position_x,
         y: sun.position_y,
         upgrade_cost: 0,
-        meteorite: false,
         has_upgrade_auto: false,
         has_attack_auto: auto.is_some(),
         auto_target_id: auto.as_ref().map_or(0, |a| a.target_sun_id),
@@ -2085,8 +2068,8 @@ pub(crate) fn spend_cpu(ctx: &ReducerContext, sender: Identity, cost: u32) {
 //
 // A body that fails is SKIPPED and the loop continues. That is what N separate calls
 // already did — one rejection never stopped the others — and it matters in practice
-// because a box-select over a patch of map easily includes a meteorite or a planet that
-// has drifted below its floor. Swallowing the error is safe because every `*_as` helper
+// because a box-select over a patch of map easily includes a planet that has drifted below
+// its floor. Swallowing the error is safe because every `*_as` helper
 // validates before it writes, so a rejected body leaves nothing half-applied. Propagating
 // instead would roll back the whole gesture over one bad planet.
 
@@ -2347,9 +2330,7 @@ pub fn give_bodies(
     // second device, and their world assets hang off the account identity.
     let to = primary_identity(ctx, parse_identity(&to_hex)?);
     let playable = ctx.db.player().identity().find(to).is_some_and(|p| !p.eliminated);
-    // The body half of the gate (`is_meteorite`) is re-checked per body inside the
-    // helpers; here only the recipient half can fire.
-    gift_eligibility(sender, to, playable, are_allied(ctx, sender, to), false)?;
+    gift_eligibility(sender, to, playable, are_allied(ctx, sender, to))?;
 
     let attempted = body_ids.len();
     let mut skipped = 0usize;

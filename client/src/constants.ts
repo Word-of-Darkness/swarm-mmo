@@ -403,7 +403,7 @@ export function withAlpha(color: string, alpha: number): string {
   return color;
 }
 
-// Meteorites: temporary planets that pay whoever holds them when they expire.
+// Meteorites: temporary bodies that pay whoever holds them when they expire.
 // METEORITE_LIFETIME_MS only scales the countdown ring — the server's `expires_at` is the
 // real deadline — and the cadence exists so the wiki can quote it through `balance()`.
 export const METEORITE_LIFETIME_MS = METEORITE_LIFETIME_MINUTES * 60 * 1000;
@@ -601,7 +601,7 @@ export function techCumulativeCost(level: number): number {
  *  is `max(12, r · 0.55)`, so a four-digit garrison came out wider than the 24 px body it
  *  sat in. The level moved to the ten-slot gauge inside the rim (see planetGauge.ts), which
  *  leaves one size to serve every planet. 38 against a sun's 48 keeps the two apart on
- *  radius, and the widest thing a planet draws, the meteorite ring at `r + 8`, still clears
+ *  radius, and the widest thing drawn at this radius, the comet countdown ring at `r + 8`, clears
  *  half a grid cell so neighbouring bodies never touch.
  *
  *  Copied by hand into the three ported renderers (client/public/scene.js,

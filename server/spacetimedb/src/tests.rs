@@ -473,11 +473,11 @@
         format!(
             "  {{\"name\":\"{}\",\"action\":{},\"actionValue\":{},\"targetId\":{},\
              \"targetIsSun\":{},\"id\":{},\"probes\":{},\"level\":{},\"upgradeCost\":{},\
-             \"meteorite\":{},\"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
+             \"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
              \"autoTargetsUpperTier\":{},\"autoThreshold\":{},\"nearestTarget\":{},\
              \"payloadFloor\":{},\"thresholdFloor\":{},\"expect\":\"{}\"}}",
             name, req.action, req.action_value, req.target_id, req.target_is_sun,
-            b.id, b.probes, b.level, b.upgrade_cost, b.meteorite,
+            b.id, b.probes, b.level, b.upgrade_cost,
             b.has_upgrade_auto, b.has_attack_auto, b.auto_target_id,
             b.auto_targets_upper_tier, b.auto_threshold, b.nearest_target,
             b.payload_floor, b.threshold_floor, outcome,
@@ -501,12 +501,9 @@
             ("set-auto-upgrade-maxed", A_SET_UPGRADE_AUTO, 2),
             ("clear-auto-upgrade-absent", A_CLEAR_UPGRADE_AUTO, 0),
             ("clear-auto-upgrade-present", A_CLEAR_UPGRADE_AUTO, 1),
-            ("set-auto-upgrade-meteorite", A_SET_UPGRADE_AUTO, 5),
             ("upgrade-once-affordable", A_UPGRADE_ONCE, 0),
             ("upgrade-once-too-poor", A_UPGRADE_ONCE, 3),
-            ("upgrade-once-meteorite", A_UPGRADE_ONCE, 5),
             ("upgrade-max-maxed", A_UPGRADE_MAX, 2),
-            ("upgrade-max-meteorite", A_UPGRADE_MAX, 5),
             ("clear-attack-auto-absent", A_CLEAR_ATTACK_AUTO, 0),
             ("clear-attack-auto-present", A_CLEAR_ATTACK_AUTO, 4),
             ("clear-relay-absent", A_CLEAR_RELAY, 0),
@@ -519,9 +516,6 @@
                 2 => b.level = MAX_LEVEL,
                 3 => b.probes = 0,
                 4 => b.has_attack_auto = true,
-                // A meteorite that could otherwise afford the level, so what the case
-                // pins is the meteorite rule and not the probe count.
-                5 => { b.meteorite = true; b.probes = b.upgrade_cost; }
                 _ => {}
             }
             push(name, req, b, &mut rows, &mut covered);
@@ -871,7 +865,6 @@
             x: 10,
             y: 20,
             upgrade_cost: upgrade_cost(3),
-            meteorite: false,
             has_upgrade_auto: false,
             has_attack_auto: false,
             auto_target_id: 0,
@@ -926,19 +919,6 @@
         assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
         b.probes = 900;
         assert!(filter_matches(&flag(F_CAN_UPGRADE), &b));
-    }
-
-    #[test]
-    fn a_meteorite_can_never_upgrade() {
-        let mut b = planet_facts();
-        b.level = 3;
-        b.upgrade_cost = upgrade_cost(3);
-        b.probes = u32::MAX;
-        b.meteorite = true;
-        assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
-        // The level filters still read the level it has: a meteorite is a level-1 planet
-        // that cannot buy a second, not a planet without a level.
-        assert!(filter_matches(&flag(F_NOT_MAX_LEVEL), &b));
     }
 
     #[test]
@@ -3245,12 +3225,12 @@
 
     #[test]
     fn a_gift_to_a_live_clanmate_is_allowed() {
-        assert!(gift_eligibility(giver(), clanmate(), true, true, false).is_ok());
+        assert!(gift_eligibility(giver(), clanmate(), true, true).is_ok());
     }
 
     #[test]
     fn you_cannot_give_a_body_to_yourself() {
-        assert!(gift_eligibility(giver(), giver(), true, true, false).is_err());
+        assert!(gift_eligibility(giver(), giver(), true, true).is_err());
     }
 
     #[test]
@@ -3258,30 +3238,22 @@
         // Covers both "no player row" and "eliminated", which the caller folds into one
         // fact. An eliminated player still has clan membership — `release_player_assets`
         // does not drop it — so without this branch they could be handed a body.
-        assert!(gift_eligibility(giver(), clanmate(), false, true, false).is_err());
+        assert!(gift_eligibility(giver(), clanmate(), false, true).is_err());
     }
 
     #[test]
     fn you_cannot_give_to_a_non_clanmate() {
-        assert!(gift_eligibility(giver(), clanmate(), true, false, false).is_err());
-    }
-
-    #[test]
-    fn a_meteorite_cannot_be_given_away() {
-        // Same rule as upgrading and automating one: it expires within the hour, and it
-        // pays credits to whoever holds it then.
-        assert!(gift_eligibility(giver(), clanmate(), true, true, true).is_err());
+        assert!(gift_eligibility(giver(), clanmate(), true, false).is_err());
     }
 
     #[test]
     fn gift_rejections_are_distinct() {
         // Same guard as `collapse_rejections_are_distinct`: a copy-pasted message is
         // invisible until someone reads the logs.
-        let myself = gift_eligibility(giver(), giver(), true, true, false).unwrap_err();
-        let gone = gift_eligibility(giver(), clanmate(), false, true, false).unwrap_err();
-        let stranger = gift_eligibility(giver(), clanmate(), true, false, false).unwrap_err();
-        let rock = gift_eligibility(giver(), clanmate(), true, true, true).unwrap_err();
-        let all = [&myself, &gone, &stranger, &rock];
+        let myself = gift_eligibility(giver(), giver(), true, true).unwrap_err();
+        let gone = gift_eligibility(giver(), clanmate(), false, true).unwrap_err();
+        let stranger = gift_eligibility(giver(), clanmate(), true, false).unwrap_err();
+        let all = [&myself, &gone, &stranger];
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
@@ -3295,7 +3267,7 @@
         // true, so a player giving to themselves passes the clanmate check; if the self
         // branch moved below it, self-gifting would be caught only by whichever branch
         // happened to be next, or not at all.
-        let err = gift_eligibility(giver(), giver(), false, false, true).unwrap_err();
+        let err = gift_eligibility(giver(), giver(), false, false).unwrap_err();
         assert!(err.contains("already own"), "unexpected message: {err}");
     }
 
@@ -3306,9 +3278,9 @@
     // depends on the order bodies arrive in), and returning early on the first hit (which
     // would collapse every spawn onto one body).
 
-    /// A neutral, non-meteorite body of the galaxy being searched.
+    /// A neutral body of the galaxy being searched.
     fn ring_body(x: i32, y: i32) -> SpawnBody {
-        SpawnBody { x, y, owned: false, in_galaxy: true, meteorite: false }
+        SpawnBody { x, y, owned: false, in_galaxy: true }
     }
 
     /// Positions of the returned candidates, sorted so two runs can be compared as sets.
@@ -3345,13 +3317,10 @@
     fn candidate_set_is_independent_of_body_order() {
         let mut owned = ring_body(-200, 5);
         owned.owned = true;
-        let mut meteorite = ring_body(0, 200);
-        meteorite.meteorite = true;
         let bodies = [
             ring_body(200, 0),      // clear
             owned,                  // rejects (-200, 0)
             ring_body(-200, 0),     // rejected by `owned`
-            meteorite,              // never a home
             ring_body(0, -200),     // clear
             ring_body(50, 0),       // inside the ring
         ];
@@ -3447,12 +3416,13 @@
     }
 
     #[test]
-    fn owned_and_meteorite_bodies_are_never_candidates_themselves() {
+    fn owned_bodies_are_never_candidates_themselves() {
+        // Comets used to need their own case here: they were planet rows, so the spawn
+        // search could land a newcomer on one that vanished within the hour. They have their
+        // own table now, so no `SpawnBody` can be one.
         let mut owned = ring_body(200, 0);
         owned.owned = true;
-        let mut meteorite = ring_body(-200, 0);
-        meteorite.meteorite = true;
-        assert!(clear_ring_candidates(&[owned, meteorite], &[], 0, 0).is_empty());
+        assert!(clear_ring_candidates(&[owned], &[], 0, 0).is_empty());
     }
 
     #[test]
@@ -3543,8 +3513,6 @@
         // early-exit implementation of `has_spawn_room` cannot answer differently.
         let mut owned = ring_body(200, 5);
         owned.owned = true;
-        let mut meteorite = ring_body(0, 200);
-        meteorite.meteorite = true;
 
         let fixtures: Vec<(&str, Vec<SpawnBody>, Vec<(i32, i32)>)> = vec![
             ("empty world", vec![], vec![]),
@@ -3552,8 +3520,7 @@
             ("only inside the ring", vec![ring_body(50, 0)], vec![]),
             ("blocked by owner", vec![ring_body(200, 0), owned], vec![]),
             ("blocked by home", vec![ring_body(200, 0)], vec![(200, 0)]),
-            ("only a meteorite", vec![meteorite], vec![]),
-            ("mixed", vec![ring_body(200, 0), meteorite, ring_body(50, 0)], vec![]),
+            ("mixed", vec![ring_body(200, 0), ring_body(50, 0)], vec![]),
         ];
 
         for (label, bodies, homes) in fixtures {
@@ -3568,25 +3535,12 @@
     // ─── planet count tests ───────────────────────────────────────────────
 
     #[test]
-    fn meteorites_do_not_count_toward_planet_count() {
-        // Meteorites expire on their own timer, so holding one is not a holding. No e2e test
-        // can cover this: a test player never captures a meteorite, so the exclusion would
-        // look correct even if it were dropped entirely.
-        let meteorites: HashSet<u64> = [7u64, 9].into_iter().collect();
-        assert_eq!(countable_planets([1u64, 2, 7, 9].into_iter(), &meteorites), 2);
-    }
-
-    #[test]
-    fn planet_count_is_every_owned_body_when_no_meteorites_are_held() {
-        let none: HashSet<u64> = HashSet::new();
-        assert_eq!(countable_planets([1u64, 2, 3].into_iter(), &none), 3);
-        assert_eq!(countable_planets(std::iter::empty(), &none), 0);
-    }
-
-    #[test]
-    fn a_player_holding_only_meteorites_counts_zero_planets() {
-        let meteorites: HashSet<u64> = [4u64, 5].into_iter().collect();
-        assert_eq!(countable_planets([4u64, 5].into_iter(), &meteorites), 0);
+    fn planet_count_is_every_owned_body() {
+        // The exclusion this used to pin is gone: comets were planet rows, so holding one
+        // counted as a holding unless filtered out. They are their own table now, so
+        // `owned_planet_ids` cannot yield one and there is nothing left to exclude.
+        assert_eq!(countable_planets([1u64, 2, 3].into_iter()), 3);
+        assert_eq!(countable_planets(std::iter::empty()), 0);
     }
 
     // ─── quest condition tests ────────────────────────────────────────────
@@ -4231,8 +4185,8 @@
 
     #[test]
     fn production_zero_rate_no_growth() {
-        // A meteorite is owned but `effective_interval_and_rate` gives it rate 0, so the
-        // garrison stays put while the tick still advances by the consumed intervals.
+        // Rate 0 is no longer reachable from any body, but the arithmetic still has to
+        // hold: the garrison stays put while the tick advances by the consumed intervals.
         let (count, consumed) =
             compute_production_with_interval(5, 0, true, 10 * 60_000, PROBE_PRODUCTION_INTERVAL_MS);
         assert_eq!(count, 5);

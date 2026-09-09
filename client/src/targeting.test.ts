@@ -86,7 +86,6 @@ describe("planetMenuControls", () => {
   it("offers a live Upgrade to a planet that can afford its next level", () => {
     expect(
       planetMenuControls({
-        meteorite: false,
         level: 3,
         probes: upgradeCost(3),
         upgradeCost: upgradeCost(3),
@@ -97,7 +96,6 @@ describe("planetMenuControls", () => {
   it("still draws Upgrade, dead, when the probes are short", () => {
     expect(
       planetMenuControls({
-        meteorite: false,
         level: 3,
         probes: upgradeCost(3) - 1,
         upgradeCost: upgradeCost(3),
@@ -108,25 +106,11 @@ describe("planetMenuControls", () => {
   it("still draws Upgrade, dead, at max level", () => {
     expect(
       planetMenuControls({
-        meteorite: false,
         level: MAX_LEVEL,
         probes: Number.MAX_SAFE_INTEGER,
         upgradeCost: 0,
       })
     ).toEqual({ showUpgrade: true, canUpgrade: false });
-  });
-
-  it("draws neither control on a meteorite, however many probes sit on it", () => {
-    // The server refuses both reducers on a meteorite, so a greyed-out pair would only be
-    // two buttons that never do anything.
-    expect(
-      planetMenuControls({
-        meteorite: true,
-        level: 1,
-        probes: Number.MAX_SAFE_INTEGER,
-        upgradeCost: upgradeCost(1),
-      })
-    ).toEqual({ showUpgrade: false, canUpgrade: false });
   });
 
   it("gates on the price it is handed, not on the base curve", () => {
@@ -137,7 +121,6 @@ describe("planetMenuControls", () => {
     expect(discounted).toBeLessThan(upgradeCost(3));
     expect(
       planetMenuControls({
-        meteorite: false,
         level: 3,
         probes: discounted,
         upgradeCost: discounted,

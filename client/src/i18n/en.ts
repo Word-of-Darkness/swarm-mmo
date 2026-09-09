@@ -213,7 +213,6 @@ export const en = {
   "cc.error.pickSun": "Pick a sun on the map.",
   "cc.error.pickPlayer": "Choose a player.",
   "cc.error.pickTarget": "Pick a target on the map.",
-  "cc.error.meteoriteTarget": "A meteorite cannot be an automation target.",
 
   // Command Center panel chrome.
   "cc.section.filter": "Filter",
@@ -494,7 +493,6 @@ export const en = {
   /** Second line of the dial's border warning: what this particular border costs. */
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% lost in transit`,
   "radial.unreachableDetail": "that galaxy is still within its grace period",
-  "radial.meteoriteNoAuto": "A meteorite expires within the hour and cannot be automated",
   /** Keyed `rim.` rather than `radial.` so LENGTH_LIMITS actually checks it: the budget
    *  is keyed on the prefix, and the older `radial.*` labels predate the check. */
   "rim.give": "Give",
@@ -525,7 +523,6 @@ export const en = {
   // order is a translator's to choose, and these are assembled from a count, a unit and
   // a verb that different languages put in different places.
   "drag.auto": "AUTO",
-  "drag.meteoriteTooSoon": "meteorites expire too soon to automate",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `fires at ${f.n(threshold)} ${unit}`,
   "drag.releaseOnTarget": "release on a target",
@@ -596,7 +593,6 @@ export const en = {
   "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
     `needs ${f.n(count)} ${unit} for its next level`,
   "flash.sunSwarmsTargets": "Sun swarms only reach suns and black holes.",
-  "flash.meteoriteNoAuto": "Meteorites expire within the hour and cannot be automated.",
   "flash.planetsCannotReachBlackHole": "Planets cannot reach a black hole. Send from a sun.",
 
   // ── Canvas: selection toolbar ──────────────────────────────────────────────────

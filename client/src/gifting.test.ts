@@ -17,7 +17,7 @@ describe("giftKind", () => {
 });
 
 describe("canGive", () => {
-  const ok = { isMine: true, meteorite: false, hasClanmates: true };
+  const ok = { isMine: true, hasClanmates: true };
 
   it("allows an owned, non-meteorite body when the player has clanmates", () => {
     expect(canGive(ok)).toBe(true);
@@ -25,12 +25,6 @@ describe("canGive", () => {
 
   it("refuses a body the player does not own", () => {
     expect(canGive({ ...ok, isMine: false })).toBe(false);
-  });
-
-  it("refuses a meteorite", () => {
-    // Same rule as Upgrade and Auto: it expires within the hour, and it pays credits to
-    // whoever holds it then.
-    expect(canGive({ ...ok, meteorite: true })).toBe(false);
   });
 
   it("refuses when there is nobody to give to", () => {

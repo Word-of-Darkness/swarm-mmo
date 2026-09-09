@@ -69,8 +69,11 @@ export interface BodyData {
   sunOwnerHexByPos: Map<string, string | null>;
   /** sun id -> grid position, owner hex and galaxy. Replaces the SDK's O(n) `find()`. */
   sunById: Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>;
-  /** planet id -> its meteorite row, for the planets that are meteorites. */
-  meteoriteByPlanetId: Map<bigint, Meteorite>;
+  /** comet id -> its row, and "posX,posY" -> the same. Subscribed whole, so both are
+   *  complete regardless of which chunks the viewport holds. A comet is NOT a planet row:
+   *  nothing that walks `planet` will find one. */
+  meteoriteById: Map<bigint, Meteorite>;
+  meteoriteByPos: Map<string, Meteorite>;
   /**
    * "posX,posY" -> base, and base id -> base. Bases are subscribed whole, so both maps are
    * complete regardless of which chunks the viewport holds.
@@ -176,9 +179,11 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
 
   // Meteorites are subscribed whole, so this map is complete even for planets
   // outside the current chunk subscription.
-  const meteoriteByPlanetId = new Map<bigint, Meteorite>();
-  for (const m of conn.db.meteorite.iter()) {
-    meteoriteByPlanetId.set(m.planetId, m);
+  const meteoriteById = new Map<bigint, Meteorite>();
+  const meteoriteByPos = new Map<string, Meteorite>();
+  for (const m of conn.db.meteorite2.iter()) {
+    meteoriteById.set(m.meteoriteId, m);
+    meteoriteByPos.set(`${m.positionX},${m.positionY}`, m);
   }
 
   const baseByPos = new Map<string, Base>();
@@ -190,7 +195,7 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
 
   return {
     clanSuns, soloSuns, planetOwnerHexByPos, planetById,
-    sunOwnerHexByPos, sunById, meteoriteByPlanetId, baseByPos, baseById,
+    sunOwnerHexByPos, sunById, meteoriteById, meteoriteByPos, baseByPos, baseById,
   };
 }
 
@@ -256,7 +261,6 @@ export function effectiveStats(
   derived: DerivedData,
   planet: { planetId: bigint; positionX: number; positionY: number; level: number; ownerId: Identity | null | undefined },
 ): [number, number] {
-  if (derived.meteoriteByPlanetId.has(planet.planetId)) return [PRODUCTION_INTERVAL_MS, 0];
   const base = productionPerTick(planet.level);
   const ownerHex = hexOfOrNull(planet.ownerId);
   if (!ownerHex || !nearFriendlySun(derived, ownerHex, planet.positionX, planet.positionY)) {

@@ -18,7 +18,6 @@ interface OutcomeRow {
   probes: number;
   level: number;
   upgradeCost: number;
-  meteorite: boolean;
   hasUpgradeAuto: boolean;
   hasAttackAuto: boolean;
   autoTargetId: number;
@@ -63,7 +62,6 @@ function factsOf(r: OutcomeRow): BodyFacts {
     x: 0,
     y: 0,
     upgradeCost: r.upgradeCost,
-    meteorite: r.meteorite,
     hasUpgradeAuto: r.hasUpgradeAuto,
     hasAttackAuto: r.hasAttackAuto,
     autoTargetId: BigInt(r.autoTargetId),

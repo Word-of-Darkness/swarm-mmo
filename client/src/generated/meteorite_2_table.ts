@@ -11,9 +11,12 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  planetId: __t.u64().primaryKey().name("planet_id"),
+  meteoriteId: __t.u64().primaryKey().name("meteorite_id"),
+  ownerId: __t.option(__t.identity()).name("owner_id"),
+  ownerKey: __t.identity().name("owner_key"),
   galaxyId: __t.u64().name("galaxy_id"),
   positionX: __t.i32().name("position_x"),
   positionY: __t.i32().name("position_y"),
+  probeCount: __t.u32().name("probe_count"),
   expiresAt: __t.timestamp().name("expires_at"),
 });

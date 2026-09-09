@@ -239,19 +239,13 @@ function collectPlanets(
     terraforming = t.terraforming;
     break;
   }
-  // Collected once: `isMeteorite` scans the table per call, and this loop runs over
-  // every planet the player owns.
-  const meteorites = new Set<bigint>();
-  for (const m of conn.db.meteorite.iter()) meteorites.add(m.planetId);
-
   const out: BodyFacts[] = [];
   for (const p of conn.db.planet.iter()) {
     if (hexOfOrNull(p.ownerId) !== myIdentity) continue;
     const nearSun = grid.hasWithinRadius(p.positionX, p.positionY);
     const interval = nearSun ? constructionInterval(construction) : PRODUCTION_INTERVAL_MS;
     const elapsed = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
-    // A meteorite produces nothing, so its garrison is whatever the last tick left.
-    const rate = meteorites.has(p.planetId) ? 0 : productionPerTick(p.level);
+    const rate = productionPerTick(p.level);
     const probes = computeProbes(
       p.probeCount, p.level, true, elapsed, interval, rate
     );
@@ -272,7 +266,6 @@ function collectPlanets(
           : nearSun
             ? upgradeCostAtTerraforming(upgradeCost(p.level), terraforming)
             : upgradeCost(p.level),
-      meteorite: meteorites.has(p.planetId),
       hasUpgradeAuto: upgradeAuto.has(p.planetId),
       hasAttackAuto: auto !== undefined,
       autoTargetId: auto?.target ?? 0n,
@@ -351,7 +344,6 @@ function collectSuns(
       x: s.positionX,
       y: s.positionY,
       upgradeCost: 0,
-      meteorite: false,
       hasUpgradeAuto: false,
       hasAttackAuto: relay !== undefined,
       autoTargetId: relay?.target ?? 0n,
@@ -429,7 +421,6 @@ function collectBlackHoles(
       x: bh.positionX,
       y: bh.positionY,
       upgradeCost: 0,
-      meteorite: false,
       hasUpgradeAuto: false,
       hasAttackAuto: false,
       autoTargetId: 0n,

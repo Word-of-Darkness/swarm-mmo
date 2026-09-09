@@ -31,25 +31,28 @@ export function giftKind(kind: BodyKind): number {
       return GIFT_KIND_BLACK_HOLE;
     case "base":
       return GIFT_KIND_BASE;
+    case "comet":
+      // A comet expires within the hour and pays credits to whoever holds it then, so the
+      // server has no gift kind for one and `canGive` never offers the control. Reaching
+      // here means a caller invented a gift the wire cannot carry.
+      throw new Error("a comet cannot be given away");
   }
 }
 
 /**
  * Whether the Give control should appear at all for this body.
  *
- * Mirrors the server's `gift_eligibility` for the two facts the client can know before a
- * recipient is picked: you must own the body, and it must not be a meteorite. Whether the
+ * Mirrors the server's `gift_eligibility` for the one fact the client can know before a
+ * recipient is picked: you must own the body. Whether the
  * recipient is a live clanmate is decided when one is chosen — `hasClanmates` only says
  * whether there is anybody to choose.
  */
 export function canGive({
   isMine,
-  meteorite,
   hasClanmates,
 }: {
   isMine: boolean;
-  meteorite: boolean;
   hasClanmates: boolean;
 }): boolean {
-  return isMine && !meteorite && hasClanmates;
+  return isMine && hasClanmates;
 }

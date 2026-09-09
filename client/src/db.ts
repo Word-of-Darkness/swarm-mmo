@@ -474,7 +474,7 @@ export function connect() {
               // meteorite would be invisible until you happened to pan over it — and it
               // is only there for an hour. A few rows per galaxy is a cheap price for
               // being able to mark every one of them on the map from anywhere.
-              "SELECT * FROM meteorite",
+              "SELECT * FROM meteorite2",
               // Small enough to hold whole, which is simpler than the per-tile planet
               // subscription and means a base stays visible on the map at any zoom. A
               // neutral one is the most contested thing in the world; nobody should have to

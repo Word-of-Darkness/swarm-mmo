@@ -194,7 +194,6 @@ export const tr: Catalog = {
   "cc.error.pickSun": "Haritadan bir güneş seç.",
   "cc.error.pickPlayer": "Bir oyuncu seç.",
   "cc.error.pickTarget": "Haritadan bir hedef seç.",
-  "cc.error.meteoriteTarget": "Bir göktaşı otomatik hedefi olamaz.",
 
   "cc.section.filter": "Filtre",
   "cc.section.action": "Eylem",
@@ -520,8 +519,6 @@ export const tr: Catalog = {
   "radial.unreachable": "ULAŞILAMAZ",
   "radial.lostInTransit": (f: Fmt, pct: number) => `yolda %${f.n(pct)} kaybolur`,
   "radial.unreachableDetail": "o galaksi hâlâ koruma süresinde",
-  "radial.meteoriteNoAuto":
-    "Bir göktaşı bir saat içinde kaybolur, otomatiğe bağlanamaz",
   "rim.give": "Ver",
   "radial.takesIt": "ele geçirir",
   "radial.levelsUp": "seviye atlatır",
@@ -564,7 +561,6 @@ export const tr: Catalog = {
   "rim.boxAdd": "Kutu+",
 
   "drag.auto": "OTO",
-  "drag.meteoriteTooSoon": "göktaşları otomatiğe bağlanamayacak kadar çabuk kaybolur",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `${f.n(threshold)} ${unit} olunca ateşler`,
   "drag.releaseOnTarget": "bir hedefin üstünde bırak",
@@ -631,8 +627,6 @@ export const tr: Catalog = {
   "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
     `sonraki seviye için ${f.n(count)} ${unit} gerekir`,
   "flash.sunSwarmsTargets": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",
-  "flash.meteoriteNoAuto":
-    "Göktaşları bir saat içinde kaybolur, otomatiğe bağlanamaz.",
   "flash.planetsCannotReachBlackHole":
     "Gezegenler kara deliğe ulaşamaz. Bir güneşten gönder.",
 

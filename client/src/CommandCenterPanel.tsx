@@ -32,7 +32,7 @@ import {
 } from "./PanelUI";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { collectBodies } from "./commandCenterFacts";
-import { findPlayerByHex, findPlayerPrivateByHex, isMeteorite, nearestGalaxyId } from "./dbHelpers";
+import { findPlayerByHex, findPlayerPrivateByHex, nearestGalaxyId } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 import { serverNow } from "./serverClock";
 import {
@@ -68,7 +68,6 @@ import {
   tally as runTally,
   targetPlayerFor,
   validate,
-  type CommandProblem,
   type MatchSort,
   type MatchSortKey,
   type Query,
@@ -297,18 +296,9 @@ export default function CommandCenterPanel({
     return out.sort((a, b) => a.username.localeCompare(b.username));
   }, [conn, myIdentity, version]);
 
-  // A meteorite expires within the hour, so `set_attack_automation` refuses it and a
-  // relay pointed at one would walk the empire and change nothing. Caught here so the
-  // panel says why instead of reporting a batch that quietly did nothing. Sending
-  // probes at a meteorite is still allowed, so only the relay action is checked.
-  const meteoriteTarget =
-    query.action === "relay_picked_target" &&
-    !query.targetIsSun &&
-    query.targetId !== 0n &&
-    isMeteorite(conn, query.targetId)
-      ? ({ key: "cc.error.meteoriteTarget", args: [] } as CommandProblem)
-      : null;
-  const error = validate(query) ?? meteoriteTarget;
+  // A relay could once name a comet, which the server then refused on every body in the
+  // empire. Comets are their own table now, so a planet-target query cannot name one.
+  const error = validate(query);
   const { tally: localTally, matches } = useMemo(
     () => (error ? { tally: { matched: 0, changed: 0, skipped: 0 }, matches: [] } : runTally(query, bodies)),
     [query, bodies, error]

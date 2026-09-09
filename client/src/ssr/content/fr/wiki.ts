@@ -88,17 +88,17 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Météorites",
       title: "Météorites et crédits gratuits" + SUFFIX,
       description:
-        "Les météorites sont des planètes temporaires dans Swarm MMO. Tenez-en une pendant l'heure qu'elle dure et elle rapporte 1 crédit, l'un des trois moyens de gagner des crédits sans les acheter.",
+        "Les météorites sont des corps temporaires dans Swarm MMO. Tenez-en une pendant l'heure qu'elle dure et elle rapporte 1 crédit, l'un des trois moyens de gagner des crédits sans les acheter.",
       heading: "Météorites",
-      lead: "Des planètes temporaires qui versent un crédit à qui les détient à la fin.",
+      lead: "Des corps temporaires qui versent un crédit à qui les détient à la fin.",
       body: `
 <p>Un météorite atterrit sur une case vide de chaque galaxie toutes les <b>${b.meteoriteSpawnMinutes} minutes</b> et dure <b>1 heure</b>. Tenez-le quand l'heure s'écoule et vous touchez <b>${b.meteoriteReward} crédit</b>.</p>
 <p>Il est marqué en ambre, avec un anneau qui se vide au fil de l'heure et le temps restant écrit en dessous.</p>
 <h2>En prendre un</h2>
 <p>Un météorite commence neutre et se capture comme n'importe quelle autre planète (voir <a href="/fr/wiki/attacking">Attaque et capture</a>). Ce qu'il coûte dépend de l'endroit où il est tombé : les météorites de la moitié extérieure d'une galaxie tiennent <b>${b.neutralProbeRimMin} à ${b.neutralProbeRimMax} sondes</b>, et la garnison grimpe vers le centre, jusqu'à <b>${b.neutralProbeCoreMin} à ${b.neutralProbeCoreMax} sondes</b> au cœur. La plupart tombent dans la moitié extérieure.</p>
-<p>Il reste une planète de niveau 1 pendant son heure et ne produit <b>aucune sonde</b>, donc sa garnison ne change que quand des essaims arrivent ou repartent. Vous ne pouvez pas l'améliorer, ni y pointer une <a href="/fr/wiki/automation">automatisation</a>, puisqu'il aurait disparu avant l'heure. Prenez-le à la main.</p>
+<p>Il n'a pas de niveau et ne produit <b>aucune sonde</b> pendant son heure, donc sa garnison ne change que quand des essaims arrivent ou repartent. Vous ne pouvez pas l'améliorer, ni y pointer une <a href="/fr/wiki/automation">automatisation</a>, puisqu'il aurait disparu avant l'heure. Prenez-le à la main.</p>
 <h2>Le versement</h2>
-<p>Celui qui possède le météorite quand l'heure se termine touche le crédit, et la planète disparaît. Un météorite que personne n'a pris, ou qui est retombé neutre, ne paie rien. Les sondes posées dessus sont perdues avec lui, tout comme les essaims encore en chemin.</p>
+<p>Celui qui possède le météorite quand l'heure se termine touche le crédit, et il disparaît. Un météorite que personne n'a pris, ou qui est retombé neutre, ne paie rien. Les sondes posées dessus sont perdues avec lui, tout comme les essaims encore en chemin.</p>
 <p>Les météorites sont le moyen régulier de gagner des crédits sans les acheter, et ils fonctionnent avec un compte invité. <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a> liste les autres sources gratuites.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },

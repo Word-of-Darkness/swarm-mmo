@@ -312,10 +312,13 @@ export const LogPreference = __t.object("LogPreference", {
 export type LogPreference = __Infer<typeof LogPreference>;
 
 export const Meteorite = __t.object("Meteorite", {
-  planetId: __t.u64(),
+  meteoriteId: __t.u64(),
+  ownerId: __t.option(__t.identity()),
+  ownerKey: __t.identity(),
   galaxyId: __t.u64(),
   positionX: __t.i32(),
   positionY: __t.i32(),
+  probeCount: __t.u32(),
   expiresAt: __t.timestamp(),
 });
 export type Meteorite = __Infer<typeof Meteorite>;
@@ -323,9 +326,25 @@ export type Meteorite = __Infer<typeof Meteorite>;
 export const MeteoriteExpirySchedule = __t.object("MeteoriteExpirySchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
-  planetId: __t.u64(),
+  meteoriteId: __t.u64(),
 });
 export type MeteoriteExpirySchedule = __Infer<typeof MeteoriteExpirySchedule>;
+
+export const MeteoriteExpiryScheduleRetired = __t.object("MeteoriteExpiryScheduleRetired", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  planetId: __t.u64(),
+});
+export type MeteoriteExpiryScheduleRetired = __Infer<typeof MeteoriteExpiryScheduleRetired>;
+
+export const MeteoriteRetired = __t.object("MeteoriteRetired", {
+  planetId: __t.u64(),
+  galaxyId: __t.u64(),
+  positionX: __t.i32(),
+  positionY: __t.i32(),
+  expiresAt: __t.timestamp(),
+});
+export type MeteoriteRetired = __Infer<typeof MeteoriteRetired>;
 
 export const MeteoriteSpawnSchedule = __t.object("MeteoriteSpawnSchedule", {
   scheduledId: __t.u64(),
@@ -620,6 +639,7 @@ export const Swarm = __t.object("Swarm", {
   arrivalTime: __t.timestamp(),
   targetSunId: __t.u64(),
   targetBaseId: __t.u64(),
+  targetMeteoriteId: __t.u64(),
 });
 export type Swarm = __Infer<typeof Swarm>;
 

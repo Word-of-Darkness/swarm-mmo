@@ -8,7 +8,7 @@ import RadialSlider, { valueToT, type RadialCommitKey, type RadialSnap } from ".
 import IconButton from "./IconButton";
 import { MAX_LEVEL, baseUpgradeCost, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
-import { getAllianceHexes, isMeteorite } from "./dbHelpers";
+import { getAllianceHexes } from "./dbHelpers";
 import { baseMenuControls, planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
@@ -84,8 +84,7 @@ export function AttackRadialMenu({
    *  disabled (the Auto/threshold control stays reachable). */
   sendDisabled?: boolean;
   /** When true, the target cannot be automated at all and the Auto control is greyed
-   *  out. Meteorites: they expire within the hour, so the server refuses them as an
-   *  automation target. The percentage send stays available. */
+   *  out. The percentage send stays available. */
   automationDisabled?: boolean;
   /** Whether the target lies in another galaxy than "all" / "some" / "none" of the
    *  selected sources. Anything but "none" raises the intergalactic loss warning. */
@@ -315,7 +314,7 @@ export function AttackRadialMenu({
             size={44}
             active={isAutomated || thresholdMode}
             disabled={automationDisabled}
-            title={automationDisabled ? t("radial.meteoriteNoAuto") : undefined}
+            title={automationDisabled ? t("radial.unreachableDetail") : undefined}
             onClick={handleAutoToggle}
           />
         </>
@@ -367,9 +366,7 @@ export function PlanetRadialMenu({
   const elapsedMs = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
   const [effInterval, effRate] = effectiveStats(derived, planet);
   const probes = computeProbes(planet.probeCount, planet.level, true, elapsedMs, effInterval, effRate);
-  // Select stays on the ring for a meteorite: it can still be reinforced and launched from.
   const { showUpgrade, canUpgrade } = planetMenuControls({
-    meteorite: isMeteorite(conn, planetId),
     level: planet.level,
     probes,
     upgradeCost: cost,
@@ -382,7 +379,6 @@ export function PlanetRadialMenu({
   // costs more than it explains. `getAllianceHexes` always contains self.
   const showGive = GIFTING_ENABLED && canGive({
     isMine,
-    meteorite: isMeteorite(conn, planetId),
     hasClanmates: getAllianceHexes(conn, myIdentity).size > 1,
   });
 
@@ -538,8 +534,8 @@ export function BlackHoleRadialMenu({
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,
     },
-    // A black hole is never a meteorite, so only the clanmate half of the gate applies.
-    ...(GIFTING_ENABLED && canGive({ isMine: true, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+    // Ownership is a given here, so only the clanmate half of the gate applies.
+    ...(GIFTING_ENABLED && canGive({ isMine: true, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
           {
             icon: <Gift size={18} />,
@@ -660,7 +656,7 @@ export function SunRadialMenu({
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
-    ...(GIFTING_ENABLED && canGive({ isMine, meteorite: false, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+    ...(GIFTING_ENABLED && canGive({ isMine, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
           {
             icon: <Gift size={18} />,

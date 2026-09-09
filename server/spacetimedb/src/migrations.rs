@@ -39,6 +39,7 @@ pub fn migration_update(ctx: &ReducerContext) {
     // above the retired definitions at the bottom of this file. These run before
     // everything else so the older migrations below, which read the live accessors,
     // see the copied rows on any replay.
+    migrate_meteorite_split(ctx);
     migrate_sun_split(ctx);
     migrate_game_log_split(ctx);
     migrate_clan_split(ctx);
@@ -556,6 +557,19 @@ fn migrate_seed_black_hole_consumption(ctx: &ReducerContext) {
 // scheduled table wholesale is fine once it is empty, which is how the next deploy
 // removes these and how this one removed `sun_automation_schedule`.
 
+/// The comet marker as it stood when a comet was a `planet` row plus a deadline. Its
+/// primary key was the planet's id, which is why the live table had to be renamed rather
+/// than altered: SpacetimeDB cannot change a primary key in place.
+#[table(accessor = meteorite_retired, name = "meteorite")]
+pub struct MeteoriteRetired {
+    #[primary_key]
+    pub planet_id: u64,
+    pub galaxy_id: u64,
+    pub position_x: i32,
+    pub position_y: i32,
+    pub expires_at: Timestamp,
+}
+
 #[table(accessor = sun_retired, name = "sun")]
 pub struct SunRetired {
     #[primary_key]
@@ -672,6 +686,14 @@ pub struct PlayerEmailRetired {
     pub token: Option<String>,
 }
 
+#[table(accessor = meteorite_expiry_schedule_retired, name = "meteorite_expiry_schedule", scheduled(process_meteorite_expiry))]
+pub struct MeteoriteExpiryScheduleRetired {
+    #[primary_key]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    pub planet_id: u64,
+}
+
 #[table(accessor = sun_production_schedule_retired, name = "sun_production_schedule", scheduled(process_sun_production))]
 pub struct SunProductionScheduleRetired {
     #[primary_key]
@@ -700,6 +722,10 @@ pub struct CommandScheduleRetired {
 /// straight after. They go with their tables in the next deploy.
 #[reducer]
 pub fn process_sun_production(_ctx: &ReducerContext, _job: SunProductionScheduleRetired) {}
+
+/// Stub for the retired comet expiry schedule; see the note above the retired definitions.
+#[reducer]
+pub fn process_meteorite_expiry(_ctx: &ReducerContext, _job: MeteoriteExpiryScheduleRetired) {}
 
 #[reducer]
 pub fn process_command_schedule(_ctx: &ReducerContext, _job: CommandScheduleRetired) {}
@@ -751,6 +777,74 @@ pub(crate) fn remapped_target_sun(
 /// window found no swarm and was consumed; the re-arm pass at the bottom gives every
 /// copied swarm that lost its timer a new one at its original arrival time (a past time
 /// fires immediately).
+/// Move comets off the planet-row-plus-marker shape onto their own table.
+///
+/// Every live comet is PAID OUT and removed rather than copied across. A comet lives at most
+/// METEORITE_LIFETIME_MS and there are at most METEORITE_MAX_PER_GALAXY per galaxy, so the
+/// whole population is a few dozen rows worth one credit each. Paying them early is honest
+/// and costs almost nothing; copying them would mean renumbering every pending expiry job
+/// and redirecting every swarm already in flight at one, for bodies that were going to
+/// expire within the hour anyway.
+///
+/// The payout is deliberately the same one `process_meteorite_expiry` makes, down to
+/// crediting the ACCOUNT rather than the device. A holder who was about to be paid is paid.
+fn migrate_meteorite_split(ctx: &ReducerContext) {
+    // Snapshot before mutating: never write a table while iterating it.
+    let retired: Vec<MeteoriteRetired> = ctx.db.meteorite_retired().iter().collect();
+    if retired.is_empty() {
+        return;
+    }
+    let count = retired.len();
+    let mut paid = 0usize;
+
+    for old in &retired {
+        // The body was a planet row; whoever holds it at this moment is who the expiry
+        // would have paid.
+        if let Some(planet) = ctx.db.planet().planet_id().find(old.planet_id) {
+            if let Some(owner) = planet.owner_id {
+                let account = primary_identity(ctx, owner);
+                add_credits(ctx, account, METEORITE_REWARD_CREDITS);
+                insert_log(
+                    ctx, account, LOG_TYPE_METEORITE,
+                    old.position_x, old.position_y,
+                    log_detail("log.meteorite", &[&METEORITE_REWARD_CREDITS.to_string()]),
+                );
+                paid += 1;
+            }
+            // Swarms already flying at the body go with it, as `remove_meteorite_body`
+            // always did: a comet that vanishes takes its inbound resupply with it.
+            let inbound: Vec<u64> = ctx.db.swarm().target_planet_id().filter(old.planet_id)
+                .filter(|sw| sw.target_sun_id == 0 && sw.target_base_id == 0)
+                .map(|sw| sw.swarm_id)
+                .collect();
+            for swarm_id in inbound {
+                ctx.db.swarm().swarm_id().delete(swarm_id);
+            }
+            ctx.db.attack_automation().source_planet_id().delete(old.planet_id);
+            ctx.db.upgrade_automation().planet_id().delete(old.planet_id);
+            let scheds: Vec<u64> = ctx.db.planet_automation_schedule().planet_id()
+                .filter(old.planet_id)
+                .map(|sc| sc.scheduled_id)
+                .collect();
+            for sid in scheds {
+                ctx.db.planet_automation_schedule().scheduled_id().delete(sid);
+            }
+            ctx.db.planet().planet_id().delete(old.planet_id);
+        }
+    }
+
+    // The pending expiry jobs keyed on the OLD planet ids. The column is `meteorite_id`
+    // now and those ids name nothing, so every one of them is dead weight: drop the lot.
+    // The live table is empty at this point, so nothing legitimate is discarded.
+    let job_count = drain_retired!(ctx, meteorite_expiry_schedule_retired, scheduled_id);
+
+    let drained = drain_retired!(ctx, meteorite_retired, planet_id);
+    log::info!(
+        "migrate_meteorite_split: paid out {} of {} comets, dropped {} expiry jobs, drained {}",
+        paid, count, job_count, drained,
+    );
+}
+
 fn migrate_sun_split(ctx: &ReducerContext) {
     // Snapshot before mutating: never write a table while iterating it.
     let mut suns: Vec<SunRetired> = ctx.db.sun_retired().iter().collect();

@@ -192,7 +192,6 @@ export const zh: Catalog = {
   "cc.error.pickSun": "请在地图上选一颗恒星。",
   "cc.error.pickPlayer": "请选择一名玩家。",
   "cc.error.pickTarget": "请在地图上选一个目标。",
-  "cc.error.meteoriteTarget": "陨石不能作为自动化目标。",
 
   "cc.section.filter": "筛选",
   "cc.section.action": "操作",
@@ -512,7 +511,6 @@ export const zh: Catalog = {
   "radial.unreachable": "无法抵达",
   "radial.lostInTransit": (f: Fmt, pct: number) => `途中损失 ${f.n(pct)}%`,
   "radial.unreachableDetail": "那个星系仍在保护期内",
-  "radial.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化",
   "rim.give": "赠送",
   "radial.takesIt": "可攻占",
   "radial.levelsUp": "可升级",
@@ -555,7 +553,6 @@ export const zh: Catalog = {
   "rim.boxAdd": "追加框选",
 
   "drag.auto": "自动",
-  "drag.meteoriteTooSoon": "陨石存在时间太短，无法设置自动化",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `达到 ${f.n(threshold)} ${unit}时发射`,
   "drag.releaseOnTarget": "在目标上松手",
@@ -619,7 +616,6 @@ export const zh: Catalog = {
   "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
     `下一级还需要 ${f.n(count)} ${unit}`,
   "flash.sunSwarmsTargets": "恒星蜂群只能抵达恒星和黑洞。",
-  "flash.meteoriteNoAuto": "陨石一小时内就会消失，无法设置自动化。",
   "flash.planetsCannotReachBlackHole": "行星够不到黑洞，请从恒星发送。",
 
   // ── 地图：选择工具栏 ───────────────────────────────────────────────────────────

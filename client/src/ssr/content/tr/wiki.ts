@@ -86,17 +86,17 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Göktaşları",
       title: "Göktaşları & Bedava Kredi" + SUFFIX,
       description:
-        "Göktaşları Swarm MMO'daki geçici gezegenlerdir. Bir saatlik ömrü boyunca elinde tutarsan 1 kredi öder; kredi kazanmanın satın almadan işleyen üç yolundan biri.",
+        "Göktaşları Swarm MMO'daki geçici gök cisimleridir. Bir saatlik ömrü boyunca elinde tutarsan 1 kredi öder; kredi kazanmanın satın almadan işleyen üç yolundan biri.",
       heading: "Göktaşları",
-      lead: "Süresi dolduğunda kimin elindeyse ona bir kredi ödeyen geçici gezegenler.",
+      lead: "Süresi dolduğunda kimin elindeyse ona bir kredi ödeyen geçici gök cisimleri.",
       body: `
 <p>Her galakside <b>${b.meteoriteSpawnMinutes} dakikada</b> bir boş bir kareye göktaşı düşer ve <b>1 saat</b> kalır. Saat dolduğunda senin elindeyse <b>${b.meteoriteReward} kredi</b> alırsın.</p>
 <p>Kehribar renginde işaretlenir; saati işledikçe boşalan bir halkası ve altında kalan süre yazar.</p>
 <h2>Bir göktaşını almak</h2>
 <p>Göktaşı sahipsiz başlar ve herhangi bir gezegen gibi ele geçirilir (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>). Neye mal olacağı nereye düştüğüne bağlıdır: galaksinin dış yarısındakiler <b>${b.neutralProbeRimMin} ila ${b.neutralProbeRimMax} sonda</b> tutar, çekirdeğe yaklaştıkça garnizon büyür ve merkezde <b>${b.neutralProbeCoreMin} ila ${b.neutralProbeCoreMax} sonda</b> olur. Çoğu dış yarıya düşer.</p>
-<p>Bir saati boyunca 1. seviye bir gezegen olarak kalır ve <b>hiç sonda üretmez</b>, yani garnizonu yalnızca sürüler geldikçe ya da ayrıldıkça değişir. Yükseltilemez ve bir <a href="/tr/wiki/automation">otomasyon</a> onu hedefleyemez, çünkü bir saat dolmadan yok olur. Göktaşını elle al.</p>
+<p>Bir saati boyunca hiçbir seviyesi yoktur ve <b>hiç sonda üretmez</b>, yani garnizonu yalnızca sürüler geldikçe ya da ayrıldıkça değişir. Yükseltilemez ve bir <a href="/tr/wiki/automation">otomasyon</a> onu hedefleyemez, çünkü bir saat dolmadan yok olur. Göktaşını elle al.</p>
 <h2>Ödeme</h2>
-<p>Saat dolduğunda göktaşı kimin elindeyse krediyi o alır ve gezegen kaybolur. Kimsenin almadığı ya da tekrar sahipsize düşen bir göktaşı hiçbir şey ödemez. Üzerindeki sondalar onunla birlikte gider, yolda olan sürüler de.</p>
+<p>Saat dolduğunda göktaşı kimin elindeyse krediyi o alır ve göktaşı kaybolur. Kimsenin almadığı ya da tekrar sahipsize düşen bir göktaşı hiçbir şey ödemez. Üzerindeki sondalar onunla birlikte gider, yolda olan sürüler de.</p>
 <p>Göktaşları, satın almadan kredi kazanmanın istikrarlı yoludur ve misafir hesapta da çalışır. Diğer ücretsiz kaynaklar <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a> sayfasındadır.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },

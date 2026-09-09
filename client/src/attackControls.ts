@@ -13,7 +13,7 @@ import { DbConnection } from "./generated";
 import { bulkKind, chunkBodies, type LaunchKind } from "./launchSpec";
 
 export type SourceKind = "planet" | "sun";
-export type TargetKind = "planet" | "sun" | "blackhole" | "base";
+export type TargetKind = "planet" | "sun" | "blackhole" | "base" | "comet";
 
 /**
  * Why the send dial has an exact-send detent: the payload takes the target off its owner, or
@@ -196,6 +196,37 @@ const planetBase: AttackDescriptor = {
   },
 };
 
+/**
+ * A planet sending at a comet: an ordinary planet fight against a body on its own table.
+ *
+ * `key` is `planet->planet`, and that is not a shortcut: a comet's garrison is in probes,
+ * nothing converts on arrival, and the border toll is the ordinary one. The payload
+ * arithmetic really is the planet-to-planet arithmetic.
+ *
+ * No automation entries that do anything: a comet expires within the hour, so it was never
+ * a legal relay target, and now that it is not a planet the setter cannot even name one.
+ */
+const planetComet: AttackDescriptor = {
+  key: "planet->planet",
+  sourceKind: "planet",
+  targetKind: "comet",
+  threshold: { unit: "probes" },
+  launch: (conn, { sourceId, targetId, count }) =>
+    conn.reducers.launchSwarmAtMeteorite({ sourcePlanetId: sourceId, targetMeteoriteId: targetId, probeCount: count }),
+  matchAutomation: () => undefined,
+  setAutomation: () => {},
+  clearAutomation: (conn, sourceId) => conn.reducers.clearAttackAutomation({ sourcePlanetId: sourceId }),
+  launchBulk: (conn, { targetId, sources }) => {
+    for (const { sourceId, count } of sources) {
+      conn.reducers.launchSwarmAtMeteorite({ sourcePlanetId: sourceId, targetMeteoriteId: targetId, probeCount: count });
+    }
+  },
+  setAutomationBulk: () => {},
+  clearAutomationBulk: (conn, sourceIds) => {
+    for (const sourceId of sourceIds) conn.reducers.clearAttackAutomation({ sourcePlanetId: sourceId });
+  },
+};
+
 const sunSun: AttackDescriptor = {
   key: "sun->sun",
   sourceKind: "sun",
@@ -235,6 +266,7 @@ export const ATTACK = {
   planetPlanet,
   planetSun,
   planetBase,
+  planetComet,
   sunSun,
   sunBlackHole,
 } as const;

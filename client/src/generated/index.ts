@@ -60,6 +60,7 @@ import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSunSwarmAtBlackHoleReducer from "./launch_sun_swarm_at_black_hole_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
 import LaunchSwarmAtBaseReducer from "./launch_swarm_at_base_reducer";
+import LaunchSwarmAtMeteoriteReducer from "./launch_swarm_at_meteorite_reducer";
 import LaunchSwarmAtSunReducer from "./launch_swarm_at_sun_reducer";
 import LaunchSwarmBulkReducer from "./launch_swarm_bulk_reducer";
 import LeaveClanReducer from "./leave_clan_reducer";
@@ -127,7 +128,7 @@ import GalaxyRow from "./galaxy_table";
 import GameLog2Row from "./game_log_2_table";
 import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
-import MeteoriteRow from "./meteorite_table";
+import Meteorite2Row from "./meteorite_2_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerActionMeterRow from "./player_action_meter_table";
@@ -366,20 +367,27 @@ const tablesSchema = __schema({
       { name: 'log_preference_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, LogPreferenceRow),
-  meteorite: __table({
-    name: 'meteorite',
+  meteorite2: __table({
+    name: 'meteorite2',
     indexes: [
-      { accessor: 'galaxy_id', name: 'meteorite_galaxy_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'galaxy_id', name: 'meteorite2_galaxy_id_idx_btree', algorithm: 'btree', columns: [
         'galaxyId',
       ] },
-      { accessor: 'planet_id', name: 'meteorite_planet_id_idx_btree', algorithm: 'btree', columns: [
-        'planetId',
+      { accessor: 'meteorite_id', name: 'meteorite2_meteorite_id_idx_btree', algorithm: 'btree', columns: [
+        'meteoriteId',
+      ] },
+      { accessor: 'owner_key', name: 'meteorite2_owner_key_idx_btree', algorithm: 'btree', columns: [
+        'ownerKey',
+      ] },
+      { accessor: 'meteorite_pos', name: 'meteorite2_position_x_position_y_idx_btree', algorithm: 'btree', columns: [
+        'positionX',
+        'positionY',
       ] },
     ],
     constraints: [
-      { name: 'meteorite_planet_id_key', constraint: 'unique', columns: ['planetId'] },
+      { name: 'meteorite2_meteorite_id_key', constraint: 'unique', columns: ['meteoriteId'] },
     ],
-  }, MeteoriteRow),
+  }, Meteorite2Row),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -614,6 +622,9 @@ const tablesSchema = __schema({
       { accessor: 'target_base_id', name: 'swarm_target_base_id_idx_btree', algorithm: 'btree', columns: [
         'targetBaseId',
       ] },
+      { accessor: 'target_meteorite_id', name: 'swarm_target_meteorite_id_idx_btree', algorithm: 'btree', columns: [
+        'targetMeteoriteId',
+      ] },
       { accessor: 'target_planet_id', name: 'swarm_target_planet_id_idx_btree', algorithm: 'btree', columns: [
         'targetPlanetId',
       ] },
@@ -673,6 +684,7 @@ const reducersSchema = __reducers(
   __reducerSchema("launch_sun_swarm_at_black_hole", LaunchSunSwarmAtBlackHoleReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),
   __reducerSchema("launch_swarm_at_base", LaunchSwarmAtBaseReducer),
+  __reducerSchema("launch_swarm_at_meteorite", LaunchSwarmAtMeteoriteReducer),
   __reducerSchema("launch_swarm_at_sun", LaunchSwarmAtSunReducer),
   __reducerSchema("launch_swarm_bulk", LaunchSwarmBulkReducer),
   __reducerSchema("leave_clan", LeaveClanReducer),

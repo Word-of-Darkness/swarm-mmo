@@ -85,17 +85,17 @@ export function wikiPages(b: Balance): WikiPage[] {
       nav: "Meteoritos",
       title: "Meteoritos y créditos gratis" + SUFFIX,
       description:
-        "Los meteoritos son planetas temporales en Swarm MMO. Mantén uno durante la hora que dura y paga 1 crédito, una de las tres formas de ganar créditos sin comprarlos.",
+        "Los meteoritos son cuerpos temporales en Swarm MMO. Mantén uno durante la hora que dura y paga 1 crédito, una de las tres formas de ganar créditos sin comprarlos.",
       heading: "Meteoritos",
-      lead: "Planetas temporales que pagan un crédito a quien los tenga al final.",
+      lead: "Cuerpos temporales que pagan un crédito a quien los tenga al final.",
       body: `
 <p>En cada galaxia cae un meteorito sobre una casilla vacía cada <b>${b.meteoriteSpawnMinutes} minutos</b> y dura <b>1 hora</b>. Si lo tienes cuando acaba la hora, cobras <b>${b.meteoriteReward} crédito</b>.</p>
 <p>Va marcado en ámbar, con un anillo que se vacía mientras corre su hora y el tiempo restante escrito debajo.</p>
 <h2>Tomar uno</h2>
 <p>Un meteorito empieza sin dueño y se toma como cualquier otro planeta (véase <a href="/es/wiki/attacking">Ataque y captura</a>). Lo que cuesta depende de dónde haya caído: los de la mitad exterior de una galaxia tienen <b>de ${b.neutralProbeRimMin} a ${b.neutralProbeRimMax} sondas</b>, y la guarnición sube hacia el centro, hasta <b>${b.neutralProbeCoreMin} a ${b.neutralProbeCoreMax} sondas</b> en el núcleo. La mayoría cae en la mitad exterior.</p>
-<p>Durante su hora es un planeta de nivel 1 y no produce <b>ninguna sonda</b>, así que su guarnición solo cambia cuando llegan o salen enjambres. No se puede mejorar, y una <a href="/es/wiki/automation">automatización</a> no puede apuntarle, porque desaparecería antes de la hora. Toma los meteoritos a mano.</p>
+<p>Durante su hora no tiene nivel y no produce <b>ninguna sonda</b>, así que su guarnición solo cambia cuando llegan o salen enjambres. No se puede mejorar, y una <a href="/es/wiki/automation">automatización</a> no puede apuntarle, porque desaparecería antes de la hora. Toma los meteoritos a mano.</p>
 <h2>El pago</h2>
-<p>Quien tenga el meteorito al acabar la hora cobra el crédito, y el planeta desaparece. Uno que nadie tomó, o que volvió a quedarse sin dueño, no paga nada. Las sondas que tenga encima se pierden con él, y los enjambres que sigan de camino también.</p>
+<p>Quien tenga el meteorito al acabar la hora cobra el crédito, y desaparece. Uno que nadie tomó, o que volvió a quedarse sin dueño, no paga nada. Las sondas que tenga encima se pierden con él, y los enjambres que sigan de camino también.</p>
 <p>Los meteoritos son la forma constante de conseguir créditos sin comprarlos, y funcionan con una cuenta de invitado. Las demás fuentes gratuitas están en <a href="/es/wiki/cosmetics">Créditos y skins</a>.</p>`,
       related: ["planets", "attacking", "cosmetics"],
     },

@@ -194,7 +194,6 @@ export const de: Catalog = {
   "cc.error.pickSun": "Eine Sonne auf der Karte wählen.",
   "cc.error.pickPlayer": "Eine Spielerin oder einen Spieler wählen.",
   "cc.error.pickTarget": "Ein Ziel auf der Karte wählen.",
-  "cc.error.meteoriteTarget": "Ein Meteorit kann kein Automatikziel sein.",
 
   "cc.section.filter": "Filter",
   "cc.section.action": "Aktion",
@@ -460,8 +459,6 @@ export const de: Catalog = {
   "radial.unreachable": "UNERREICHBAR",
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% gehen unterwegs verloren`,
   "radial.unreachableDetail": "diese Galaxie ist noch in ihrer Schutzfrist",
-  "radial.meteoriteNoAuto":
-    "Ein Meteorit verfällt innerhalb einer Stunde und lässt sich nicht automatisieren",
   "rim.give": "Geben",
   "radial.takesIt": "nimmt es ein",
   "radial.levelsUp": "stuft es auf",
@@ -480,7 +477,6 @@ export const de: Catalog = {
   "rim.mapLogistics": "Logistik",
 
   "drag.auto": "AUTO",
-  "drag.meteoriteTooSoon": "Meteoriten verfallen zu schnell für eine Automatik",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `feuert bei ${f.n(threshold)} ${unit}`,
   "drag.releaseOnTarget": "auf einem Ziel loslassen",
@@ -547,8 +543,6 @@ export const de: Catalog = {
   "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
     `braucht ${f.n(count)} ${unit} für die nächste Stufe`,
   "flash.sunSwarmsTargets": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",
-  "flash.meteoriteNoAuto":
-    "Meteoriten verfallen innerhalb einer Stunde und lassen sich nicht automatisieren.",
   "flash.planetsCannotReachBlackHole":
     "Planeten erreichen kein Schwarzes Loch. Schick von einer Sonne aus.",
 

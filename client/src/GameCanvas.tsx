@@ -124,7 +124,7 @@ import {
 } from "./launchSpec";
 import { attackDescriptorFor, dropVerdict, groupPreviewAnchor, groupTargetAllowed, type BodyKind } from "./targeting";
 import { useActionLockout } from "./useActionLockout";
-import { getAllianceHexes, isMeteorite } from "./dbHelpers";
+import { getAllianceHexes } from "./dbHelpers";
 import {
   IMPACT_SPARKS,
   addImpact,
@@ -552,6 +552,7 @@ interface DragState {
   // The galaxy whose black hole was clicked (for opening its collapse menu).
   sourceBlackHoleGalaxyId?: bigint;
   sourceBaseId?: bigint;
+  sourceCometId?: bigint;
   sourceWorldX?: number;
   sourceWorldY?: number;
   currentScreenX: number;
@@ -917,6 +918,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Never populated: a base carries no automation and cannot launch, so a selection of
   // them would have nothing to act on. It exists so `Record<BodyKind, ...>` is total.
   const selectedBaseIdsRef = useRef<Set<bigint>>(new Set());
+  // Never populated either: a comet has no automation and no level, so a selection of them
+  // would have nothing to act on. Present so `Record<BodyKind, ...>` is total.
+  const selectedCometIdsRef = useRef<Set<bigint>>(new Set());
 
   // When each selected body was first found missing from the local cache, for the staleness
   // sweep in the render loop. An entry lives only while its body is absent: it is cleared the
@@ -1049,6 +1053,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     [conn]
   );
 
+  // A comet sits on a cell nothing else can occupy and is drawn at the planet radius, so
+  // like a base it needs no precedence rule of its own.
+  const findMeteoriteAt = useCallback(
+    (wx: number, wy: number): bigint | null => {
+      const zoom = cameraRef.current.zoom;
+      const r = (zoom < ZOOMED_OUT_GRID_THRESHOLD ? zoomedOutBodySize(zoom) / 2 : PLANET_RADIUS)
+        + hitSlopRef.current;
+      return nearestWithin(
+        conn.db.meteorite2.iter(), wx, wy, r,
+        (m) => [m.positionX * GRID_UNIT, m.positionY * GRID_UNIT],
+        (m) => m.meteoriteId,
+      );
+    },
+    [conn]
+  );
+
   // The body under a world point. `planetFirst` mirrors the drop handler for a planet
   // source, which tests the planet grid before anything else; every other path (clicks,
   // sun drags, the hover preview) tests black hole, then sun, then planet.
@@ -1064,11 +1084,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (s !== null) return { kind: "sun", id: s };
       const b = findBaseAt(wx, wy);
       if (b !== null) return { kind: "base", id: b };
+      const m = findMeteoriteAt(wx, wy);
+      if (m !== null) return { kind: "comet", id: m };
       if (planetFirst) return null;
       const p = findPlanetAt(wx, wy);
       return p !== null ? { kind: "planet", id: p } : null;
     },
-    [findPlanetAt, findSunAt, findBlackHoleAt, findBaseAt],
+    [findPlanetAt, findSunAt, findBlackHoleAt, findBaseAt, findMeteoriteAt],
   );
 
   // The target's grid position and galaxy, by kind. Planets, suns and black holes all
@@ -1082,6 +1104,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       if (kind === "sun") {
         const t = conn.db.sun2.sun_id.find(targetId);
+        return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
+      }
+      if (kind === "comet") {
+        // Its own branch, and it must come before the black-hole fallthrough: comet ids and
+        // galaxy ids are independent sequences. A comet does belong to a galaxy, so unlike a
+        // base it carries a real `galaxyId` and pays that galaxy's toll.
+        const t = conn.db.meteorite2.meteoriteId.find(targetId);
         return t ? { x: t.positionX, y: t.positionY, galaxyId: t.galaxyId } : null;
       }
       if (kind === "base") {
@@ -1264,6 +1293,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return priced(arrivingToCapture(sun.probeCount, 0, s.assault), "capture");
       }
 
+      if (descriptor.targetKind === "comet") {
+        // A comet has no level to fund, produces nothing, and takes no defensive tech of its
+        // own, so the only exact send is the one that takes it and its garrison is whatever
+        // the last fight left. Before the planet lookup, for the id-space reason above.
+        const comet = derived.meteoriteById.get(targetId);
+        if (!comet) return { kind: "none" };
+        const ownerHex = hexOfOrNull(comet.ownerId);
+        if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
+        const defence = ownerHex
+          ? defenderDefenceLevel(derived, { positionX: comet.positionX, positionY: comet.positionY, ownerId: comet.ownerId })
+          : 0;
+        return priced(arrivingToCapture(comet.probeCount, defence, s.assault), "capture");
+      }
       if (descriptor.targetKind === "base") {
         // Its own branch, and it has to come before the planet lookup: base ids and planet
         // ids are independent sequences, so a base would otherwise be quoted against an
@@ -1290,11 +1332,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // arrival path adds the payload and then calls `reschedule_planet_automation`,
         // whose greedy climb spends it — so with automation running this buys exactly one
         // level and leaves nothing over.
-        //
-        // A meteorite is refused outright rather than left to the rate-0 projection: the
-        // server refuses both `upgrade_planet` and `set_upgrade_automation` on one, so
-        // there is no level to fund at any payload.
-        if (derived.meteoriteByPlanetId.has(planet.planetId)) return { kind: "none" };
         const costAtLevel = upgradeCostLadder(derived, planet);
         // `productionPerTick` and not `effectiveStats`' rate: that rate is pinned to the
         // level the row holds now, and would keep producing at it after a level-up. Only
@@ -1542,8 +1579,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // A base is looked up in its own index. Falling through to `sunById` would pin the
       // subscription around whichever sun shares the number, since the two id sequences are
       // independent. It grants and takes no bonus, so only its position matters here.
+      const comet = target.kind === "comet" ? derived.meteoriteById.get(target.id) : undefined;
       const base = target.kind === "base" ? derived.baseById.get(target.id) : undefined;
-      const body = base
+      const body = comet
+        ? { x: comet.positionX, y: comet.positionY }
+        : base
         ? { x: base.positionX, y: base.positionY }
         : target.kind === "planet"
           ? derived.planetById.get(target.id)
@@ -1601,6 +1641,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       sun: selectedSunIdsRef,
       blackhole: selectedBlackHoleIdsRef,
       base: selectedBaseIdsRef,
+      comet: selectedCometIdsRef,
     };
     const s = refs[kind].current;
     if (s.has(id)) {
@@ -1920,9 +1961,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.sun2.onInsert(markBodies);
     conn.db.sun2.onUpdate(markBodies);
     conn.db.sun2.onDelete(markBodies);
-    conn.db.meteorite.onInsert(markBodies);
-    conn.db.meteorite.onUpdate(markBodies);
-    conn.db.meteorite.onDelete(markBodies);
+    conn.db.meteorite2.onInsert(markBodies);
+    conn.db.meteorite2.onUpdate(markBodies);
+    conn.db.meteorite2.onDelete(markBodies);
     conn.db.clan_member2.onInsert(markBoth);
     conn.db.clan_member2.onUpdate(markBoth);
     conn.db.clan_member2.onDelete(markBoth);
@@ -1936,9 +1977,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.sun2.removeOnInsert(markBodies);
       conn.db.sun2.removeOnUpdate(markBodies);
       conn.db.sun2.removeOnDelete(markBodies);
-      conn.db.meteorite.removeOnInsert(markBodies);
-      conn.db.meteorite.removeOnUpdate(markBodies);
-      conn.db.meteorite.removeOnDelete(markBodies);
+      conn.db.meteorite2.removeOnInsert(markBodies);
+      conn.db.meteorite2.removeOnUpdate(markBodies);
+      conn.db.meteorite2.removeOnDelete(markBodies);
       conn.db.clan_member2.removeOnInsert(markBoth);
       conn.db.clan_member2.removeOnUpdate(markBoth);
       conn.db.clan_member2.removeOnDelete(markBoth);
@@ -2971,20 +3012,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
 
-        // Compute client-side lazy production (ownerHex resolved once above). A
-        // meteorite produces nothing, so it gets rate 0 and no clock arc.
-        const isMeteoritePlanet = derived.meteoriteByPlanetId.has(planet.planetId);
+        // Compute client-side lazy production (ownerHex resolved once above).
         const techNumbers = isOwned
           ? getPlanetTechNumbers(ownerHex, planet.positionX, planet.positionY, planet.level)
           : { interval: PRODUCTION_INTERVAL_MS, upgradeCost: upgradeCost(planet.level) };
         const interval = techNumbers.interval;
-        const rate = isMeteoritePlanet ? 0 : productionPerTick(planet.level);
+        const rate = productionPerTick(planet.level);
         const lastTickMs = Number(planet.lastUpdateTick.toMillis());
         const elapsedMs = Math.max(0, serverTime - lastTickMs);
         const displayProbes = computeProbes(planet.probeCount, planet.level, isOwned, elapsedMs, interval, rate);
 
         // Production clock arc (owned planets always produce now — no capacity).
-        if (isOwned && !isMeteoritePlanet) {
+        if (isOwned) {
           const fraction = computeProductionFraction(elapsedMs, interval);
           ctx.beginPath();
           ctx.arc(
@@ -3057,29 +3096,58 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           );
         }
 
-        // Meteorite: an amber ring that empties as the hour runs out, plus the time
-        // left. Drawn outside the production clock so the two never overlap — one says
-        // how close the next probe is, the other how long the credit is still winnable.
-        const meteorite = derived.meteoriteByPlanetId.get(planet.planetId);
-        if (meteorite) {
-          const remainingMs = Math.max(0, Number(meteorite.expiresAt.toMillis()) - serverTime);
-          const remainingFrac = Math.min(1, remainingMs / METEORITE_LIFETIME_MS);
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(px, py, r + 8, -Math.PI / 2, -Math.PI / 2 + remainingFrac * Math.PI * 2);
-          ctx.strokeStyle = METEORITE_COLOR;
-          ctx.lineWidth = 2.5;
-          ctx.lineCap = "round";
-          ctx.stroke();
-          ctx.lineCap = "butt";
-          ctx.fillStyle = METEORITE_COLOR;
-          ctx.font = METEORITE_TIMER_FONT;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "top";
-          ctx.fillText(formatTravelTime(remainingMs), px, py + r + 12);
-          ctx.restore();
-        }
+      }
 
+      // Comets. Their own pass, because a comet is not a planet row: it has no level, no
+      // production and its own id space. Drawn at the planet radius so it reads as a body
+      // of the same weight, with the amber ring that empties as the hour runs out.
+      for (const comet of derived.meteoriteById.values()) {
+        const px = comet.positionX * GRID_UNIT;
+        const py = comet.positionY * GRID_UNIT;
+        if (px + r < left || px - r > right || py + r < top || py - r > bottom) continue;
+
+        const isOwned = comet.ownerId != null;
+        const ownerHex = isOwned ? hexOf(comet.ownerId!) : "";
+        const isMine = isOwned && ownerHex === myIdentity;
+        const ringColor = isMine
+          ? myColor
+          : isOwned
+            ? playerColors.get(ownerHex)?.color || PINK
+            : NEUTRAL_RING;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = isMine ? "#0a1a2a" : isOwned ? "#1a0a1a" : NEUTRAL_COLOR;
+        ctx.fill();
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // The garrison. A comet produces nothing, so this is whatever the last fight left
+        // and needs no lazy projection.
+        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        ctx.font = PLANET_PROBE_FONT;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(comet.probeCount), px, py);
+
+        // The amber ring that empties as the hour runs out, plus the time left. Outside
+        // the body so it never overlaps the count.
+        const remainingMs = Math.max(0, Number(comet.expiresAt.toMillis()) - serverTime);
+        const remainingFrac = Math.min(1, remainingMs / METEORITE_LIFETIME_MS);
+        ctx.beginPath();
+        ctx.arc(px, py, r + 8, -Math.PI / 2, -Math.PI / 2 + remainingFrac * Math.PI * 2);
+        ctx.strokeStyle = METEORITE_COLOR;
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
+        ctx.stroke();
+        ctx.lineCap = "butt";
+        ctx.fillStyle = METEORITE_COLOR;
+        ctx.font = METEORITE_TIMER_FONT;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(formatTravelTime(remainingMs), px, py + r + 12);
+        ctx.restore();
       }
 
       // Flush the level gauges: one strokeStyle write and two strokes per colour on
@@ -3599,7 +3667,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // keeps the diamond legible when a galaxy is a few pixels wide. They stop at the
       // galaxy-disk view, which draws nothing but the disks.
       if (!isDiskView)
-      for (const meteorite of conn.db.meteorite.iter()) {
+      for (const meteorite of conn.db.meteorite2.iter()) {
         const px = meteorite.positionX * GRID_UNIT;
         const py = meteorite.positionY * GRID_UNIT;
         const size = Math.max(GRID_UNIT * 0.9, 9 / cam.zoom);
@@ -3970,6 +4038,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const s = derived.sunById.get(id);
           return s ? { x: s.x, y: s.y, galaxyId: s.galaxyId, radius: SUN_OUTER_PX } : null;
         }
+        if (kind === "comet") {
+          // Same reason as the base branch below: comet ids and galaxy ids are independent,
+          // so without this a comet resolves to whichever black hole shares its number.
+          const m = derived.meteoriteById.get(id);
+          return m
+            ? { x: m.positionX, y: m.positionY, galaxyId: m.galaxyId, radius: PLANET_RADIUS }
+            : null;
+        }
         if (kind === "base") {
           // Its own branch, and it has to come before the fallthrough: base ids and galaxy
           // ids are independent sequences, so a base would otherwise resolve to whichever
@@ -4260,10 +4336,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           readout.push({ text: verdict.reason, color: PINK });
         } else if (autoMode) {
           readout.push({ text: t("drag.auto"), color: CYAN });
-          const meteorite = dropTarget?.kind === "planet" && derived.meteoriteByPlanetId.has(dropTarget.id);
-          if (meteorite) {
-            readout.push({ text: t("drag.meteoriteTooSoon"), color: PINK });
-          } else if (dropDescriptor) {
+          if (dropDescriptor) {
             readout.push({
               text: t("drag.firesAt", QUICK_AUTOMATION_THRESHOLD, dropDescriptor.threshold.unit),
             });
@@ -4451,6 +4524,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           };
           return;
         }
+      }
+
+      // A comet. Never a launch source: it produces nothing and cannot be automated, so a
+      // click only ever identifies its owner or makes it a group-attack target.
+      const cometId = findMeteoriteAt(wx, wy);
+      if (cometId !== null) {
+        dragRef.current = {
+          type: "pan",
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          sourceCometId: cometId,
+          currentScreenX: e.clientX,
+          currentScreenY: e.clientY,
+        };
+        return;
       }
 
       // A base. Never a launch source — it cannot send anything — so this is always a pan
@@ -4683,6 +4771,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return;
       }
 
+      // Click on a comet. There is no ring: a comet has no level, no automation and cannot
+      // be given away, so there is nothing a menu would offer. It is a group-attack target,
+      // and clicking someone else's opens their player panel.
+      if (drag.type === "pan" && drag.sourceCometId !== undefined) {
+        if (movedDist < clickThreshold) {
+          if (sendSelectionAt("comet", drag.sourceCometId)) return;
+          const comet = conn.db.meteorite2.meteoriteId.find(drag.sourceCometId);
+          if (comet?.ownerId && onPlayerSelect) onPlayerSelect(hexOf(comet.ownerId));
+        }
+        return;
+      }
+
       // Click on a base: your own opens its ring, anyone else's is a group-attack target.
       if (drag.type === "pan" && drag.sourceBaseId !== undefined) {
         if (movedDist < clickThreshold) {
@@ -4699,7 +4799,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Click on empty space (no entity under cursor) clears any selection.
       if (drag.type === "pan" && drag.sourceSunId === undefined && drag.sourcePlanetId === undefined
-          && drag.sourceBaseId === undefined) {
+          && drag.sourceBaseId === undefined && drag.sourceCometId === undefined) {
         if (movedDist < clickThreshold) {
           clearSelection();
         }
@@ -4940,14 +5040,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (targetId !== null && targetId !== drag.sourcePlanetId) {
           // If SPACE is held, set attack automation instead of launching
           if (keys.has(" ")) {
-            // A meteorite expires within the hour, so the server refuses it as an
-            // automation target. Open the menu instead of quietly launching a swarm
-            // the player did not ask for — its Auto control is greyed out there.
-            if (isMeteorite(conn, targetId)) {
-              showFlash(t("flash.meteoriteNoAuto"), wx, wy);
-              openAttackMenu([drag.sourcePlanetId], ATTACK.planetPlanet, targetId);
-              return;
-            }
             // Quick SPACE-drag setup uses the default threshold; use the radial
             // menu's Auto dial to pick a custom one.
             // Clamped into the range `set_attack_automation` enforces rather than
@@ -5078,6 +5170,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           } else {
             openAttackMenu([drag.sourcePlanetId], ATTACK.planetSun, targetSunId);
           }
+          return;
+        }
+
+        // Dropped on a comet: an ordinary planet fight, nothing converts.
+        const targetCometId = findMeteoriteAt(wx, wy);
+        if (targetCometId !== null) {
+          openAttackMenu([drag.sourcePlanetId], ATTACK.planetComet, targetCometId);
           return;
         }
 
@@ -5431,7 +5530,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // over a patch of the map can easily include one.
   const handleUpgrade = (planetIds: bigint[]) => {
     if (!requireConnection()) return;
-    const ids = planetIds.filter((id) => !isMeteorite(conn, id));
+    const ids = planetIds;
     for (const chunk of chunkBodies(ids)) {
       conn.reducers.upgradePlanetsBulk({ planetIds: chunk });
     }
@@ -5479,10 +5578,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // routes in — the ring's Give and the selection toolbar's — land here, so the two-step
   // flow and the confirmation exist once.
   const handleGive = (kind: BodyKind, rawIds: bigint[]) => {
-    // Meteorites dropped rather than sent, for the reason `handleUpgrade` drops them: the
-    // reducer refuses them and a box-select easily catches one. Dropping them here also
-    // keeps the count in the confirmation and the toast honest about what moved.
-    const ids = kind === "planet" ? rawIds.filter((id) => !isMeteorite(conn, id)) : rawIds;
+    const ids = rawIds;
     if (ids.length === 0) return;
     setPlanetPopup(null);
     setSunPopup(null);
@@ -5524,7 +5620,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // read as "not all automated" and turn a clear into a set for the whole selection.
   const handleAutoUpgrade = (ids: bigint[]) => {
     if (!requireConnection()) return;
-    const planetIds = ids.filter((id) => !isMeteorite(conn, id));
+    const planetIds = ids;
     if (planetIds.length === 0) return;
     const allAuto = planetIds.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
     for (const chunk of chunkBodies(planetIds)) {
@@ -5583,9 +5679,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const selectedBlackHoleCount = selectedBlackHoleIds.length;
   // `getAllianceHexes` always contains self, so a clanless player reads as 1.
   const hasClanmates = getAllianceHexes(conn, myIdentity).size > 1;
-  // Meteorites are excluded from the same set `handleAutoUpgrade` acts on, so the button's
-  // lit state and what clicking it does are answered from the same list.
-  const upgradableSelected = selectedPlanetIds.filter((id) => !isMeteorite(conn, id));
+  const upgradableSelected = selectedPlanetIds;
   const allSelectedAutoUpgrade =
     upgradableSelected.length > 0 && upgradableSelected.every((id) => upgradeAutoRef.current.has(id));
   const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
@@ -5832,12 +5926,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // actually has to reach.
           minPayload={Math.min(...attackSlider.sources.map((s) => s.floor))}
           sendDisabled={attackSlider.aggMax === 0}
-          // A meteorite is gone within the hour, so the server refuses it as an
-          // automation target. Sending at one by hand is still how you take it. An
-          // unreachable target galaxy takes neither, so the relay goes with it.
+          // An unreachable target galaxy takes no relay, so the Auto control goes with it.
+          // Sending by hand is still refused separately, through `sendDisabled` above.
           automationDisabled={
-            (attackSlider.descriptor.targetKind === "planet" && isMeteorite(conn, attackSlider.targetId))
-            || attackSlider.sources.some((s) => s.lossPct >= UNREACHABLE_LOSS_PCT)
+            attackSlider.sources.some((s) => s.lossPct >= UNREACHABLE_LOSS_PCT)
           }
           // Warn before committing: crossing a galaxy boundary guts the swarm at launch.
           // Every source aims at one target, so a crossing source pays that galaxy's toll

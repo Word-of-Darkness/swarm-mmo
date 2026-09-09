@@ -192,7 +192,6 @@ export const es: Catalog = {
   "cc.error.pickSun": "Elige un sol en el mapa.",
   "cc.error.pickPlayer": "Elige un jugador.",
   "cc.error.pickTarget": "Elige un objetivo en el mapa.",
-  "cc.error.meteoriteTarget": "Un meteorito no puede ser objetivo de una automatización.",
 
   "cc.section.filter": "Filtro",
   "cc.section.action": "Acción",
@@ -518,8 +517,6 @@ export const es: Catalog = {
   "radial.unreachable": "INALCANZABLE",
   "radial.lostInTransit": (f: Fmt, pct: number) => `se pierde el ${f.n(pct)}% por el camino`,
   "radial.unreachableDetail": "esa galaxia sigue en su período de gracia",
-  "radial.meteoriteNoAuto":
-    "Un meteorito caduca en menos de una hora y no se puede automatizar",
   "rim.give": "Dar",
   "radial.takesIt": "lo conquista",
   "radial.levelsUp": "lo mejora",
@@ -562,7 +559,6 @@ export const es: Catalog = {
   "rim.boxAdd": "Marco+",
 
   "drag.auto": "AUTO",
-  "drag.meteoriteTooSoon": "los meteoritos caducan demasiado pronto para automatizarlos",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
     `dispara a ${f.n(threshold)} ${unit}`,
   "drag.releaseOnTarget": "suelta sobre un objetivo",
@@ -628,8 +624,6 @@ export const es: Catalog = {
   "flash.cannotLevelUp": (f: Fmt, count: number, unit: string) =>
     `hacen falta ${f.n(count)} ${unit} para su siguiente nivel`,
   "flash.sunSwarmsTargets": "Los enjambres de sol solo alcanzan soles y agujeros negros.",
-  "flash.meteoriteNoAuto":
-    "Los meteoritos caducan en menos de una hora y no se pueden automatizar.",
   "flash.planetsCannotReachBlackHole":
     "Los planetas no alcanzan un agujero negro. Envía desde un sol.",
 

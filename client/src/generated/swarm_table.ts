@@ -23,4 +23,5 @@ export default __t.row({
   arrivalTime: __t.timestamp().name("arrival_time"),
   targetSunId: __t.u64().name("target_sun_id"),
   targetBaseId: __t.u64().name("target_base_id"),
+  targetMeteoriteId: __t.u64().name("target_meteorite_id"),
 });
