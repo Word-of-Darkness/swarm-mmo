@@ -2125,6 +2125,23 @@
         owned_fraction_of(owned_planets, planets, owned_suns, suns, owned_holes, holes)
     }
 
+    /// The share of a galaxy's bodies that falls inside the spawn ring. The ring is half the
+    /// disk's AREA (`GALAXY_SPAWN_MIN_RADIUS_FRAC` is 1/√2) but density thins toward the rim,
+    /// so it holds only about a fifth of them. `measure_the_rings_share_of_a_galaxy` replays
+    /// generation and fails if this drifts from what the density field actually produces.
+    const RING_BODY_SHARE: f64 = 0.213;
+
+    /// The claimed fraction a galaxy reads when `share` of its SPAWN RING is owned and nothing
+    /// else is. Spawns only ever land in the ring, so this — not the whole-disk figure — is the
+    /// scale `GALAXY_OCCUPANCY_FULL` has to be set against. Never includes the black hole: it
+    /// sits at the core, which no amount of ring crowding touches.
+    fn ring_claimed(share: f64) -> f64 {
+        let (planets, suns, holes) = A_GALAXY;
+        let ring_planets = (planets as f64 * RING_BODY_SHARE * share) as u64;
+        let ring_suns = (suns as f64 * RING_BODY_SHARE * share) as u64;
+        owned_fraction_of(ring_planets, planets, ring_suns, suns, 0, holes)
+    }
+
     #[test]
     fn a_galaxy_with_nothing_in_it_is_unclaimed() {
         assert_eq!(owned_fraction_of(0, 0, 0, 0, 0, 0), 0.0);
@@ -2166,10 +2183,49 @@
 
     #[test]
     fn holding_only_the_black_hole_claims_most_of_a_galaxy() {
-        // The single body that carries a galaxy past GALAXY_OCCUPANCY_FULL on its own.
+        // The concentration the spawn caps are set against: one body is most of a galaxy, so
+        // the claimed fraction says far more about whether the core has fallen than about how
+        // crowded the rim a newcomer lands on is.
         let frac = claimed(0, 0, 1);
         assert!((0.81..0.83).contains(&frac), "the black hole alone claims {frac}");
-        assert!(frac > GALAXY_OCCUPANCY_FULL);
+        // And it is the ONLY body that can dominate: everything else in a galaxy put together
+        // stays under a fifth. Whoever holds the core holds the majority of the weight, which
+        // is why "has this been won" reads the hole's owner rather than thresholding this.
+        let (planets, suns, _) = A_GALAXY;
+        assert!(claimed(planets, suns, 0) < 0.2, "everything but the core should stay minor");
+    }
+
+    #[test]
+    fn a_fully_claimed_ring_is_a_few_percent_of_the_disk() {
+        // Why the occupancy cap sits where it does. Every body a joining player could have
+        // spawned on, taken, and the whole-disk fraction has still barely moved — the black
+        // hole and the core's suns are most of the weight and none of them are in the ring.
+        let frac = ring_claimed(1.0);
+        assert!((0.03..0.05).contains(&frac), "a fully claimed ring reads {frac}");
+        assert!(frac > GALAXY_OCCUPANCY_FULL, "a full ring must read as over capacity");
+    }
+
+    #[test]
+    fn half_a_claimed_ring_is_the_occupancy_cap() {
+        // The derivation of GALAXY_OCCUPANCY_FULL, kept executable so the constant cannot
+        // drift into meaning nothing. At half the ring taken a galaxy is crowded enough that
+        // newcomers should go elsewhere, and that is the fraction the cap is rounded to.
+        let frac = ring_claimed(0.5);
+        assert!(
+            (frac - GALAXY_OCCUPANCY_FULL).abs() < 0.005,
+            "half a claimed ring reads {frac}, but the cap is {GALAXY_OCCUPANCY_FULL}",
+        );
+    }
+
+    #[test]
+    fn the_prep_threshold_stays_below_the_occupancy_cap() {
+        // The whole point of the prep threshold is to provision the next galaxy BEFORE the
+        // current one stops taking spawns. Retuning either constant alone silently inverts
+        // them, and nothing else in the suite would notice.
+        assert!(
+            GALAXY_PREP_THRESHOLD < GALAXY_OCCUPANCY_FULL,
+            "prep {GALAXY_PREP_THRESHOLD} must stay under the cap {GALAXY_OCCUPANCY_FULL}",
+        );
     }
 
     #[test]
@@ -2179,6 +2235,80 @@
         assert_eq!(owned_fraction_of(1, 4, 0, 0, 0, 0), 0.25);
         assert_eq!(owned_fraction_of(4, 4, 0, 0, 0, 0), 1.0);
         assert_eq!(owned_fraction_of(0, 4, 0, 0, 0, 0), 0.0);
+    }
+
+    /// What share of a galaxy's bodies the spawn ring actually holds, measured by replaying
+    /// the real generation rules rather than inferred from the ring's area.
+    ///
+    /// The ring is half the disk's AREA by construction (`GALAXY_SPAWN_MIN_RADIUS_FRAC` is
+    /// 1/√2, see its comment), but density falls off exponentially toward the rim, so it holds
+    /// far fewer than half the bodies. `RING_BODY_SHARE` — and through it
+    /// `GALAXY_OCCUPANCY_FULL` — is derived from this number, so this is the measurement that
+    /// backs the constant. Ignored: it walks the whole disk once per seed.
+    ///
+    /// Run with `cargo test measure_the_rings_share -- --ignored --nocapture`. The figures go
+    /// through the log crate (visible when a logger is active, no-op otherwise), but the
+    /// assertion below is what actually holds the constant to what generation produces.
+    #[test]
+    #[ignore]
+    fn measure_the_rings_share_of_a_galaxy() {
+        let rmin = GALAXY_SPAWN_MIN_RADIUS_FRAC * GALAXY_RADIUS as f64;
+        let ring_min2 = (rmin * rmin) as i64;
+        let sep2 = (SUN_MIN_SEPARATION as i64) * (SUN_MIN_SEPARATION as i64);
+        let (mut disk_p, mut ring_p, mut disk_s, mut ring_s) = (0u64, 0u64, 0u64, 0u64);
+        let seeds: Vec<u64> = (1..=8u64).map(|i| 0x9E37_79B9_7F4A_7C15u64.wrapping_mul(i)).collect();
+        for &seed in &seeds {
+            let arms = galaxy_arms(seed);
+            // Suns are placed subject to SUN_MIN_SEPARATION against the ones already down, so
+            // the walk has to follow generation's own order (y then x ascending) to thin them
+            // the same way `process_galaxy_gen` does.
+            let mut suns: Vec<(i32, i32)> = Vec::new();
+            for ly in -GALAXY_RADIUS..=GALAXY_RADIUS {
+                for lx in -GALAXY_RADIUS..=GALAXY_RADIUS {
+                    if lx == 0 && ly == 0 { continue; } // reserved for the black hole
+                    let density = galaxy_density(lx, ly, seed, arms);
+                    if density <= 0.0 { continue; }
+                    let in_ring = (lx as i64) * (lx as i64) + (ly as i64) * (ly as i64) >= ring_min2;
+                    // `&&` short-circuits, so the separation scan only runs on sun candidates.
+                    if galaxy_spawns_sun(lx, ly, seed, density)
+                        && !suns.iter().any(|&(sx, sy)| {
+                            let (dx, dy) = ((sx - lx) as i64, (sy - ly) as i64);
+                            dx * dx + dy * dy < sep2
+                        })
+                    {
+                        suns.push((lx, ly));
+                        disk_s += 1;
+                        if in_ring { ring_s += 1; }
+                    } else if position_hash(lx, ly, seed) < density {
+                        disk_p += 1;
+                        if in_ring { ring_p += 1; }
+                    }
+                }
+            }
+        }
+        let n = seeds.len() as f64;
+        let share = (ring_p + ring_s) as f64 / (disk_p + disk_s) as f64;
+        // Via the log crate and a built string: `spacetime build` rejects the print macros
+        // anywhere in the module, test code included. Same shape as `print_example_map`.
+        use std::fmt::Write;
+        let mut out = String::new();
+        writeln!(
+            out,
+            "per galaxy: {:.0} planets ({:.0} in ring), {:.0} suns ({:.0} in ring)",
+            disk_p as f64 / n, ring_p as f64 / n, disk_s as f64 / n, ring_s as f64 / n,
+        ).unwrap();
+        writeln!(
+            out,
+            "ring holds {:.1}% of all bodies (RING_BODY_SHARE is {RING_BODY_SHARE})",
+            share * 100.0,
+        ).unwrap();
+        log::info!("{}", out);
+        // Not an assertion on the exact figure — generation is seeded and the fixture is
+        // deliberately round. This only catches the constant drifting far from reality.
+        assert!(
+            (share - RING_BODY_SHARE).abs() < 0.03,
+            "RING_BODY_SHARE is {RING_BODY_SHARE} but generation puts {share:.3} in the ring",
+        );
     }
 
     // ─── border toll tests ────────────────────────────────────────────────
@@ -3532,6 +3662,143 @@
         }
     }
 
+    /// Spacing of the synthetic ring lattice below, in grid units. Chosen so the lattice holds
+    /// about as many bodies as a real ring does: the annulus is π(256² − 181²) ≈ 103'000 square
+    /// GU, so one body per 64 of them comes to ~1'600, against the ~1'580 planets
+    /// `measure_the_rings_share_of_a_galaxy` counts in a generated one.
+    const RING_LATTICE_SPACING: i32 = 8;
+
+    /// A spawn ring packed with planets at realistic density, `owned_pct` of them owned.
+    ///
+    /// The owned ones are picked by a multiplicative hash of each body's index, so the pattern
+    /// is deterministic, spread around the whole annulus rather than clumped on one side, and
+    /// monotone in `owned_pct`: raising it only ever adds to the owned set, never reshuffles
+    /// it. That is what makes a sweep over the percentage meaningful.
+    fn ring_lattice(owned_pct: u64) -> Vec<SpawnBody> {
+        let rmin = ring_min_radius() as i64;
+        let rmax = GALAXY_RADIUS as i64;
+        let mut bodies = Vec::new();
+        let mut i: u64 = 0;
+        let mut y = -GALAXY_RADIUS;
+        while y <= GALAXY_RADIUS {
+            let mut x = -GALAXY_RADIUS;
+            while x <= GALAXY_RADIUS {
+                let r2 = (x as i64) * (x as i64) + (y as i64) * (y as i64);
+                if r2 >= rmin * rmin && r2 <= rmax * rmax {
+                    let owned = i.wrapping_mul(2_654_435_761) % 100 < owned_pct;
+                    bodies.push(SpawnBody { x, y, owned, in_galaxy: true });
+                    i += 1;
+                }
+                x += RING_LATTICE_SPACING;
+            }
+            y += RING_LATTICE_SPACING;
+        }
+        bodies
+    }
+
+    /// The same ring, but owned in `clusters` contiguous blobs rather than scattered.
+    ///
+    /// Real territory is clustered: a player expands outward from one home, so their planets'
+    /// exclusion bubbles overlap each other and the ring stays open far longer than a uniform
+    /// scatter suggests. `ring_lattice` is the pessimistic bound and this is the optimistic
+    /// one; a real galaxy sits between them, holding a few big estates plus scattered homes.
+    fn ring_clusters(owned_pct: u64, clusters: usize) -> Vec<SpawnBody> {
+        let mut bodies = ring_lattice(0);
+        // Cluster centres spaced evenly around the annulus, at its mid-radius.
+        let mid = (ring_min_radius() + GALAXY_RADIUS) as f64 / 2.0;
+        let centres: Vec<(f64, f64)> = (0..clusters)
+            .map(|k| {
+                let t = std::f64::consts::TAU * k as f64 / clusters as f64;
+                (mid * t.cos(), mid * t.sin())
+            })
+            .collect();
+        // Own the bodies nearest a centre, growing every blob at once until the share is met.
+        let mut by_dist: Vec<(u64, usize)> = bodies
+            .iter()
+            .enumerate()
+            .map(|(i, b)| {
+                let d = centres
+                    .iter()
+                    .map(|&(cx, cy)| {
+                        let (dx, dy) = (b.x as f64 - cx, b.y as f64 - cy);
+                        dx * dx + dy * dy
+                    })
+                    .fold(f64::INFINITY, f64::min);
+                (d as u64, i)
+            })
+            .collect();
+        by_dist.sort_unstable();
+        let take = (bodies.len() as u64 * owned_pct / 100) as usize;
+        for &(_, i) in by_dist.iter().take(take) {
+            bodies[i].owned = true;
+        }
+        bodies
+    }
+
+    /// How much of the ring can be owned before a joining player has nowhere left to land.
+    ///
+    /// `SPAWN_ENEMY_CLEAR_RADIUS` keeps a spawn clear of enemy territory, but its exclusion
+    /// AREA grows with the square of the radius and only about three such bubbles fit across
+    /// the ring's ~75 GU width, so raising it trades "newcomers land with room to grow" against
+    /// "newcomers land at all". This prints where that line currently falls. Ignored: it is a
+    /// measurement, and its value is in comparing two runs at different radii.
+    ///
+    /// Run with `cargo test measure_where_the_ring -- --ignored --nocapture`. The curve goes
+    /// through the log crate (visible when a logger is active, no-op otherwise); the two points
+    /// on it that must not regress are asserted in
+    /// `a_realistically_owned_ring_still_has_somewhere_to_spawn` instead.
+    #[test]
+    #[ignore]
+    fn measure_where_the_ring_runs_out_of_spawn_room() {
+        // Via the log crate and a built string: `spacetime build` rejects the print macros
+        // anywhere in the module, test code included. Same shape as `print_example_map`.
+        use std::fmt::Write;
+        let mut out = String::new();
+        writeln!(
+            out,
+            "clear radius {SPAWN_ENEMY_CLEAR_RADIUS} GU, home spacing {PLAYER_SPAWN_SPACING} GU",
+        ).unwrap();
+        writeln!(out, "{:>5} {:>10} {:>10} {:>10}", "owned", "scattered", "6 estates", "3 estates").unwrap();
+        for pct in (0..=50).step_by(5) {
+            let clear = |bodies: Vec<SpawnBody>| clear_ring_candidates(&bodies, &[], 0, 0).len();
+            writeln!(
+                out,
+                "{pct:4}% {:10} {:10} {:10}",
+                clear(ring_lattice(pct)),
+                clear(ring_clusters(pct, 6)),
+                clear(ring_clusters(pct, 3)),
+            ).unwrap();
+        }
+        log::info!("{}", out);
+    }
+
+    #[test]
+    fn a_realistically_owned_ring_still_has_somewhere_to_spawn() {
+        // The guard on SPAWN_ENEMY_CLEAR_RADIUS. Its exclusion area grows with the square of
+        // the radius, so raising it far enough leaves a busy galaxy with no legal spawn at all
+        // and every join drops into the "world is being generated" retry instead.
+        // `measure_where_the_ring_runs_out_of_spawn_room` prints the whole curve; these are the
+        // two points on it that must not regress.
+
+        // The bounds are calibrated against that curve so they actually bite: at the current
+        // 28 GU these read 438 and 109, at 40 GU they fall to 216 and 22. Bounds set merely
+        // "somewhere below today's value" passed at 40 GU too and guarded nothing.
+
+        // Territory owned in estates, the ordinary shape of a lived-in galaxy: neighbouring
+        // planets share one exclusion zone, so half the ring can be claimed with plenty of rim
+        // still open between them. A canary rather than a playability floor — 300 is well
+        // above the point where estates alone would make a galaxy unspawnable.
+        let estates = clear_ring_candidates(&ring_clusters(50, 6), &[], 0, 0).len();
+        assert!(estates > 300, "half a ring owned in estates left only {estates} spawn sites");
+
+        // Territory owned as scattered single planets — a galaxy that has taken on many
+        // newcomers, each blocking a bubble nothing else overlaps. This is the binding
+        // constraint: it is what actually runs a ring to zero, and it does so within a few
+        // percent of where it starts to thin. A tenth of the ring claimed must stay healthy.
+        let scattered = clear_ring_candidates(&ring_lattice(10), &[], 0, 0).len();
+        assert!(scattered > 60, "a tenth of a ring owned scattered left only {scattered} sites");
+    }
+
     // ─── planet count tests ───────────────────────────────────────────────
 
     #[test]
@@ -3648,7 +3915,11 @@
 
     #[test]
     fn spawnable_is_ordered_emptiest_first() {
-        let fracs = [(1, 0.4), (2, 0.1), (3, 0.25)];
+        // Fractions are written as shares of the cap rather than as bare numbers: this is an
+        // ordering test, and hard-coded magnitudes silently became "everything is over
+        // capacity" (so the expected order was vacuously empty) when the cap was retuned.
+        let cap = GALAXY_OCCUPANCY_FULL;
+        let fracs = [(1, cap * 0.8), (2, cap * 0.2), (3, cap * 0.5)];
         assert_eq!(spawnable_ordered(&fracs), vec![2, 3, 1]);
     }
 
@@ -3660,8 +3931,10 @@
         // The tie run is deliberately longer than 20 entries: `sort_unstable` degrades to an
         // insertion sort below that, which is stable by accident, so a short fixture would
         // pass against either sort and prove nothing.
-        let mut fracs: Vec<(u64, f64)> = (0..40u64).map(|i| (100 - i, 0.2)).collect();
-        fracs.push((1, 0.1));
+        // Shares of the cap, not bare numbers — see `spawnable_is_ordered_emptiest_first`.
+        let mut fracs: Vec<(u64, f64)> =
+            (0..40u64).map(|i| (100 - i, GALAXY_OCCUPANCY_FULL * 0.5)).collect();
+        fracs.push((1, GALAXY_OCCUPANCY_FULL * 0.25));
 
         let expected: Vec<u64> = std::iter::once(1).chain((0..40u64).map(|i| 100 - i)).collect();
         assert_eq!(spawnable_ordered(&fracs), expected);
@@ -3705,11 +3978,12 @@
         // "mostly shielded" threshold here would place them in a galaxy invadable at 1%
         // loss, which is the one thing this rule exists to prevent.
         assert!(!accepts_spawns(UNREACHABLE_LOSS_PCT - 1));
-        // Complementary by construction: every toll is exactly one of the two.
+        // Complementary by construction, for a galaxy nobody has won: every toll is exactly
+        // one of the two.
         for pct in 0..=UNREACHABLE_LOSS_PCT {
             assert_ne!(
                 accepts_spawns(pct),
-                is_free_open_galaxy(pct, 0.0),
+                is_free_open_galaxy(pct, false),
                 "toll {pct} is both or neither",
             );
         }
@@ -3720,7 +3994,7 @@
         // The ordering is emptiest-first and a freshly generated open galaxy is always the
         // emptiest thing in the world, so leaving the toll out of the projection would send
         // every joining player straight into the galaxy meant to be attacked.
-        let galaxies = [(1u64, 0u32, 0.0), (2, UNREACHABLE_LOSS_PCT, 0.4)];
+        let galaxies = [(1u64, 0u32, 0.0), (2, UNREACHABLE_LOSS_PCT, GALAXY_OCCUPANCY_FULL * 0.8)];
         assert_eq!(spawnable_ordered(&spawn_projection(&galaxies)), vec![2]);
     }
 
@@ -3737,14 +4011,14 @@
 
     #[test]
     fn an_open_galaxy_whose_core_has_fallen_is_no_longer_free() {
-        // `<` is strict, mirroring `spawnable_ordered`: a galaxy sitting exactly at the cap
-        // is taken. The black hole alone carries a galaxy past it, so one conquest is what
-        // makes the world provision the next target.
-        assert!(!is_free_open_galaxy(0, GALAXY_OCCUPANCY_FULL));
-        assert!(is_free_open_galaxy(0, GALAXY_OCCUPANCY_FULL - 0.01));
-        assert!(is_free_open_galaxy(90, 0.0));
+        // Taking the core is what retires a galaxy as the attack target and makes the world
+        // provision the next one. Nothing else about the galaxy enters into it: a rim owned
+        // end to end still leaves it winnable, and therefore still the target.
+        assert!(!is_free_open_galaxy(0, true));
+        assert!(is_free_open_galaxy(0, false));
+        assert!(is_free_open_galaxy(90, false));
         // A galaxy still sheltering spawns is never the attack target, empty or not.
-        assert!(!is_free_open_galaxy(UNREACHABLE_LOSS_PCT, 0.0));
+        assert!(!is_free_open_galaxy(UNREACHABLE_LOSS_PCT, false));
     }
 
     // ── Which kind the world is short of ──────────────────────────────────────

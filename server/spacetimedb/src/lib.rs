@@ -50,10 +50,16 @@ const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = balance::BLACK_HOLE_COLLAPSE_THRESHOL
 /// enemy or forgotten neutral sun always blocks it, lowering this to ~90 is the
 /// one-constant fix. Mirrored as `COLLAPSE_SUN_CONTROL_PCT` in client/src/constants.ts.
 const COLLAPSE_SUN_CONTROL_PCT: u32 = balance::COLLAPSE_SUN_CONTROL_PCT;
-/// What each body is worth when measuring how claimed a galaxy is (`owned_fraction_of`),
-/// which sets spawn occupancy (`GALAXY_OCCUPANCY_FULL`, `GALAXY_PREP_THRESHOLD`). A galaxy
-/// holds ~7'250 planets, ~150 suns and exactly one black hole, so at these weights the black
-/// hole alone is ~82% of a galaxy, the suns ~12% and every planet together ~6%.
+/// What each body is worth when measuring how claimed a galaxy is (`owned_fraction_of`), which
+/// sets spawn occupancy (`GALAXY_OCCUPANCY_FULL`, `GALAXY_PREP_THRESHOLD`). A galaxy holds
+/// ~7'250 planets, ~150 suns and exactly one black hole, so at these weights the black hole
+/// alone is ~82% of a galaxy, the suns ~12% and every planet together ~6%.
+///
+/// That concentration is why the spawn caps sit so low. The spawn ring holds no black hole and
+/// about a fifth of the bodies, so crowding it end to end moves this number by under four
+/// percent, where taking the core moves it by eighty. Anything asking "has this galaxy been
+/// won" should read the black hole's owner instead of thresholding this — see
+/// `is_free_open_galaxy`, which used to do the latter and meant the former.
 const PLANET_CLAIM_WEIGHT: u64 = balance::PLANET_CLAIM_WEIGHT;
 const SUN_CLAIM_WEIGHT: u64 = balance::SUN_CLAIM_WEIGHT;
 const BLACK_HOLE_CLAIM_WEIGHT: u64 = balance::BLACK_HOLE_CLAIM_WEIGHT;
@@ -130,17 +136,34 @@ const GALAXY_MARGIN: i32 = 1536;
 /// crossing swarm also pays the target galaxy's border toll at launch.
 const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
 /// A joining player triggers a brand-new galaxy when no existing galaxy has a smaller
-/// claimed fraction (`owned_fraction_of`) than this. Because that fraction is weighted by
-/// body, a galaxy whose black hole has been taken is past this on the black hole alone and
-/// stops accepting spawns, whatever share of its planets is still neutral.
-const GALAXY_OCCUPANCY_FULL: f64 = 0.5;
+/// claimed fraction (`owned_fraction_of`) than this.
+///
+/// Scaled to the SPAWN RING rather than to the disk. Spawns only ever land in the outer ring,
+/// which holds about a fifth of a galaxy's bodies — half its area, but density thins toward
+/// the rim, and `measure_the_rings_share_of_a_galaxy` measures the difference. Weighted
+/// against the whole disk, a ring claimed end to end still comes to under 4% of the galaxy, so
+/// a cap set at disk scale never fired on ring crowding at all: joining players were sent into
+/// galaxies whose ring had no room left, landed hemmed in with nowhere to expand, and quit.
+/// This is the fraction a galaxy reads when half its ring is claimed, which
+/// `half_a_claimed_ring_is_the_occupancy_cap` pins.
+///
+/// The fraction is still weighted over the whole disk, so core activity moves it too: a galaxy
+/// whose black hole has been taken is past this on the black hole alone. That is wanted — a
+/// galaxy somebody has won should stop taking newcomers — but it does mean the number reads
+/// "somebody is established here", not strictly "the ring is full".
+const GALAXY_OCCUPANCY_FULL: f64 = 0.02;
 /// The galaxy-capacity maintenance loop pre-emptively spins up a fresh galaxy once the
 /// readiest existing galaxy passes this claimed fraction — comfortably below
 /// GALAXY_OCCUPANCY_FULL so the new galaxy has usually finished generating (and become
 /// spawnable) before the current one fills up. Keeps joins from ever hitting the
 /// "world is being generated" wait during normal play. A galaxy that loses its black hole
 /// crosses this in one step, so the replacement is provisioned as soon as a core falls.
-const GALAXY_PREP_THRESHOLD: f64 = 0.35;
+///
+/// Holds the same 0.7 ratio to GALAXY_OCCUPANCY_FULL it has always had. The two move together
+/// or they invert, and an inverted pair would provision the replacement only after the current
+/// galaxy had already stopped taking spawns — which is what
+/// `the_prep_threshold_stays_below_the_occupancy_cap` refuses.
+const GALAXY_PREP_THRESHOLD: f64 = 0.014;
 /// How often the galaxy-capacity maintenance reducer re-checks whether a new galaxy is
 /// needed.
 ///
@@ -158,8 +181,11 @@ const GALAXY_PREP_THRESHOLD: f64 = 0.35;
 /// seconds to generate, so 30 s leaves the retry window roughly half spare. Raising it
 /// further means raising GUEST_MAX_RETRIES with it.
 ///
-/// Ordinary play never reaches that path: GALAXY_PREP_THRESHOLD provisions the next galaxy
-/// at 35% occupancy, long before any ring saturates.
+/// Ordinary play should not reach that path: GALAXY_PREP_THRESHOLD provisions the next galaxy
+/// while the current one's ring still has room. It is a backstop rather than a guarantee,
+/// because a ring can be exhausted by scattered ownership faster than the claimed fraction
+/// rises (`measure_where_the_ring_runs_out_of_spawn_room` sweeps both patterns), which is why
+/// `needs_new_galaxy` also fires on `!spawn_available()` regardless of the fraction.
 const GALAXY_MAINTENANCE_INTERVAL_MS: u64 = 30_000;
 /// How often every base is settled. Shorter than a production interval, so a base is paid
 /// and removed within a tick of becoming due rather than a tick after.
@@ -170,7 +196,16 @@ const PLAYER_SPAWN_SPACING: i32 = 24; // grid units
 // single home tile, but an established ("huge") player owns planets spread far
 // from their home — newcomers kept landing inside that territory, with no room
 // to compete, and quit. This carves out an enemy-free bubble for every spawn.
-const SPAWN_ENEMY_CLEAR_RADIUS: i32 = 20;
+//
+// Deliberately larger than PLAYER_SPAWN_SPACING: the complaint is about established
+// territory, not about other newcomers, so enemy proximity should bite harder than
+// the spacing between two fresh homes. The ceiling is that the exclusion AREA grows
+// with the square of the radius while only about three bubbles fit across the ring's
+// ~75 GU width, so raising this trades "newcomers land with room to grow" against
+// "newcomers land at all". `measure_where_the_ring_runs_out_of_spawn_room` measures
+// that trade; at 28 a ring owned in estates still has hundreds of clear candidates at
+// half claimed, while a ring owned in scattered single planets runs out near a quarter.
+const SPAWN_ENEMY_CLEAR_RADIUS: i32 = 28;
 /// How far from a galaxy's centre `homes_near_galaxy` reads player homes. A spawn candidate
 /// lies within GALAXY_RADIUS of the centre and a home rejects one only within
 /// PLAYER_SPAWN_SPACING, so nothing beyond the sum can affect the search.
@@ -2275,7 +2310,9 @@ fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
 /// centres sit `GALAXY_MIN_SEPARATION` apart and every planet is within `GALAXY_RADIUS` of its
 /// own centre, so two planets in different galaxies are at least
 /// `GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS` = 1536 GU apart, against a
-/// `SPAWN_ENEMY_CLEAR_RADIUS` of 20 and a `PLAYER_SPAWN_SPACING` of 24. A foreign planet could
+/// `SPAWN_ENEMY_CLEAR_RADIUS` and a `PLAYER_SPAWN_SPACING` of a few dozen GU each
+/// (`galaxy_separation_exceeds_every_spawn_rejection_radius` holds the gap against both, so
+/// retuning either cannot quietly invalidate this). A foreign planet could
 /// never have rejected a candidate here, and `a_planet_in_another_galaxy_never_rejects_a_candidate`
 /// pins that.
 fn spawn_search_inputs(ctx: &ReducerContext, galaxy_id: u64) -> (Vec<SpawnBody>, Vec<(i32, i32)>) {
@@ -5156,13 +5193,28 @@ fn accepts_spawns(cross_loss_pct: u32) -> bool {
 }
 
 /// Whether a ready galaxy is the free, unprotected galaxy the world must always have: one an
-/// outsider can reach, with room left in it.
+/// outsider can reach whose core nobody has taken yet.
 ///
-/// `GALAXY_OCCUPANCY_FULL` is the same cap spawning uses. The black hole alone is ~82% of a
-/// galaxy's weight (`owned_fraction_of`), so a single conquest carries a galaxy past it and
-/// the world provisions a fresh target.
-fn is_free_open_galaxy(cross_loss_pct: u32, frac: f64) -> bool {
-    cross_loss_pct < UNREACHABLE_LOSS_PCT && frac < GALAXY_OCCUPANCY_FULL
+/// Takes the black hole's owner rather than a claimed fraction. It used to compare
+/// `owned_fraction_of` against the same cap spawning used, but that was a boolean wearing a
+/// threshold: at these weights every planet and every sun of a galaxy together come to 0.182,
+/// so nothing except the black hole could ever carry the fraction past 0.5, and the comparison
+/// had exactly one decisive input. Reading it directly says what the rule is, and costs a
+/// primary-key lookup where the fraction walked every planet and sun in the disk.
+fn is_free_open_galaxy(cross_loss_pct: u32, core_taken: bool) -> bool {
+    cross_loss_pct < UNREACHABLE_LOSS_PCT && !core_taken
+}
+
+/// Whether somebody owns `galaxy_id`'s black hole — the one body that decides whether a galaxy
+/// has been won.
+///
+/// A galaxy with no black hole row reads as untaken. That is unreachable for the ready
+/// galaxies this is asked about (`create_galaxy` inserts the hole before generation even
+/// starts, and `ready` is only set once the disk is finished), and treating a coreless galaxy
+/// as still winnable is the harmless direction if it ever stops being unreachable.
+fn black_hole_taken(ctx: &ReducerContext, galaxy_id: u64) -> bool {
+    ctx.db.black_hole().galaxy_id().find(galaxy_id)
+        .is_some_and(|bh| bh.owner_id.is_some())
 }
 
 /// Ready galaxies that accept spawns and are still under `GALAXY_OCCUPANCY_FULL`, ordered by
@@ -5205,7 +5257,7 @@ fn spawn_galaxy_fractions(ctx: &ReducerContext) -> Vec<(u64, f64)> {
 fn free_open_galaxy_exists(ctx: &ReducerContext) -> bool {
     ready_galaxy_tolls(ctx).into_iter()
         .filter(|(_, pct)| !accepts_spawns(*pct))
-        .any(|(galaxy_id, pct)| is_free_open_galaxy(pct, galaxy_owned_fraction(ctx, galaxy_id)))
+        .any(|(galaxy_id, pct)| is_free_open_galaxy(pct, black_hole_taken(ctx, galaxy_id)))
 }
 
 /// Pure core of `spawnable_galaxies_by_room`: drop the galaxies at or over capacity, then
