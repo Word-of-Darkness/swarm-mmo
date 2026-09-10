@@ -137,6 +137,7 @@ import {
   type Impact,
 } from "./impacts";
 import { PLANET_GAUGE } from "./planetGauge";
+import { BASE_HEXAGON, COMET_OCTAGON, regularPolygonPoints, tracePolygon } from "./bodyShapes";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -2900,12 +2901,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         showGauge ? new Map() : null;
 
       // Draw bases. Their own pass, because a base is not a planet row: its garrison is in
-      // super-probes, it has no galaxy, and the level gauge means something different on it.
-      //
-      // The square outline is what separates one from a planet at a glance. Ownership still
-      // reads through the colour, but a neutral base is not just another grey body — it is
-      // 100'000 super-probes of unclaimed value, so it gets the amber treatment a meteorite
-      // gets and a dashed ring while nobody holds it.
+      // super-probes and it has no galaxy. The hexagon outline is what separates one from a
+      // planet at a glance; everything else about how it reads — the count at the centre,
+      // the dim level number and the gauge ring under it — matches a planet on purpose, so
+      // a base reads as a kind of body rather than a different kind of thing. Ownership
+      // still reads through the colour, but a neutral base is not just another grey body —
+      // it is 100'000 super-probes of unclaimed value, so it gets the amber treatment a
+      // meteorite gets and a dashed ring while nobody holds it. No text label spells that
+      // out; the dashed amber ring is the whole signal, exactly as a neutral planet or a
+      // neutral comet carries no "unclaimed" caption of its own.
       {
         const br = PLANET_RADIUS;
         for (const base of conn.db.base.iter()) {
@@ -2923,10 +2927,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               ? myColor
               : playerColors.get(ownerHex)?.color || PINK;
           const fillColor = unclaimed ? "#2a1e08" : isMine ? "#0a1a2a" : "#1a0a1a";
+          const labelColor = unclaimed ? METEORITE_COLOR : ringColor;
 
           ctx.save();
-          ctx.beginPath();
-          ctx.rect(px - br, py - br, br * 2, br * 2);
+          tracePolygon(ctx, px, py, BASE_HEXAGON);
           ctx.fillStyle = fillColor;
           ctx.fill();
           ctx.strokeStyle = ringColor;
@@ -2936,18 +2940,35 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.setLineDash([]);
 
           // The garrison, counted down live from the last settle rather than waiting for
-          // the 30 s sweep. In SUPER-PROBES: the "sp" suffix is the only thing stopping a
-          // player reading it as a planet's probe count and being wrong by a hundred times.
+          // the 30 s sweep. A bare number, the same as a planet's probe count: the body is
+          // what says these are super-probes, not a unit suffix a player has to read.
           const live = baseSuperprobesNow(base, serverNow());
-          ctx.fillStyle = unclaimed ? METEORITE_COLOR : ringColor;
-          ctx.font = PLANET_PROBE_FONT;
+          ctx.fillStyle = labelColor;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(`${live} sp`, px, py - 6);
-          // Level, and whether it is finished. Below MAX_LEVEL a base burns upkeep for a
-          // smaller payout, so the level is the difference between an asset and a drain.
+          ctx.font = PLANET_PROBE_FONT;
+          ctx.fillText(String(live), px, py);
           ctx.font = PLANET_LEVEL_FONT;
-          ctx.fillText(unclaimed ? t("canvas.baseUnclaimed") : `L${base.level}`, px, py + br * 0.45);
+          ctx.globalAlpha = PLANET_LEVEL_ALPHA;
+          ctx.fillText(String(base.level), px, py + PLANET_LEVEL_DY);
+          ctx.globalAlpha = 1;
+
+          // Level gauge: the same ten-slot ring a planet draws, at the same radius, so it
+          // batches into the same per-colour strokes.
+          if (gaugeBatches) {
+            let batch = gaugeBatches.get(labelColor);
+            if (!batch) {
+              batch = { lit: new Path2D(), unlit: new Path2D() };
+              gaugeBatches.set(labelColor, batch);
+            }
+            for (let i = 0; i < MAX_LEVEL; i++) {
+              const isLit = i < base.level;
+              const tick = isLit ? PLANET_GAUGE.lit[i] : PLANET_GAUGE.unlit[i];
+              const path = isLit ? batch.lit : batch.unlit;
+              path.moveTo(px + tick.x0, py + tick.y0);
+              path.lineTo(px + tick.x1, py + tick.y1);
+            }
+          }
           ctx.restore();
         }
       }
@@ -3103,7 +3124,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Comets. Their own pass, because a comet is not a planet row: it has no level, no
       // production and its own id space. Drawn at the planet radius so it reads as a body
-      // of the same weight, with the amber ring that empties as the hour runs out.
+      // of the same weight, with the amber ring that empties as the hour runs out. The
+      // octagon outline is what separates one from a planet at a glance without touching
+      // the circular hit test: every vertex sits on the same circle a planet's rim does.
       for (const comet of derived.meteoriteById.values()) {
         const px = comet.positionX * GRID_UNIT;
         const py = comet.positionY * GRID_UNIT;
@@ -3118,8 +3141,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ? playerColors.get(ownerHex)?.color || PINK
             : NEUTRAL_RING;
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
+        tracePolygon(ctx, px, py, COMET_OCTAGON);
         ctx.fillStyle = isMine ? "#0a1a2a" : isOwned ? "#1a0a1a" : NEUTRAL_COLOR;
         ctx.fill();
         ctx.strokeStyle = ringColor;
@@ -3667,8 +3689,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // from planet rows, and outside the `!isGalaxyView` guard above, so they survive
       // into the galaxy-cluster view, where planets are not streamed at all. Finding one
       // is the whole game there; a meteorite you cannot see is nothing. The size floor
-      // keeps the diamond legible when a galaxy is a few pixels wide. They stop at the
-      // galaxy-disk view, which draws nothing but the disks.
+      // keeps the octagon legible when a galaxy is a few pixels wide, matching the same
+      // shape the zoomed-in body draws. They stop at the galaxy-disk view, which draws
+      // nothing but the disks.
       if (!isDiskView)
       for (const meteorite of conn.db.meteorite2.iter()) {
         const px = meteorite.positionX * GRID_UNIT;
@@ -3677,21 +3700,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (px + size < left || px - size > right || py + size < top || py - size > bottom) continue;
 
         ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(Math.PI / 4);
+        tracePolygon(ctx, px, py, regularPolygonPoints(size / 2, 8));
         ctx.strokeStyle = METEORITE_COLOR;
         ctx.fillStyle = METEORITE_COLOR;
         ctx.lineWidth = 2 / cam.zoom;
         ctx.globalAlpha = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(now * 0.004));
-        ctx.fillRect(-size / 2, -size / 2, size, size);
+        ctx.fill();
         ctx.globalAlpha = 1;
-        ctx.strokeRect(-size / 2, -size / 2, size, size);
+        ctx.stroke();
         ctx.restore();
       }
 
       // Bases in the zoomed-out map. Subscribed whole like meteorites, so they survive into
       // the galaxy-cluster view — a base sits outside every galaxy and would otherwise be
-      // invisible at exactly the zoom a player uses to find one.
+      // invisible at exactly the zoom a player uses to find one. Hexagon outline, matching
+      // the zoomed-in body's shape rather than the square every other zoomed-out marker
+      // used to share.
       for (const base of conn.db.base.iter()) {
         const px = base.positionX * GRID_UNIT;
         const py = base.positionY * GRID_UNIT;
@@ -3705,10 +3729,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ? myColor
             : playerColors.get(ownerHex)?.color || PINK;
         ctx.save();
+        tracePolygon(ctx, px, py, regularPolygonPoints(size / 2, 6));
         ctx.strokeStyle = color;
         ctx.lineWidth = 2 / cam.zoom;
         if (!isOwned) ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom]);
-        ctx.strokeRect(px - size / 2, py - size / 2, size, size);
+        ctx.stroke();
         ctx.restore();
       }
 

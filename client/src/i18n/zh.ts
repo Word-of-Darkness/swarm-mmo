@@ -634,7 +634,6 @@ export const zh: Catalog = {
   "canvas.zoomOutHelp": "缩小。按住可持续缩小。",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} 超级探针`,
-  "canvas.baseUnclaimed": "无主",
   "canvas.raiseBaseTitle": "建立基地？",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
     `这会在该格子上放置一座拥有 ${f.n(garrison)} 个超级探针的中立基地。建立不花费任何资源，也不属于任何人。占领它是一次普通攻击，约需 ${f.n(probes)} 个探针：任何人都可以占领，包括并非建立者的玩家。`,

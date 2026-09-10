@@ -644,7 +644,6 @@ export const fr: Catalog = {
   "canvas.zoomOutHelp": "Zoom arrière. Maintenez pour continuer à zoomer.",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} super-sondes`,
-  "canvas.baseUnclaimed": "à prendre",
   "canvas.raiseBaseTitle": "Ériger une base ?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
     `Cela place sur cette cellule une base neutre de ${f.n(garrison)} super-sondes. Cela ne coûte rien et n\u2019appartient à personne. La prendre est une attaque ordinaire, et coûte environ ${f.n(probes)} sondes : n\u2019importe qui peut le faire, y compris quelqu\u2019un qui ne l\u2019a pas érigée.`,

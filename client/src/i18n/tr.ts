@@ -648,7 +648,6 @@ export const tr: Catalog = {
   "canvas.zoomOutHelp": "Uzaklaştır. Uzaklaşmaya devam etmek için basılı tut.",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} süper sonda`,
-  "canvas.baseUnclaimed": "sahipsiz",
   "canvas.raiseBaseTitle": "Üs kurulsun mu?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
     `Bu, o hücreye ${f.n(garrison)} süper sondalık tarafsız bir üs koyar. Hiçbir şeye mal olmaz ve kimseye ait değildir. Onu ele geçirmek sıradan bir saldırıdır ve yaklaşık ${f.n(probes)} sonda tutar: kuran kişi dahil herkes yapabilir.`,

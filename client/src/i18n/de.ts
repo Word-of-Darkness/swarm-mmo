@@ -696,7 +696,6 @@ export const de: Catalog = {
   "canvas.zoomOutHelp": "Verkleinern. Gedrückt halten, um weiter zu zoomen.",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} Supersonden`,
-  "canvas.baseUnclaimed": "herrenlos",
   "canvas.raiseBaseTitle": "Basis errichten?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
     `Damit entsteht auf dieser Zelle eine neutrale Basis mit ${f.n(garrison)} Supersonden. Das kostet nichts und gehört niemandem. Sie einzunehmen ist ein gewöhnlicher Angriff und kostet rund ${f.n(probes)} Sonden: das kann jede Person, auch wer sie nicht errichtet hat.`,

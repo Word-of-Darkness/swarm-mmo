@@ -645,7 +645,6 @@ export const es: Catalog = {
   "canvas.zoomOutHelp": "Alejar. Mantén pulsado para seguir alejando.",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} supersondas`,
-  "canvas.baseUnclaimed": "sin dueño",
   "canvas.raiseBaseTitle": "¿Levantar una base?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
     `Esto coloca en esa celda una base neutral con ${f.n(garrison)} supersondas. No cuesta nada y no pertenece a nadie. Tomarla es un ataque normal y cuesta unas ${f.n(probes)} sondas: puede hacerlo cualquiera, incluso quien no la levantó.`,

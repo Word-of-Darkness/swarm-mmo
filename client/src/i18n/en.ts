@@ -757,7 +757,6 @@ export const en = {
   "canvas.zoomOutHelp": "Zoom out. Hold to keep zooming.",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} super-probes`,
-  "canvas.baseUnclaimed": "unclaimed",
   "canvas.raiseBaseTitle": "Raise a base?",
   "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
     `This puts a neutral base of ${f.n(garrison)} super-probes on that cell. It costs nothing and belongs to nobody. Taking it is an ordinary attack, and about ${f.n(probes)} probes: anyone can do it, including a player who did not raise it.`,
