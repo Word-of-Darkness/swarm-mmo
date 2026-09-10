@@ -196,9 +196,9 @@
       "values": {
         "UPGRADE_RESET_COST_CREDITS": { "type": "u64", "value": 500 },
         "SET_COLOR_COST_CREDITS": { "type": "u64", "value": 50 },
-        "COMMAND_CENTER_COST_CREDITS": { "type": "u64", "value": 100 },
+        "COMMAND_CENTER_COST_CREDITS": { "type": "u64", "value": 150 },
         "COMMAND_CENTER_PERIOD_DAYS": { "type": "u64", "value": 30 },
-        "COMMAND_CENTER_DAY_COST_CREDITS": { "type": "u64", "value": 5 },
+        "COMMAND_CENTER_DAY_COST_CREDITS": { "type": "u64", "value": 10 },
         "COMMAND_CENTER_DAY_PERIOD_DAYS": { "type": "u64", "value": 1 },
         "FEATURE_COMMAND_CENTER": { "type": "u32", "value": 1 },
         "SKIN_PRICE_CREDITS": {
@@ -226,10 +226,10 @@
     "commandCenter": {
       "doc": "The CPU pool, the query limits, and the per-transaction batch sizes.",
       "values": {
-        "CPU_MAX": { "type": "u32", "value": 6000 },
+        "CPU_MAX": { "type": "u32", "value": 10000 },
         "CPU_REGEN_PER_MIN": {
           "type": "u32",
-          "value": 50,
+          "value": 60,
           "note": "CPU_REGEN_INTERVAL_MS is a minute divided by this, derived in code on both sides."
         },
         "COMMAND_MAX_FILTERS": { "type": "usize", "value": 8, "ts": "MAX_FILTERS" },

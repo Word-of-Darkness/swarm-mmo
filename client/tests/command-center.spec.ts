@@ -87,7 +87,7 @@ async function enterWithSubscription(page: Page): Promise<string> {
   await enterGame(page, { freshIdentity: true });
   const id = await makePayingPlayer(page);
   await openPanel(page);
-  await panel(page).getByRole("button", { name: /Rent · 100 credits/ }).click();
+  await panel(page).getByRole("button", { name: /Rent · 150 credits/ }).click();
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(panel(page).getByRole("button", { name: "Planets" })).toBeVisible({ timeout: 10000 });
   return id;
@@ -128,7 +128,7 @@ test.describe("Command Center", () => {
     await expect(panel(page).getByRole("button", { name: "Apply" })).toBeDisabled();
     await expect(panel(page).getByTestId("cc-lock-reason")).toContainText("Rent the Command Center");
 
-    const rent = panel(page).getByRole("button", { name: /Rent · 100 credits/ });
+    const rent = panel(page).getByRole("button", { name: /Rent · 150 credits/ });
     await expect(rent).toBeVisible({ timeout: 10000 });
     await rent.click();
     await page.getByRole("button", { name: "Confirm" }).click();
@@ -138,12 +138,12 @@ test.describe("Command Center", () => {
     await expect(panel(page).getByTestId("cc-lock-reason")).toHaveCount(0);
   });
 
-  test("rents a single day for 5 credits", async ({ page }) => {
+  test("rents a single day for 10 credits", async ({ page }) => {
     await enterGame(page, { freshIdentity: true });
     const id = await makePayingPlayer(page);
     await openPanel(page);
 
-    const rent = panel(page).getByRole("button", { name: /Rent · 5 credits/ });
+    const rent = panel(page).getByRole("button", { name: /Rent · 10 credits/ });
     await expect(rent).toBeVisible({ timeout: 10000 });
     await rent.click();
     await page.getByRole("button", { name: "Confirm" }).click();
@@ -152,7 +152,7 @@ test.describe("Command Center", () => {
     await expect(panel(page).getByRole("button", { name: "Apply" })).toBeEnabled();
 
     const priv = await querySql(`SELECT credits FROM player_private WHERE identity = x'${id}'`);
-    expect(Number(col(priv[0], "credits", 0))).toBe(1000 - 5);
+    expect(Number(col(priv[0], "credits", 0))).toBe(1000 - 10);
     const sub = await querySql(
       `SELECT expires_at FROM feature_subscription WHERE player_id = x'${id}'`
     );
@@ -337,7 +337,7 @@ test.describe("Command Center", () => {
 
     // A fresh player starts full: the stored pair is (0, 0), which reads as all of time
     // elapsed and clamps to CPU_MAX.
-    await expect(panel(page).getByTestId("cc-cpu-pool")).toContainText("6,000 / 6,000");
+    await expect(panel(page).getByTestId("cc-cpu-pool")).toContainText("10,000 / 10,000");
 
     const owned = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${id}'`);
     expect(owned.length).toBeGreaterThan(0);
@@ -355,7 +355,7 @@ test.describe("Command Center", () => {
         },
         { timeout: 15000 }
       )
-      .toBe(6000 - owned.length);
+      .toBe(10000 - owned.length);
   });
 
   test("names the shortfall and the wait when the pool is empty", async ({ page }) => {
@@ -1052,7 +1052,7 @@ test.describe("Command Center", () => {
 
     // Priced per changed planet, the same 1 CPU each Apply charges, and logged the same way.
     const cpu = await querySql(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
-    expect(Number(col(cpu[0], "cpu", 0))).toBe(6000 - owned.length);
+    expect(Number(col(cpu[0], "cpu", 0))).toBe(10000 - owned.length);
     const logs = await querySql(`SELECT log_type FROM game_log2 WHERE player_id = x'${id}'`);
     expect(logs.filter((r) => col(r, "log_type", 0) === "command")).toHaveLength(1);
 
@@ -1145,16 +1145,16 @@ test.describe("Command Center", () => {
 
     // Assert the rules and numbers, not the surrounding prose — pinning a phrase
     // makes this fail on an unrelated copy edit.
-    expect(html).toContain("100 credits for 30 days");
-    expect(html).toContain("5 credits for a single day");
+    expect(html).toContain("150 credits for 30 days");
+    expect(html).toContain("10 credits for a single day");
     expect(html).toContain("100 &times; level&sup2;");
     expect(html).toContain("100:1");
     expect(html).toContain("canonical");
 
     // CPU: the pool, the refill time, and the price of the dearest action.
-    expect(html).toContain("6,000");
-    expect(html).toContain("50 per minute");
-    expect(html).toContain("120 minutes");
+    expect(html).toContain("10,000");
+    expect(html).toContain("60 per minute");
+    expect(html).toContain("166 minutes");
     expect(html).toContain("30 CPU");
 
     // Schedules: the interval bounds.
@@ -1356,7 +1356,7 @@ test.describe("Command Center", () => {
     await page.locator(".side-panel button:has-text('✕')").click();
 
     await openPanel(page);
-    await panel(page).getByRole("button", { name: /Rent · 100 credits/ }).click();
+    await panel(page).getByRole("button", { name: /Rent · 150 credits/ }).click();
     await page.getByRole("button", { name: "Confirm" }).click();
     await expect(panel(page).getByRole("button", { name: "Planets" })).toBeVisible({ timeout: 10000 });
 

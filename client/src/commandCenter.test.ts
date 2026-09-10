@@ -8,7 +8,6 @@ import {
   THRESHOLD_MAX,
   CPU_MAX,
   CPU_REGEN_INTERVAL_MS,
-  CPU_REGEN_PER_MIN,
   queryLaunchKind,
   queryRelayKind,
   actionCpuCost,
@@ -917,9 +916,12 @@ describe("CPU", () => {
     expect(computeCpu(50, T0 + 5_000, T0)).toBe(50);
   });
 
-  it("fills in two hours, and 200 unclaimed planets is exactly a full pool", () => {
-    expect(CPU_MAX / CPU_REGEN_PER_MIN).toBe(120);
-    expect(commandCpuCost("send_nearest_neutral_planet", 200)).toBe(CPU_MAX);
+  it("regens one point per second, and 333 unclaimed planets fill a pool", () => {
+    expect(CPU_REGEN_INTERVAL_MS).toBe(1_000);
+    // The pool no longer divides evenly by the unclaimed-planet price, so 333 is the
+    // floor: one more would cost more than a full pool holds.
+    expect(commandCpuCost("send_nearest_neutral_planet", 333)).toBeLessThan(CPU_MAX);
+    expect(commandCpuCost("send_nearest_neutral_planet", 334)).toBeGreaterThan(CPU_MAX);
   });
 
   it("charges nothing for the client-only action", () => {

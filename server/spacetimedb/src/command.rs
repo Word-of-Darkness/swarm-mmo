@@ -292,9 +292,9 @@ pub(crate) fn filter_requires(op: u8) -> Option<u8> {
 /// The tiers: a flag or a cleared automation is bookkeeping and costs 1. A relay writes
 /// a standing order, so 2. A send launches probes now, so 5. Resolving an unclaimed
 /// target is expansion, the strongest thing the panel does, and costs 30 for a planet
-/// and 40 for a sun — 100 planets sending at unclaimed planets is exactly a full pool.
+/// and 40 for a sun — a full pool reaches 333 unclaimed planets.
 /// Aiming a whole empire at one player's planets is priced at double the unclaimed
-/// planet, 60, so a full pool is 50 of them.
+/// planet, 60, so a full pool covers 166 of them.
 ///
 /// Must mirror `ACTION_CPU_COST` in client/src/commandCenter.ts; shared/fixtures/cpu-costs.json
 /// fails the build if the two drift.

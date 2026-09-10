@@ -136,9 +136,9 @@ pub const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
 
 pub const UPGRADE_RESET_COST_CREDITS: u64 = 500;
 pub const SET_COLOR_COST_CREDITS: u64 = 50;
-pub const COMMAND_CENTER_COST_CREDITS: u64 = 100;
+pub const COMMAND_CENTER_COST_CREDITS: u64 = 150;
 pub const COMMAND_CENTER_PERIOD_DAYS: u64 = 30;
-pub const COMMAND_CENTER_DAY_COST_CREDITS: u64 = 5;
+pub const COMMAND_CENTER_DAY_COST_CREDITS: u64 = 10;
 pub const COMMAND_CENTER_DAY_PERIOD_DAYS: u64 = 1;
 pub const FEATURE_COMMAND_CENTER: u32 = 1;
 /// Keyed by animation id; id 0 is free. An unknown id falls back to `default` so a new skin
@@ -168,9 +168,9 @@ pub const METEORITE_SPAWN_INTERVAL_MINUTES: u64 = 20;
 //
 // The CPU pool, the query limits, and the per-transaction batch sizes.
 
-pub const CPU_MAX: u32 = 6000;
+pub const CPU_MAX: u32 = 10000;
 /// CPU_REGEN_INTERVAL_MS is a minute divided by this, derived in code on both sides.
-pub const CPU_REGEN_PER_MIN: u32 = 50;
+pub const CPU_REGEN_PER_MIN: u32 = 60;
 pub const COMMAND_MAX_FILTERS: usize = 8;
 pub const MAX_COMMAND_PRESETS: usize = 10;
 pub const MAX_PRESET_NAME_LENGTH: usize = 24;

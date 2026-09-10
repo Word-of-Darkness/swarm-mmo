@@ -283,18 +283,24 @@ export function balance(locale: Locale) {
     /** Command Center CPU: the pool, how fast it refills, and what actions cost. */
     cpuMax: n(CPU_MAX),
     cpuRegenPerMin: n(CPU_REGEN_PER_MIN),
-    /** Minutes from an empty pool to a full one. */
-    cpuFullMinutes: n(CPU_MAX / CPU_REGEN_PER_MIN),
+    /** Minutes from an empty pool to a full one. Floored: the pool does not divide
+     *  evenly by the regen rate for every balance value. */
+    cpuFullMinutes: n(Math.floor(CPU_MAX / CPU_REGEN_PER_MIN)),
     cpuCostFlag: n(ACTION_CPU_COST.set_upgrade_auto),
     cpuCostRelay: n(ACTION_CPU_COST.relay_nearest_sun),
     cpuCostSend: n(ACTION_CPU_COST.send_nearest_sun),
     cpuCostNeutralPlanet: n(ACTION_CPU_COST.send_nearest_neutral_planet),
     cpuCostNeutralSun: n(ACTION_CPU_COST.send_nearest_neutral_sun),
     cpuCostPlayerPlanet: n(ACTION_CPU_COST.send_nearest_player_planet),
-    /** Unclaimed planets one full pool takes. */
-    cpuNeutralPlanetsPerPool: n(CPU_MAX / ACTION_CPU_COST.send_nearest_neutral_planet),
-    /** A chosen player's planets one full pool takes. */
-    cpuPlayerPlanetsPerPool: n(CPU_MAX / ACTION_CPU_COST.send_nearest_player_planet),
+    /** Unclaimed planets one full pool takes. Floored: one more would cost more than a
+     *  full pool holds. */
+    cpuNeutralPlanetsPerPool: n(
+      Math.floor(CPU_MAX / ACTION_CPU_COST.send_nearest_neutral_planet)
+    ),
+    /** A chosen player's planets one full pool takes. Floored, same reason. */
+    cpuPlayerPlanetsPerPool: n(
+      Math.floor(CPU_MAX / ACTION_CPU_COST.send_nearest_player_planet)
+    ),
     referralReward: n(REFERRAL_REWARD_CREDITS),
     referralQualifyEnergy: n(REFERRAL_QUALIFY_TOTAL_ENERGY),
     /** Hours of holding one sun at prestige 0 that the bar above works out to. */

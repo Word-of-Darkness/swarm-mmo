@@ -807,11 +807,12 @@
     }
 
     #[test]
-    fn a_full_pool_is_two_hours_and_two_hundred_unclaimed_planets() {
+    fn regen_is_one_point_per_second_and_333_unclaimed_planets_fill_a_pool() {
         // The two balance claims the wiki states, pinned here so a constant change has to
-        // come past them.
-        assert_eq!(CPU_MAX / CPU_REGEN_PER_MIN, 120);
-        assert_eq!(200 * action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET), CPU_MAX);
+        // come past them. The pool no longer divides evenly by the unclaimed-planet
+        // price, so 333 is a floor, not an exact fill.
+        assert_eq!(CPU_REGEN_INTERVAL_MS, 1_000);
+        assert_eq!(CPU_MAX / action_cpu_cost(A_SEND_NEAREST_NEUTRAL_PLANET), 333);
     }
 
     #[test]

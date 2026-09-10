@@ -214,11 +214,11 @@ export const UPGRADE_RESET_COST_CREDITS: number = 500;
 
 export const SET_COLOR_COST_CREDITS: number = 50;
 
-export const COMMAND_CENTER_COST_CREDITS: number = 100;
+export const COMMAND_CENTER_COST_CREDITS: number = 150;
 
 export const COMMAND_CENTER_PERIOD_DAYS: number = 30;
 
-export const COMMAND_CENTER_DAY_COST_CREDITS: number = 5;
+export const COMMAND_CENTER_DAY_COST_CREDITS: number = 10;
 
 export const COMMAND_CENTER_DAY_PERIOD_DAYS: number = 1;
 
@@ -260,10 +260,10 @@ export const METEORITE_SPAWN_INTERVAL_MINUTES: number = 20;
 
 /** The CPU pool, the query limits, and the per-transaction batch sizes. */
 
-export const CPU_MAX: number = 6000;
+export const CPU_MAX: number = 10000;
 
 /** CPU_REGEN_INTERVAL_MS is a minute divided by this, derived in code on both sides. */
-export const CPU_REGEN_PER_MIN: number = 50;
+export const CPU_REGEN_PER_MIN: number = 60;
 
 export const MAX_FILTERS: number = 8;
 

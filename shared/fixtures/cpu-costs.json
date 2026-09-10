@@ -1,7 +1,7 @@
 {
-  "cpuMax": 6000,
-  "cpuRegenPerMin": 50,
-  "cpuRegenIntervalMs": 1200,
+  "cpuMax": 10000,
+  "cpuRegenPerMin": 60,
+  "cpuRegenIntervalMs": 1000,
   "actions": [
     {"id":"set_upgrade_auto","action":0,"cpu":1},
     {"id":"clear_upgrade_auto","action":1,"cpu":1},
