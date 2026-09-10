@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ANIMATIONS } from "./animations";
+import { ANIMATIONS, skinPrice } from "./animations";
+import { ANIMATION_COUNT, SKIN_PRICE_CREDITS } from "./balance.generated";
 
 /**
  * A `Path2D` that records nothing. The styles only ever build paths and hand them to the
@@ -86,5 +87,33 @@ describe("cosmetic skins batch their particles", () => {
       ANIMATIONS.find((a) => a.id === id)!.drawBody?.(ctx, 120, 120, 16, 500, "#0ff", 1234);
       expect(ctx.globalAlpha, `style ${id} left globalAlpha changed`).toBe(1);
     }
+  });
+});
+
+/**
+ * The registry is the client half of a contract with the server: `buy_skin` and
+ * `set_animation` accept an id below `ANIMATION_COUNT` and charge `skin_price_credits`,
+ * both of which are generated from shared/balance.json and know nothing about this file.
+ * Adding a style without its price entry is the failure that would not show up anywhere
+ * else: `skinPrice` would read `undefined`, the panel would offer it for 0, and the buy
+ * would then be charged the server's fallback price.
+ */
+describe("the skin registry matches what the server will sell", () => {
+  it("has one entry per animation the server accepts", () => {
+    expect(ANIMATIONS.length).toBe(ANIMATION_COUNT);
+    expect(ANIMATIONS.map((a) => a.id)).toEqual(ANIMATIONS.map((_, i) => i));
+  });
+
+  it("prices every buyable skin at the shared constant", () => {
+    for (const a of ANIMATIONS.slice(1)) {
+      expect(skinPrice(a.id), `skin ${a.id} (${a.label}) has no price`).toBeGreaterThan(0);
+      expect(skinPrice(a.id), `skin ${a.id} (${a.label}) is priced off the shared constant`).toBe(
+        SKIN_PRICE_CREDITS[a.id],
+      );
+    }
+  });
+
+  it("leaves id 0 free", () => {
+    expect(skinPrice(0)).toBe(0);
   });
 });

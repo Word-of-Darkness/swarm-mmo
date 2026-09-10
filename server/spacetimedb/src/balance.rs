@@ -149,10 +149,11 @@ pub fn skin_price_credits(key: u8) -> u64 {
         2 => 200,
         3 => 100,
         4 => 400,
+        5 => 600,
         _ => 400,
     }
 }
-pub const ANIMATION_COUNT: u8 = 5;
+pub const ANIMATION_COUNT: u8 = 6;
 pub const QUEST_REWARD_CREDITS: u64 = 10;
 pub const REFERRAL_REWARD_CREDITS: u64 = 100;
 pub const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = 1000;

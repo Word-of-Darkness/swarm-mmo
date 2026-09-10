@@ -419,6 +419,79 @@ function gyroHaloTransit(
   );
 }
 
+// --- Murmuration: a flock that bunches and thins as waves run around the body ---
+
+/**
+ * How many lobes the density wave carries around a body. Three reads as a flock being
+ * pulled about rather than as a ring pulsing in and out.
+ */
+const MURMUR_LOBES = 3;
+
+function murmurationBody(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  bodyR: number,
+  count: number,
+  color: string,
+  now: number,
+): void {
+  const numDots = Math.min(70, 6 + Math.floor(count / 5));
+  // Plateau the band width at the 500-probe size (see fireflyBody).
+  const spread = 6 + Math.min(count / 500, 1) * 22;
+  const drift = now * 0.0004;
+  const buckets = new Map<number, Path2D>();
+  for (let i = 0; i < numDots; i++) {
+    const seed = i * 31.7;
+    // The golden-ratio step keeps the dots from settling into spokes at any count.
+    const a = ((i * 2.399) % (Math.PI * 2)) + drift;
+    // Two waves running around the band at different rates. Where they agree the flock
+    // is pulled inward and packs together; where they cancel it spreads and thins.
+    const wave =
+      Math.sin(a * MURMUR_LOBES - now * 0.0011) * 0.5 + Math.sin(a * 2 + now * 0.0007) * 0.5;
+    const dist = bodyR + 5 + spread * (0.5 + wave * 0.45) + ((seed * 0.7) % 4);
+    const swirl = Math.sin(now * 0.0016 + seed) * 0.05;
+    const x = cx + Math.cos(a + swirl) * dist;
+    const y = cy + Math.sin(a + swirl) * dist;
+    const packed = (1 - wave) / 2;
+    addDot(bucket(buckets, 0.25 + packed * 0.75), x, y, 1.1 + packed * 0.9);
+  }
+  fillBuckets(ctx, buckets, color);
+}
+
+function murmurationTransit(
+  ctx: CanvasRenderingContext2D,
+  headX: number,
+  headY: number,
+  count: number,
+  color: string,
+  now: number,
+  isSuper: boolean,
+  angle: number,
+): void {
+  const numDots = Math.min(30, 5 + Math.floor(count / 10));
+  const len = isSuper ? 22 : 15;
+  const width = isSuper ? 9 : 6;
+  const ax = Math.cos(angle);
+  const ay = Math.sin(angle);
+  const buckets = new Map<number, Path2D>();
+  for (let i = 0; i < numDots; i++) {
+    const seed = i * 31.7;
+    // 0 at the head, 1 at the tail.
+    const u = (i + 0.5) / numDots;
+    // The swing runs down the tail rather than moving it as one piece, so the trail
+    // whips behind the swarm.
+    const swing = Math.sin(now * 0.006 - u * 3 + seed * 0.1);
+    const along = -u * len + Math.sin(now * 0.004 + seed) * 1.5;
+    const across = swing * width * (0.35 + u * 0.65) + ((seed * 0.37) % 2) - 1;
+    const x = headX + ax * along - ay * across;
+    const y = headY + ay * along + ax * across;
+    const alpha = Math.max(0.2, 1 - u * 0.7) * (0.6 + 0.4 * Math.abs(swing));
+    addDot(bucket(buckets, alpha), x, y, isSuper ? 2 : 1.3);
+  }
+  fillBuckets(ctx, buckets, color);
+}
+
 export const ANIMATIONS: Animation[] = [
   { id: 0, label: "None" },
   {
@@ -448,6 +521,13 @@ export const ANIMATIONS: Animation[] = [
     price: SKIN_PRICE_CREDITS[4],
     drawBody: gyroHaloBody,
     drawTransit: gyroHaloTransit,
+  },
+  {
+    id: 5,
+    label: "Murmuration",
+    price: SKIN_PRICE_CREDITS[5],
+    drawBody: murmurationBody,
+    drawTransit: murmurationTransit,
   },
 ];
 

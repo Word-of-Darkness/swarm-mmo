@@ -25,6 +25,7 @@ import {
 } from "./helpers/test-utils";
 import { col } from "./helpers/db";
 import { SKIN_PRICE_CREDITS } from "../src/balance.generated";
+import { ANIMATIONS, skinPrice } from "../src/animations";
 
 const EXPRESS = "http://127.0.0.1:8081";
 // Firefly. Cheap enough that a 500-credit grant covers it twice over, which is what the
@@ -98,6 +99,28 @@ async function enterVerified(page: Page, email: string): Promise<string> {
 }
 
 test.describe("Skins", () => {
+  test("every skin in the registry is listed at its price", async ({ page }) => {
+    // The panel builds this list from ANIMATIONS, so a style added there reaches players
+    // without any further wiring. What that also means is that a style added without a
+    // price entry would be offered for nothing, which is what this walks the whole list
+    // for rather than checking one row.
+    const identity = await enterVerified(page, "skinlist@test.swarm.game");
+    await grantCredits(identity, 100, "cs_skins_list");
+
+    await openCosmetics(page);
+    const panel = page.locator(".side-panel");
+    for (const a of ANIMATIONS) {
+      await expect(panel.filter({ hasText: a.label }).first()).toBeVisible({ timeout: 10000 });
+      if (a.id === 0) continue;
+      const price = skinPrice(a.id);
+      expect(price, `skin ${a.id} (${a.label}) is free client-side`).toBeGreaterThan(0);
+      await expect(
+        page.getByRole("button", { name: `Buy \u00b7 ${price}` }),
+        `no priced Buy button for ${a.label}`,
+      ).toBeVisible({ timeout: 10000 });
+    }
+  });
+
   test("buying a skin spends the credits and unlocks it, then Equip wears it", async ({ page }) => {
     const identity = await enterVerified(page, "skins@test.swarm.game");
     await grantCredits(identity, 500, "cs_skins_buy");

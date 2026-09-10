@@ -233,10 +233,11 @@ export const SKIN_PRICE_CREDITS: Readonly<Record<number, number>> = {
   2: 200,
   3: 100,
   4: 400,
+  5: 600,
 };
 export const SKIN_PRICE_CREDITS_DEFAULT: number = 400;
 
-export const ANIMATION_COUNT: number = 5;
+export const ANIMATION_COUNT: number = 6;
 
 export const QUEST_REWARD_CREDITS: number = 10;
 

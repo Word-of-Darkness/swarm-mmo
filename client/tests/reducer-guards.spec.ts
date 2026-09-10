@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, callAsPlayer, execSql, querySql } from "./helpers/test-utils";
 import { col, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
-import { upgradeCost, techStepCost, MAX_LEVEL } from "../src/constants";
+import { upgradeCost, techStepCost, MAX_LEVEL, ANIMATION_COUNT } from "../src/constants";
 
 /**
  * Reducer rejection paths, called over the HTTP endpoint as the browser's own identity.
@@ -28,7 +28,6 @@ import { upgradeCost, techStepCost, MAX_LEVEL } from "../src/constants";
 /** The numbers a reducer quotes back have to come from somewhere; assert against these. */
 const CHAT_MAX_LENGTH = 200;
 const ATTACK_AUTOMATION_THRESHOLD_MIN = 100;
-const ANIMATION_COUNT = 5;
 
 interface PlanetRow {
   id: number;
