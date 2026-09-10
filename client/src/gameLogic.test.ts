@@ -36,6 +36,7 @@ import {
   PLANET_RADIUS,
   SUN_BODY_RADIUS_PX,
   GALAXY_RADIUS,
+  GALAXY_MARGIN,
   GALAXY_SPAWN_MIN_RADIUS_FRAC,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   COLLAPSE_SUN_CONTROL_PCT,
@@ -987,10 +988,10 @@ describe("cluster-view chunking (§4d)", () => {
   });
 
   it("buffers at least a galaxy's width on every side", () => {
-    // GALAXY_MIN_SEPARATION is 2048 GU (2 * GALAXY_RADIUS + GALAXY_MARGIN), so a buffer of
-    // one galaxy spacing means a galaxy that scrolls into view was already subscribed.
+    // GALAXY_MIN_SEPARATION is 2 * GALAXY_RADIUS + GALAXY_MARGIN, so a buffer of one galaxy
+    // spacing means a galaxy that scrolls into view was already subscribed.
     const bufferGU = CHUNK_BUFFER * CLUSTER_CHUNK_SIZE;  // the floor, the worst case
-    expect(bufferGU).toBeGreaterThanOrEqual(2 * GALAXY_RADIUS + 1536);
+    expect(bufferGU).toBeGreaterThanOrEqual(2 * GALAXY_RADIUS + GALAXY_MARGIN);
   });
 
   it("snaps coarser than the planet-streaming view", () => {
@@ -1065,7 +1066,7 @@ describe("zoom level-of-detail thresholds", () => {
     // The view exists to answer "who owns which galaxy" at a glance, which needs many
     // galaxies on screen at once. Galaxy centres are GALAXY_MIN_SEPARATION apart, so at
     // MIN_ZOOM a 1920px screen has to span a good number of them.
-    const separationPx = (2 * GALAXY_RADIUS + 1536) * GRID_UNIT;
+    const separationPx = (2 * GALAXY_RADIUS + GALAXY_MARGIN) * GRID_UNIT;
     expect(1920 / (separationPx * MIN_ZOOM)).toBeGreaterThan(20);
   });
 
@@ -1081,7 +1082,7 @@ describe("zoom level-of-detail thresholds", () => {
 
     // And the view exists to compare galaxies, so more than a couple have to fit on a
     // 1920px screen the moment it takes over.
-    const separationPx = (2 * GALAXY_RADIUS + 1536) * GRID_UNIT;
+    const separationPx = (2 * GALAXY_RADIUS + GALAXY_MARGIN) * GRID_UNIT;
     expect(1920 / (separationPx * GALAXY_DISK_ZOOM)).toBeGreaterThan(3);
   });
 });

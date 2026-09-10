@@ -21,6 +21,11 @@
       "doc": "Galaxy geometry, the spawn ring, the border-toll decay, and the age at which a galaxy's black hole turns unstable.",
       "values": {
         "GALAXY_RADIUS": { "type": "i32", "value": 256 },
+        "GALAXY_MARGIN": {
+          "type": "i32",
+          "value": 512,
+          "note": "Empty gap in grid units between two galaxy disks, one galaxy diameter of void. GALAXY_MIN_SEPARATION = 2 * GALAXY_RADIUS + this, derived in code on both sides."
+        },
         "GALAXY_SPAWN_MIN_RADIUS_FRAC": {
           "type": "named",
           "value": 0.7071067811865476,

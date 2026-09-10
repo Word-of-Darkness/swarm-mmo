@@ -126,14 +126,14 @@ const BLACK_HOLE_CONSUMPTION_MAX_HOURS: u64 = 34 * BLACK_HOLE_CONSUMPTION_DOUBLI
 const BLACK_HOLE_INSTABILITY_WIKI_DAYS: [u32; 7] = balance::BLACK_HOLE_INSTABILITY_WIKI_DAYS;
 /// Planets a galaxy's disk holds, near enough. Only `full_disk_lifetime_days` reads it.
 const GALAXY_DISK_PLANET_ESTIMATE: u32 = balance::GALAXY_DISK_PLANET_ESTIMATE;
-/// Empty gap (grid units) between two galaxy disks — three galaxy diameters of void.
-/// Sized so `GALAXY_MIN_SEPARATION` lands at 4 diameters; see there.
-const GALAXY_MARGIN: i32 = 1536;
+/// Empty gap (grid units) between two galaxy disks — one galaxy diameter of void.
+/// Sized so `GALAXY_MIN_SEPARATION` lands at 2 diameters; see there.
+const GALAXY_MARGIN: i32 = balance::GALAXY_MARGIN;
 /// Minimum distance between two galaxy centers. Being `2*GALAXY_RADIUS + GALAXY_MARGIN`,
-/// it guarantees the disks never overlap (mirrors `SUN_MIN_SEPARATION`). At 2048 GU this
-/// is twice the old spacing: the void between galaxies is the main brake on intergalactic
-/// aggression, since travel time is linear in distance (~8.5 h at best rim speed) and a
-/// crossing swarm also pays the target galaxy's border toll at launch.
+/// it guarantees the disks never overlap (mirrors `SUN_MIN_SEPARATION`). At 1024 GU the
+/// void between galaxies is the main brake on intergalactic aggression, since travel time
+/// is linear in distance (~4 h 20 min at best rim speed) and a crossing swarm also pays
+/// the target galaxy's border toll at launch.
 const GALAXY_MIN_SEPARATION: i32 = 2 * GALAXY_RADIUS + GALAXY_MARGIN;
 /// A joining player triggers a brand-new galaxy when no existing galaxy has a smaller
 /// claimed fraction (`owned_fraction_of`) than this.
@@ -2309,7 +2309,7 @@ fn galaxy_has_spawn_room(ctx: &ReducerContext, galaxy_id: u64) -> bool {
 /// That is equivalent because every rejection radius is tiny next to the gap between galaxies:
 /// centres sit `GALAXY_MIN_SEPARATION` apart and every planet is within `GALAXY_RADIUS` of its
 /// own centre, so two planets in different galaxies are at least
-/// `GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS` = 1536 GU apart, against a
+/// `GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS` = 512 GU apart, against a
 /// `SPAWN_ENEMY_CLEAR_RADIUS` and a `PLAYER_SPAWN_SPACING` of a few dozen GU each
 /// (`galaxy_separation_exceeds_every_spawn_rejection_radius` holds the gap against both, so
 /// retuning either cannot quietly invalidate this). A foreign planet could

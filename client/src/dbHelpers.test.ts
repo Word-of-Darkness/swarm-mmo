@@ -6,7 +6,7 @@ function connWithGalaxies(rows: { galaxyId: bigint; centerX: number; centerY: nu
   return { db: { galaxy: { iter: () => rows } } } as unknown as DbConnection;
 }
 
-// GALAXY_MIN_SEPARATION is 2048, so these three sit as far apart as real ones do.
+// Spaced well beyond GALAXY_MIN_SEPARATION, so these three sit as far apart as real ones do.
 const GALAXIES = [
   { galaxyId: 1n, centerX: 0, centerY: 0 },
   { galaxyId: 2n, centerX: 3000, centerY: 0 },

@@ -16,6 +16,12 @@
 
 export const GALAXY_RADIUS: number = 256;
 
+/**
+ * Empty gap in grid units between two galaxy disks, one galaxy diameter of void.
+ * GALAXY_MIN_SEPARATION = 2 * GALAXY_RADIUS + this, derived in code on both sides.
+ */
+export const GALAXY_MARGIN: number = 512;
+
 /** 1/sqrt(2) makes the spawn ring exactly half the disk area. */
 export const GALAXY_SPAWN_MIN_RADIUS_FRAC: number = Math.SQRT1_2;
 

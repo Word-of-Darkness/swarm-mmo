@@ -14,6 +14,9 @@
 // black hole turns unstable.
 
 pub const GALAXY_RADIUS: i32 = 256;
+/// Empty gap in grid units between two galaxy disks, one galaxy diameter of void.
+/// GALAXY_MIN_SEPARATION = 2 * GALAXY_RADIUS + this, derived in code on both sides.
+pub const GALAXY_MARGIN: i32 = 512;
 /// 1/sqrt(2) makes the spawn ring exactly half the disk area.
 pub const GALAXY_SPAWN_MIN_RADIUS_FRAC: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// The _MS value both sides use is this times a day, derived in code.

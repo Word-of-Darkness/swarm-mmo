@@ -344,8 +344,8 @@ export const CHUNK_BUFFER = 2;
 // Chunk size for the galaxy-cluster view, where only suns and sun-swarms stream. The bounds
 // are a single box either way, so this does not change the query count — it sets how coarsely
 // the box snaps, i.e. how far the camera can drift before a re-subscription. A galaxy disk is
-// 2 x GALAXY_RADIUS = 512 GU across and centres sit GALAXY_MIN_SEPARATION = 2048 GU apart, so
-// one cluster chunk is about one galaxy's worth of empty space.
+// 2 x GALAXY_RADIUS = 512 GU across and centres sit GALAXY_MIN_SEPARATION = 1024 GU apart, so
+// one cluster chunk is exactly one galaxy's worth of empty space.
 export const CLUSTER_CHUNK_SIZE = 1024;
 
 export interface ChunkBounds {
