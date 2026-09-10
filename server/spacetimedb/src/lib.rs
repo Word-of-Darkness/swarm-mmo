@@ -3122,20 +3122,44 @@ fn effective_planet_attack_threshold(
     auto: &AttackAutomation,
     source_galaxy_id: u64,
 ) -> Option<u32> {
-    let target_galaxy_id = if auto.target_sun_id != 0 {
-        ctx.db.sun2().sun_id().find(auto.target_sun_id).map(|s| s.galaxy_id)
-    } else {
-        ctx.db.planet().planet_id().find(auto.target_planet_id).map(|p| p.galaxy_id)
-    };
     // A target that has vanished is not an unreachable border. Leave the threshold as
     // written so the firing path reaches its own "target gone" branch and deletes the row,
     // rather than silently parking an automation that can never resolve.
-    let Some(target_galaxy_id) = target_galaxy_id else { return Some(auto.threshold) };
-    let kind = if auto.target_sun_id == 0 { LaunchKind::PlanetPlanet } else { LaunchKind::PlanetSun };
+    //
+    // Three branches, matching the three setters exactly (`set_attack_automation`,
+    // `set_planet_sun_attack_automation`, `set_planet_base_attack_automation`) rather than
+    // the two this used to have. The base branch used to fall through to the planet arm,
+    // which reads `target_planet_id` — always 0 on a base-bound row — and so always priced
+    // one as an unreachable target. Priced here exactly as the setter prices it: a base
+    // outside every galaxy (the common case) pays no toll, via the same `galaxy_containing`
+    // this mirrors, not the generic "target gone" fallback above.
+    if auto.target_sun_id != 0 {
+        let Some(target_galaxy_id) = ctx.db.sun2().sun_id().find(auto.target_sun_id).map(|s| s.galaxy_id)
+        else {
+            return Some(auto.threshold);
+        };
+        return relay_firing_threshold(
+            LaunchKind::PlanetSun, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id),
+        );
+    }
+    if auto.target_base_id != 0 {
+        let Some(base) = ctx.db.base().base_id().find(auto.target_base_id) else {
+            return Some(auto.threshold);
+        };
+        let raw_toll = galaxy_containing(ctx, base.position_x, base.position_y)
+            .map_or(0, |g| border_toll(ctx, source_galaxy_id, g));
+        return relay_firing_threshold(LaunchKind::PlanetSun, auto.threshold, raw_toll);
+    }
     // Planet→planet converts nothing and its setter already refuses anything under the
     // range's floor, so the raise is a no-op there and the call only decides whether the
     // border can be crossed at all.
-    relay_firing_threshold(kind, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id))
+    let Some(target_galaxy_id) = ctx.db.planet().planet_id().find(auto.target_planet_id).map(|p| p.galaxy_id)
+    else {
+        return Some(auto.threshold);
+    };
+    relay_firing_threshold(
+        LaunchKind::PlanetPlanet, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id),
+    )
 }
 
 /// What every launch path says when `border_toll` comes back at 100. One string rather
@@ -8753,6 +8777,8 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         // only once it next reaches its threshold.
         let target_gone = if auto.target_sun_id != 0 {
             ctx.db.sun2().sun_id().find(auto.target_sun_id).is_none()
+        } else if auto.target_base_id != 0 {
+            ctx.db.base().base_id().find(auto.target_base_id).is_none()
         } else {
             ctx.db.planet().planet_id().find(auto.target_planet_id).is_none()
         };
