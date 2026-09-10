@@ -4441,6 +4441,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           });
         }
       }
+      // Test hook in the same style as `__diskLabels`: canvas text isn't readable through
+      // a DOM selector, so expose what is currently drawn for Playwright to poll.
+      (window as unknown as { __flashText?: string }).__flashText = flashRef.current?.text;
 
       ctx.restore(); // world transform
       for (const block of overlayBlocks) drawOverlayBlock(ctx, block, lw, lh);
@@ -6100,7 +6103,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           confirmLabel={t("canvas.raiseBaseConfirm")}
           onConfirm={() => {
             if (!requireConnection()) return;
-            conn.reducers.raiseBase({ targetX: raisePrompt.x, targetY: raisePrompt.y });
+            const wx = raisePrompt.x * GRID_UNIT;
+            const wy = raisePrompt.y * GRID_UNIT;
+            conn.reducers
+              .raiseBase({ targetX: raisePrompt.x, targetY: raisePrompt.y })
+              .catch((err: unknown) => {
+                showFlash(err instanceof Error ? err.message : String(err), wx, wy);
+              });
             setRaisePrompt(null);
           }}
           onCancel={() => setRaisePrompt(null)}

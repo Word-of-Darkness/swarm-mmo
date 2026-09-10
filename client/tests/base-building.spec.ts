@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, callAsPlayer, querySql, execSql } from "./helpers/test-utils";
+import { enterGame, callAsPlayer, focusPlayer, querySql, execSql } from "./helpers/test-utils";
 import { col, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 import { BASE_NEUTRAL_GARRISON, SUPERPROBE_COST } from "../src/balance.generated";
-import { baseUpgradeCost } from "../src/constants";
+import { baseUpgradeCost, GRID_UNIT } from "../src/constants";
 
 /**
  * Bases: the one body a player builds rather than finds.
@@ -133,6 +133,69 @@ test.describe("Bases", () => {
 
     const err = await callAsPlayer(page, "raise_base", [deepSpaceCell(3).x, deepSpaceCell(3).y]);
     expect(err).toContain("unclaimed");
+  });
+
+  test("the canvas shows the refusal, not silence, when a second raise is attempted", async ({ page }) => {
+    // The reducer-level refusal above is the rule; this is the client actually telling the
+    // player about it. `raiseBase`'s onConfirm used to fire the reducer and close the dialog
+    // without looking at the result, so a refused second raise looked identical to a
+    // successful one. Drives the real drag-drop-confirm gesture rather than `callAsPlayer`,
+    // and reads the refusal back through `window.__flashText`, the canvas-text test hook
+    // (`window.__diskLabels` is the existing example of the same pattern) since the flash is
+    // drawn on the canvas and unreachable through a DOM selector.
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(String(e)));
+
+    await enterGame(page, { freshIdentity: true });
+    const me = await identityOf(page);
+    const home = await querySql(`SELECT position_x, position_y FROM planet WHERE owner_key = 0x${me}`);
+    expect(home.length, "player owns no planet").toBeGreaterThan(0);
+    const hx = Number(col(home[0], "position_x", 0));
+    const hy = Number(col(home[0], "position_y", 1));
+
+    await focusPlayer(page);
+    const box = (await page.locator("canvas").boundingBox())!;
+    const source = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    // Bounded by how far the drag can actually travel and stay on the canvas, unlike
+    // `freeCellNear` elsewhere in this file: a cell offset turns into that many `GRID_UNIT`
+    // screen pixels, and a drop outside the canvas element does not land on the map.
+    const maxCellOffset = Math.max(1, Math.floor((box.width / 2 - 40) / GRID_UNIT));
+    const nearbyFreeCell = async (fromX: number) => {
+      for (let x = fromX + 1; x <= hx + maxCellOffset; x++) {
+        const taken =
+          (await querySql(`SELECT planet_id FROM planet WHERE position_x = ${x} AND position_y = ${hy}`)).length +
+          (await querySql(`SELECT sun_id FROM sun2 WHERE position_x = ${x} AND position_y = ${hy}`)).length +
+          (await querySql(`SELECT base_id FROM base WHERE position_x = ${x} AND position_y = ${hy}`)).length;
+        if (taken === 0) return x;
+      }
+      throw new Error("no free cell within drag range of home");
+    };
+    const firstCellX = await nearbyFreeCell(hx);
+    const secondCellX = await nearbyFreeCell(firstCellX);
+
+    const raiseAt = async (cellX: number) => {
+      await page.mouse.move(source.x, source.y);
+      await page.mouse.down();
+      // Several steps, not one jump: the drop needs to clear the click threshold or it
+      // opens the source planet's own menu instead of dropping on the target cell.
+      await page.mouse.move(source.x + (cellX - hx) * GRID_UNIT, source.y, { steps: 8 });
+      await page.mouse.up();
+      await page.getByRole("button", { name: "Raise", exact: true }).click();
+    };
+
+    await raiseAt(firstCellX);
+    await expect
+      .poll(async () => (await bases()).filter((r) => Number(col(r, "position_x", 4)) === firstCellX).length, { timeout: 15000 })
+      .toBe(1);
+
+    await raiseAt(secondCellX);
+    await expect
+      .poll(async () => page.evaluate(() => (window as unknown as { __flashText?: string }).__flashText), { timeout: 5000 })
+      .toContain("unclaimed");
+    // And it must not have landed: the refused raise creates no second base row.
+    expect((await bases()).filter((r) => Number(col(r, "position_x", 4)) === secondCellX).length).toBe(0);
+
+    expect(pageErrors, `unhandled rejection reached the page: ${pageErrors.join(", ")}`).toEqual([]);
   });
 
   test("raising is refused on a cell that is already taken", async ({ page }) => {
