@@ -10,7 +10,7 @@
 // different set of suns for a different access pattern.
 import { DbConnection } from "./generated";
 import type { Identity } from "spacetimedb";
-import type { Base, Meteorite } from "./generated/types";
+import type { Base, BlackHole, Meteorite } from "./generated/types";
 import {
   PRODUCTION_INTERVAL_MS,
   SUN_RADIUS,
@@ -63,8 +63,11 @@ export interface BodyData {
   soloSuns: Map<string, Array<{ x: number; y: number }>>;
   /** "posX,posY" -> planet owner hex (null if unowned). For zoomed-out maps. */
   planetOwnerHexByPos: Map<string, string | null>;
-  /** planet id -> grid position, level and galaxy. Replaces the SDK's O(n) `find()`. */
-  planetById: Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>;
+  /** planet id -> grid position, level, galaxy and owner. Replaces the SDK's O(n) `find()`.
+   *  Carries `ownerHex` for the same reason `sunById` does: a consumer resolving a planet
+   *  id (`movements.ts`'s target-owner lookup, in particular) needs the owner and nothing
+   *  else, and re-deriving it from a second lookup would defeat the point of this map. */
+  planetById: Map<bigint, { x: number; y: number; level: number; galaxyId: bigint; ownerHex: string | null }>;
   /** "posX,posY" -> sun owner hex (null if unowned). For zoomed-out maps. */
   sunOwnerHexByPos: Map<string, string | null>;
   /** sun id -> grid position, owner hex and galaxy. Replaces the SDK's O(n) `find()`. */
@@ -83,6 +86,11 @@ export interface BodyData {
    */
   baseByPos: Map<string, Base>;
   baseById: Map<bigint, Base>;
+  /** galaxy id -> black hole. A black hole's identity is the galaxy it sits in, and the
+   *  table is subscribed whole, so this is complete regardless of viewport. Replaces the
+   *  SDK's O(n) `find()` in the two draw passes that resolve a relay's black-hole target
+   *  and in `movements.ts`'s target-owner lookup. */
+  blackHoleById: Map<bigint, BlackHole>;
 }
 
 /** The two sections together, as the draw passes and input handlers consume them. */
@@ -171,10 +179,11 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
   // and by the selection/automation passes, which would otherwise call the SDK's
   // `find()` — a linear scan with a `deepEqual` per row — once per entity per frame.
   const planetOwnerHexByPos = new Map<string, string | null>();
-  const planetById = new Map<bigint, { x: number; y: number; level: number; galaxyId: bigint }>();
+  const planetById = new Map<bigint, { x: number; y: number; level: number; galaxyId: bigint; ownerHex: string | null }>();
   for (const p of conn.db.planet.iter()) {
-    planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, hexOfOrNull(p.ownerId));
-    planetById.set(p.planetId, { x: p.positionX, y: p.positionY, level: p.level, galaxyId: p.galaxyId });
+    const ownerHex = hexOfOrNull(p.ownerId);
+    planetOwnerHexByPos.set(`${p.positionX},${p.positionY}`, ownerHex);
+    planetById.set(p.planetId, { x: p.positionX, y: p.positionY, level: p.level, galaxyId: p.galaxyId, ownerHex });
   }
 
   // Meteorites are subscribed whole, so this map is complete even for planets
@@ -193,9 +202,14 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
     baseById.set(b.baseId, b);
   }
 
+  const blackHoleById = new Map<bigint, BlackHole>();
+  for (const bh of conn.db.black_hole.iter()) {
+    blackHoleById.set(bh.galaxyId, bh);
+  }
+
   return {
     clanSuns, soloSuns, planetOwnerHexByPos, planetById,
-    sunOwnerHexByPos, sunById, meteoriteById, meteoriteByPos, baseByPos, baseById,
+    sunOwnerHexByPos, sunById, meteoriteById, meteoriteByPos, baseByPos, baseById, blackHoleById,
   };
 }
 
