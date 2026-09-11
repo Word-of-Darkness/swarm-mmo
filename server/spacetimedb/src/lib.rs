@@ -6912,7 +6912,12 @@ player_reducer!(
     pub fn upgrade_base(base_id: u64) => upgrade_base_as
 );
 
-fn upgrade_base_as(ctx: &ReducerContext, sender: Identity, base_id: u64) -> Result<(), String> {
+/// Shared logic for upgrading a base. Split out of `upgrade_base_as` so the Command
+/// Center's `apply_base_action` applies exactly this and not a second copy of it — the
+/// same reasoning that splits `do_upgrade_planet` from `upgrade_planet_as`.
+// Deliberately NOT gated by `allow_action`, for the reason `do_upgrade_planet` states: the
+// gate belongs only in the `#[reducer]` entry point.
+fn do_upgrade_base(ctx: &ReducerContext, sender: Identity, base_id: u64) -> Result<(), String> {
     // Settle first: the drain up to now is owed energy at the OLD level, and the upgrade
     // must not backdate the new rate over time the base spent at the old one.
     settle_base(ctx, base_id);
@@ -6933,6 +6938,11 @@ fn upgrade_base_as(ctx: &ReducerContext, sender: Identity, base_id: u64) -> Resu
         level: base.level + 1,
         ..base
     });
+    Ok(())
+}
+
+fn upgrade_base_as(ctx: &ReducerContext, sender: Identity, base_id: u64) -> Result<(), String> {
+    do_upgrade_base(ctx, sender, base_id)?;
     touch_active(ctx, sender);
     Ok(())
 }

@@ -54,6 +54,29 @@ async function grantPlanets(id: string, count: number, garrison: number): Promis
   return res.ok ? "" : await res.text();
 }
 
+/** A cell far from any galaxy, so a raised base cannot collide with anything generated.
+ *  Offset per run: the suite shares one world and never resets it, so a fixed cell would
+ *  make a retry collide with a base its own earlier attempt left behind. Mirrors
+ *  `deepSpaceCell` in base-building.spec.ts. */
+const BASE_RUN_OFFSET = Math.floor(Math.random() * 100000) * 20;
+function farCell(n: number): { x: number; y: number } {
+  return { x: 800000 + BASE_RUN_OFFSET + n * 5, y: 800000 };
+}
+
+/** Raise a base at a cell nothing else occupies and hand it to `id` with `garrison`
+ *  super-probes standing, the way a capture would. Returns the new base's id. */
+async function raiseAndGrantBase(page: Page, id: string, garrison: number, n: number): Promise<number> {
+  const cell = farCell(n);
+  expect(await callAsPlayer(page, "raise_base", [cell.x, cell.y])).toBe("");
+  const rows = await querySql(
+    `SELECT base_id FROM base WHERE position_x = ${cell.x} AND position_y = ${cell.y}`
+  );
+  expect(rows.length, "raise_base reported success but added no row").toBe(1);
+  const baseId = Number(col(rows[0], "base_id", 0));
+  expect(await callAsOwner("grant_base", [baseId, id, garrison])).toBe("");
+  return baseId;
+}
+
 /** Give the signed-in guest a verified account with credits, the way a purchase would. */
 async function makePayingPlayer(page: Page): Promise<string> {
   const id = await identityOf(page);
@@ -645,7 +668,7 @@ test.describe("Command Center", () => {
     await panel(page).getByRole("button", { name: "Add filter" }).click();
     await panel(page).getByLabel("Choose a filter").selectOption("within_radius");
 
-    for (const subject of ["Planets", "Suns", "Black holes"]) {
+    for (const subject of ["Planets", "Suns", "Black holes", "Bases"]) {
       await panel(page).getByRole("button", { name: subject, exact: true }).click();
       await panel(page).getByLabel("Action").selectOption("select_on_map");
       await panel(page).getByLabel("Preset name").fill(`map ${subject}`);
@@ -1325,7 +1348,7 @@ test.describe("Command Center", () => {
     await expect(panel(page).getByText(`1 / ${pages}`, { exact: true })).toBeVisible();
   });
 
-  test("the level column belongs to planets alone", async ({ page }) => {
+  test("the level column belongs to the bodies that have one", async ({ page }) => {
     const id = await enterWithSubscription(page);
     await grantPlanets(id, 3, 500);
     await expect(matchRows(page).first()).toBeVisible({ timeout: 15000 });
@@ -1338,6 +1361,43 @@ test.describe("Command Center", () => {
     await expect(panel(page).getByTestId("cc-sort-id")).toBeVisible();
     await expect(panel(page).getByTestId("cc-sort-level")).toHaveCount(0);
     await expect(panel(page).getByTestId("cc-sort-probes")).toHaveAttribute("data-sort-dir", "desc");
+
+    // A base has a real level, just like a planet, unlike a black hole or a sun. It is the
+    // second and only other subject that keeps the column.
+    await raiseAndGrantBase(page, id, 500, 0);
+    await panel(page).getByRole("button", { name: "Bases", exact: true }).click();
+    await expect(matchRows(page).first()).toBeVisible({ timeout: 15000 });
+    await expect(panel(page).getByTestId("cc-sort-level")).toBeVisible();
+  });
+
+  test("upgrades a base through the panel like any other subject", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    // Enough to clear the level-1 cost (100 super-probes) with room to spare.
+    const baseId = await raiseAndGrantBase(page, id, 500, 1);
+
+    await panel(page).getByRole("button", { name: "Bases", exact: true }).click();
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("owner_mine");
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("can_upgrade");
+    // Every other base in the world is either not the caller's or not affordable, so this
+    // one granted base is the only match.
+    await expect(matchRows(page), "the query matched something other than the granted base")
+      .toHaveCount(1, { timeout: 15000 });
+
+    await panel(page).getByLabel("Action").selectOption("upgrade_base_once");
+    const apply = panel(page).getByRole("button", { name: "Apply" });
+    await expect(apply).toBeEnabled({ timeout: 10000 });
+    await apply.click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect
+      .poll(
+        async () =>
+          Number(col((await querySql(`SELECT level FROM base WHERE base_id = ${baseId}`))[0], "level", 0)),
+        { timeout: 15000 }
+      )
+      .toBe(2);
   });
 
   test("Use map selection sets the picked target the action fires at", async ({ page }) => {

@@ -333,6 +333,7 @@ export const SCHEDULE_STATUS_INVALID: number = 5;
 export const SUBJECT_PLANET: number = 0;
 export const SUBJECT_SUN: number = 1;
 export const SUBJECT_BLACK_HOLE: number = 2;
+export const SUBJECT_BASE: number = 3;
 
 // ── filter ─────────────────────────────────────────────────────────────────────
 
@@ -395,6 +396,8 @@ export const A_CLEAR_RELAY: number = 22;
 export const A_SEND_BLACK_HOLE: number = 23;
 export const A_SEND_PICKED_SUN: number = 24;
 export const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: number = 25;
+export const A_UPGRADE_BASE_ONCE: number = 30;
+export const A_UPGRADE_BASE_MAX: number = 31;
 export const A_SELECT_ON_MAP: number = 60;
 
 /**
@@ -420,6 +423,8 @@ export const ACTION_CPU_COST: Readonly<Record<string, number>> = {
   send_black_hole: 5,
   send_picked_sun: 5,
   send_nearest_neutral_sun_from_sun: 40,
+  upgrade_base_once: 1,
+  upgrade_base_max: 2,
 };
 
 // ── bulkKind ─────────────────────────────────────────────────────────────────────

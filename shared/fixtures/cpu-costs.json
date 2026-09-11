@@ -20,6 +20,8 @@
     {"id":"clear_relay","action":22,"cpu":1},
     {"id":"send_black_hole","action":23,"cpu":5},
     {"id":"send_picked_sun","action":24,"cpu":5},
-    {"id":"send_nearest_neutral_sun_from_sun","action":25,"cpu":40}
+    {"id":"send_nearest_neutral_sun_from_sun","action":25,"cpu":40},
+    {"id":"upgrade_base_once","action":30,"cpu":1},
+    {"id":"upgrade_base_max","action":31,"cpu":2}
   ]
 }

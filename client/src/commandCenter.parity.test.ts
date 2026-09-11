@@ -27,6 +27,8 @@ interface OutcomeRow {
   nearestTarget: number;
   payloadFloor: number;
   thresholdFloor: number;
+  /** Raw `OWNER_REL_*` (0 mine, 1 neutral, 2 hostile), as the Rust generator writes it. */
+  ownerRel: number;
   expect: "change" | "noop" | "under-floor";
 }
 
@@ -70,7 +72,7 @@ function factsOf(r: OutcomeRow): BodyFacts {
     autoThreshold: r.autoThreshold,
     nearFriendlySun: false,
     underAttack: false,
-    ownerRel: "mine",
+    ownerRel: (["mine", "neutral", "hostile"] as const)[r.ownerRel],
     nearbyPlanets: 0,
     sunControlPct: 0,
     collapseReady: false,

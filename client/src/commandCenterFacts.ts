@@ -8,8 +8,9 @@
 // ally's sun that is off-screen cannot be seen. The server re-derives everything
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
-import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet, tollAtNavigation, upgradeCostAtTerraforming } from "./constants";
+import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet, tollAtNavigation, upgradeCostAtTerraforming, baseUpgradeCost } from "./constants";
 import { computeProbes, countGalaxySunControl, galaxyLossPct, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
+import { baseSuperprobesNow } from "./derivedData";
 import { getAllianceHexes } from "./dbHelpers";
 import { hexOf, hexOfOrNull } from "./identityHex";
 import {
@@ -143,6 +144,10 @@ export function collectBodies(
   const allyHexes = getAllianceHexes(conn, myIdentity);
 
   if (subject === "blackhole") return collectBlackHoles(conn, myIdentity, allyHexes, needs);
+  // Placed above the friendly-sun / picked-target setup below, the same way the
+  // black-hole early-return already sits above it: a base query never reads either, so
+  // it should not pay for building them.
+  if (subject === "base") return collectBases(conn, myIdentity, now);
 
   // Suns owned by the player or a clan-mate, which is what "friendly" means for
   // both the proximity bonus and the relay target.
@@ -435,6 +440,51 @@ function collectBlackHoles(
       collapseReady,
       nearestTarget: 0n,
       // Black holes take no action, so no floor applies.
+      payloadFloor: 0,
+      thresholdFloor: 0,
+    });
+  }
+  return out;
+}
+
+/**
+ * Every base in the world, not only the caller's, the way `collectBlackHoles` already
+ * covers every black hole — mirror of the server's `base_facts`.
+ *
+ * `probes` comes from the live-drain projection `baseSuperprobesNow`, not the stored
+ * column: a base's garrison drains between the server's 30 s maintenance sweeps, the same
+ * reason `BaseRadialMenu` reads it this way rather than off the row directly.
+ */
+function collectBases(conn: DbConnection, myIdentity: string, now: number): BodyFacts[] {
+  const out: BodyFacts[] = [];
+  for (const base of conn.db.base.iter()) {
+    const ownerHex = hexOfOrNull(base.ownerId) ?? null;
+    const ownerRel: BodyFacts["ownerRel"] =
+      ownerHex === null ? "neutral" : ownerHex === myIdentity ? "mine" : "hostile";
+    out.push({
+      id: base.baseId,
+      probes: baseSuperprobesNow(base, now),
+      level: base.level,
+      // A base has no galaxy: see `Base`'s own doc comment server-side. The `in_galaxy`
+      // filter is excluded for this subject, so this value is never read.
+      galaxyId: 0n,
+      x: base.positionX,
+      y: base.positionY,
+      upgradeCost: base.level >= MAX_LEVEL ? 0 : baseUpgradeCost(base.level),
+      // No tech, no relay, no launch reaches a base: everything below but `ownerRel` is
+      // the tier-agnostic value a base never reads.
+      hasUpgradeAuto: false,
+      hasAttackAuto: false,
+      autoTargetId: 0n,
+      autoTargetTier: "same",
+      autoThreshold: 0,
+      nearFriendlySun: false,
+      underAttack: false,
+      ownerRel,
+      nearbyPlanets: 0,
+      sunControlPct: 0,
+      collapseReady: false,
+      nearestTarget: 0n,
       payloadFloor: 0,
       thresholdFloor: 0,
     });

@@ -218,6 +218,7 @@ pub const SCHEDULE_STATUS_INVALID: u8 = 5;
 pub const SUBJECT_PLANET: u8 = 0;
 pub const SUBJECT_SUN: u8 = 1;
 pub const SUBJECT_BLACK_HOLE: u8 = 2;
+pub const SUBJECT_BASE: u8 = 3;
 
 // ── filter ────────────────────────────────────────────────────────────────
 //
@@ -278,12 +279,14 @@ pub const A_CLEAR_RELAY: u8 = 22;
 pub const A_SEND_BLACK_HOLE: u8 = 23;
 pub const A_SEND_PICKED_SUN: u8 = 24;
 pub const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = 25;
+pub const A_UPGRADE_BASE_ONCE: u8 = 30;
+pub const A_UPGRADE_BASE_MAX: u8 = 31;
 pub const A_SELECT_ON_MAP: u8 = 60;
 
 /// Every priced action: its id in the client registry, its wire op, and the CPU one body costs.
 /// `action_cpu_cost` in lib.rs reads it, and the client's `ACTION_CPU_COST` is generated from
 /// the same rows.
-pub const ACTION_CPU_COSTS: [(&str, u8, u32); 18] = [
+pub const ACTION_CPU_COSTS: [(&str, u8, u32); 20] = [
     ("set_upgrade_auto", 0, 1),
     ("clear_upgrade_auto", 1, 1),
     ("upgrade_once", 2, 1),
@@ -302,6 +305,8 @@ pub const ACTION_CPU_COSTS: [(&str, u8, u32); 18] = [
     ("send_black_hole", 23, 5),
     ("send_picked_sun", 24, 5),
     ("send_nearest_neutral_sun_from_sun", 25, 40),
+    ("upgrade_base_once", 30, 1),
+    ("upgrade_base_max", 31, 2),
 ];
 
 // ── bulkKind ──────────────────────────────────────────────────────────────

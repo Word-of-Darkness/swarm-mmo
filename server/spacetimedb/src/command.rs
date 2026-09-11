@@ -25,6 +25,11 @@ use crate::*;
 pub(crate) const SUBJECT_PLANET: u8 = balance::SUBJECT_PLANET;
 pub(crate) const SUBJECT_SUN: u8 = balance::SUBJECT_SUN;
 pub(crate) const SUBJECT_BLACK_HOLE: u8 = balance::SUBJECT_BLACK_HOLE;
+/// Every base in the world, not only the caller's, the way the black hole subject already
+/// works: an unclaimed base is a prize any player might want to find, so "show me one"
+/// is as much the point as "upgrade mine". `BodyFacts.owner_rel` is what tells the two
+/// apart per body.
+pub(crate) const SUBJECT_BASE: u8 = balance::SUBJECT_BASE;
 
 // Filter ops. Ids are wire format: never renumber, only append.
 pub(crate) const F_PROBES_GT: u8 = balance::F_PROBES_GT;
@@ -80,6 +85,10 @@ pub(crate) const A_CLEAR_RELAY: u8 = balance::A_CLEAR_RELAY;
 pub(crate) const A_SEND_BLACK_HOLE: u8 = balance::A_SEND_BLACK_HOLE;
 pub(crate) const A_SEND_PICKED_SUN: u8 = balance::A_SEND_PICKED_SUN;
 pub(crate) const A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN: u8 = balance::A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN;
+/// A base cannot launch and carries no automation of its own, so upgrading is the only
+/// thing left to offer it: one level, or as far as the garrison affords.
+pub(crate) const A_UPGRADE_BASE_ONCE: u8 = balance::A_UPGRADE_BASE_ONCE;
+pub(crate) const A_UPGRADE_BASE_MAX: u8 = balance::A_UPGRADE_BASE_MAX;
 /// Hands the matched set to the caller's map selection. Nothing to run here, but it needs
 /// an op because `save_command_preset` stores the action a player picked, and this is the
 /// one action every subject offers.
@@ -255,11 +264,21 @@ pub(crate) fn filter_arity(op: u8) -> Option<usize> {
 
 pub(crate) fn filter_allows_subject(op: u8, subject: u8) -> bool {
     match op {
-        // Every subject has a garrison and lives in a galaxy at a position.
-        F_PROBES_GT | F_PROBES_LT | F_IN_GALAXY | F_WITHIN_RADIUS => true,
-        // Levels, upgrade automation and sun proximity are planet-only concepts.
+        // Every subject has a garrison and a position.
+        F_PROBES_GT | F_PROBES_LT | F_WITHIN_RADIUS => true,
+        // The one position filter a base cannot answer: `Base` has no `galaxy_id`, by
+        // design — a base belongs to no galaxy and outlives the one it stands in. Its
+        // `galaxy_id` fact would silently flip to 0 the moment a galaxy it happens to sit
+        // inside is destroyed, with no event and no row change, so this is excluded rather
+        // than resolved geometrically; `F_WITHIN_RADIUS` already says what a player means
+        // by "bases near this galaxy" without pretending a base belongs to one.
+        F_IN_GALAXY => subject != SUBJECT_BASE,
+        // Levels and the upgrade price: planets and bases both have them.
         F_LEVEL_GT | F_LEVEL_LT | F_LEVEL_EQ | F_MAX_LEVEL | F_NOT_MAX_LEVEL
-        | F_CAN_UPGRADE | F_HAS_UPGRADE_AUTO | F_NO_UPGRADE_AUTO
+        | F_CAN_UPGRADE => subject == SUBJECT_PLANET || subject == SUBJECT_BASE,
+        // Upgrade automation, sun proximity and "idle" stay planet-only: no tech reaches
+        // a base and it carries no automation of its own.
+        F_HAS_UPGRADE_AUTO | F_NO_UPGRADE_AUTO
         | F_NEAR_FRIENDLY_SUN | F_NOT_NEAR_FRIENDLY_SUN
         | F_NO_AUTOMATION => subject == SUBJECT_PLANET,
         // Planets and suns both launch from automation and can be attacked.
@@ -267,9 +286,11 @@ pub(crate) fn filter_allows_subject(op: u8, subject: u8) -> bool {
         | F_AUTO_TARGETS_UPPER_TIER | F_AUTO_THRESHOLD_GT | F_AUTO_THRESHOLD_LT
         | F_UNDER_ATTACK => subject == SUBJECT_PLANET || subject == SUBJECT_SUN,
         F_PLANETS_IN_RADIUS_GT => subject == SUBJECT_SUN,
-        // The black hole is the only subject that lists bodies the caller may not own.
-        F_OWNER_MINE | F_OWNER_NEUTRAL | F_OWNER_HOSTILE | F_COLLAPSE_READY
-        | F_SUN_CONTROL_GTE => subject == SUBJECT_BLACK_HOLE,
+        // The black hole and base subjects are the only ones that list bodies the caller
+        // may not own.
+        F_OWNER_MINE | F_OWNER_NEUTRAL | F_OWNER_HOSTILE =>
+            subject == SUBJECT_BLACK_HOLE || subject == SUBJECT_BASE,
+        F_COLLAPSE_READY | F_SUN_CONTROL_GTE => subject == SUBJECT_BLACK_HOLE,
         _ => false,
     }
 }
@@ -340,6 +361,7 @@ pub(crate) fn action_allows_subject(action: u8, subject: u8) -> bool {
         | A_SEND_NEAREST_NEUTRAL_SUN | A_SEND_NEAREST_PLAYER_PLANET => subject == SUBJECT_PLANET,
         A_RELAY_BLACK_HOLE | A_RELAY_PICKED_SUN | A_CLEAR_RELAY | A_SEND_BLACK_HOLE
         | A_SEND_PICKED_SUN | A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN => subject == SUBJECT_SUN,
+        A_UPGRADE_BASE_ONCE | A_UPGRADE_BASE_MAX => subject == SUBJECT_BASE,
         // Selecting is not a write, so every subject takes it. Black holes have no
         // bulk action beyond it: you hold a handful, and collapsing a galaxy stays a
         // deliberate per-galaxy click. `run_command` still refuses this op — it is
@@ -525,6 +547,15 @@ pub(crate) fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
             noop(b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
         }
         A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
+        // Unlike every other action, the base subject lists bodies the caller does not
+        // own: without the ownership term, a fat neutral base would report `OUTCOME_CHANGE`,
+        // `run_command_slice` would call `do_upgrade_base` on it, the reducer would refuse
+        // on ownership, and that would land on the `refused > 0` branch there — a warning
+        // meant for "the evaluator and the reducer disagree", logged on every single run
+        // over an unclaimed base instead.
+        A_UPGRADE_BASE_ONCE | A_UPGRADE_BASE_MAX => {
+            noop(b.owner_rel == OWNER_REL_MINE && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
+        }
         // Every match is selected, by definition.
         A_SELECT_ON_MAP => OUTCOME_CHANGE,
         _ => match (request_launch_kind(req), request_relay_kind(req)) {
@@ -616,7 +647,11 @@ pub(crate) fn target_player_exists(ctx: &ReducerContext, req: &CommandRequest, t
 }
 
 pub(crate) fn request_valid(req: &CommandRequest, target_player: Identity) -> Result<(), String> {
-    if req.subject > SUBJECT_BLACK_HOLE {
+    // An explicit list rather than a bound check: a bound quietly accepts the next
+    // subject id ever appended here before its own arms exist elsewhere
+    // (`command_summary`'s `_ => "planet"`, `command_subject_ids`'s `_ => Vec::new()`), so
+    // this forces the next subject's author to touch a list instead of a comparison.
+    if !matches!(req.subject, SUBJECT_PLANET | SUBJECT_SUN | SUBJECT_BLACK_HOLE | SUBJECT_BASE) {
         return Err("Unknown subject".to_string());
     }
     if req.filters.len() > COMMAND_MAX_FILTERS {
@@ -1507,6 +1542,38 @@ pub(crate) fn apply_sun_action(
     }
 }
 
+/// The base counterpart of `apply_planet_action` / `apply_sun_action`; `owner` is
+/// threaded for the same reason. Unlike the other two, a base needs neither `BodyFacts`
+/// nor a picked target: it cannot launch or relay, so upgrading is everything there is.
+pub(crate) fn apply_base_action(
+    ctx: &ReducerContext,
+    owner: Identity,
+    req: &CommandRequest,
+    base_id: u64,
+) -> Result<(), String> {
+    match req.action {
+        A_UPGRADE_BASE_ONCE => do_upgrade_base(ctx, owner, base_id),
+        A_UPGRADE_BASE_MAX => {
+            // Mirrors `apply_planet_action`'s `A_UPGRADE_MAX`: each level costs more than
+            // the last, so this terminates at MAX_LEVEL or as soon as the remaining
+            // super-probes fall short. `do_upgrade_base` settles the base every call, but
+            // the second and later calls in the same tick are a no-op there (elapsed time
+            // since the first settle is 0, so `ticks_run == 0 && remaining > 0`
+            // short-circuits before anything is re-read) — say so here so nobody hoists
+            // the settle out of the loop and breaks the level-by-level accounting.
+            loop {
+                let Some(base) = ctx.db.base().base_id().find(base_id) else { break };
+                if base.level >= MAX_LEVEL || base.superprobes < base_upgrade_cost(base.level) {
+                    break;
+                }
+                do_upgrade_base(ctx, owner, base_id)?;
+            }
+            Ok(())
+        }
+        _ => Err("Action does not apply to bases".to_string()),
+    }
+}
+
 /// Everything a slice resolves once, because none of it depends on the body being
 /// examined. Threading it keeps `planet_facts` flat: the owner's Conversion level is a
 /// per-slice constant, and looking it up per body would put an index scan in the loop.
@@ -1787,6 +1854,62 @@ pub(crate) fn sun_facts(
     }
 }
 
+/// The base counterpart of `planet_facts` / `sun_facts`. Returns a single `BodyFacts`,
+/// the shape `sun_facts` has and `planet_facts` does not, because there is no separate
+/// materialise-then-act step to hand back: the settle happens inside the action itself,
+/// in `do_upgrade_base`.
+///
+/// Computes the live garrison with the PURE `base_drain` rather than calling
+/// `settle_base`. This function is reachable from `preview_command`, a read-only
+/// procedure whose own doc comment promises "a read-only count" — if it called
+/// `settle_base`, simply having the Command Center open on the Bases tab would pay
+/// energy to every base owner in the world and despawn any base whose garrison had run
+/// out, on a read-only preview. The real settle happens exactly once, inside the write
+/// path, where it belongs.
+pub(crate) fn base_facts(ctx: &ReducerContext, base: &Base, sender: Identity) -> BodyFacts {
+    let elapsed = timestamp_ms(ctx.timestamp).saturating_sub(timestamp_ms(base.last_update_tick));
+    let (live, _, _) = base_drain(
+        base.superprobes,
+        base_upkeep_per_tick(base.level),
+        elapsed,
+        PROBE_PRODUCTION_INTERVAL_MS,
+    );
+    BodyFacts {
+        id: base.base_id,
+        probes: live,
+        level: base.level,
+        // A base has no galaxy: see `Base`'s own doc comment. `F_IN_GALAXY` is excluded
+        // for the base subject in `filter_allows_subject`, so this value is never read.
+        galaxy_id: 0,
+        x: base.position_x,
+        y: base.position_y,
+        upgrade_cost: if base.level >= MAX_LEVEL { 0 } else { base_upgrade_cost(base.level) },
+        // No tech, no relay, no launch reaches a base: everything below but `owner_rel`
+        // is the tier-agnostic value `BodyFacts` documents for a field this subject
+        // never reads.
+        has_upgrade_auto: false,
+        has_attack_auto: false,
+        auto_target_id: 0,
+        auto_target_tier: AUTO_TIER_SAME,
+        auto_threshold: 0,
+        near_friendly_sun: false,
+        under_attack: false,
+        owner_rel: match base.owner_id {
+            Some(o) if o == sender => OWNER_REL_MINE,
+            None => OWNER_REL_NEUTRAL,
+            // Alliances are ignored here, matching the black-hole subject's existing
+            // rule: a clanmate's body reads `hostile` there too.
+            _ => OWNER_REL_HOSTILE,
+        },
+        nearby_planets: 0,
+        sun_control_pct: 0,
+        collapse_ready: false,
+        nearest_target: 0,
+        payload_floor: 0,
+        threshold_floor: 0,
+    }
+}
+
 /// Ids of the caller's bodies for this subject, above `cursor`, in ascending order.
 /// Auto-inc ids are not handed out in order, so sorting is what makes the cursor a real
 /// resume point rather than an arbitrary one.
@@ -1801,6 +1924,13 @@ pub(crate) fn command_subject_ids(ctx: &ReducerContext, sender: Identity, subjec
     let mut ids: Vec<u64> = match subject {
         SUBJECT_PLANET => owned_planet_ids(ctx, sender).filter(|id| *id > cursor).collect(),
         SUBJECT_SUN => owned_sun_ids(ctx, sender).filter(|id| *id > cursor).collect(),
+        // Every base in the world, not only the caller's — see `SUBJECT_BASE`. No
+        // `owned_base_ids` exists and none is needed: ownership is answered per-body by
+        // `owner_rel`, and a refused write never fires because of the ownership term
+        // `action_outcome` adds for the two base actions. A full scan, licensed by the same
+        // "small enough to hold whole" claim the client's unfiltered `SELECT * FROM base`
+        // subscription already rests on.
+        SUBJECT_BASE => ctx.db.base().iter().map(|b| b.base_id).filter(|id| *id > cursor).collect(),
         // Black holes have no server-side action; the subject exists only so the
         // panel can filter and focus them client-side.
         _ => Vec::new(),
@@ -1903,7 +2033,7 @@ pub(crate) fn run_command_slice(
                 OUTCOME_UNDER_FLOOR => tally.skipped += 1,
                 _ => {}
             }
-        } else {
+        } else if req.subject == SUBJECT_SUN {
             let Some(sun) = ctx.db.sun2().sun_id().find(id) else { continue };
             if sun.owner_id != Some(sender) { continue; }
 
@@ -1914,6 +2044,36 @@ pub(crate) fn run_command_slice(
             match action_outcome(req, &facts) {
                 OUTCOME_CHANGE => {
                     if apply_sun_action(ctx, sender, req, &sun, &facts, &picked).is_ok() {
+                        cache.record_sent(
+                            facts.galaxy_id,
+                            action_target_for(req, &facts),
+                            slice.sent_units(req, &facts),
+                        );
+                        tally.changed += 1;
+                        budget -= unit_cost;
+                        spent += unit_cost;
+                    } else {
+                        refused += 1;
+                    }
+                }
+                OUTCOME_UNDER_FLOOR => tally.skipped += 1,
+                _ => {}
+            }
+        } else {
+            // SUBJECT_BASE: every base in the world, not only the caller's. Deliberately
+            // NO ownership recheck here, unlike the planet and sun arms above — the
+            // subject is "every base"; a caller who does not own the matched body simply
+            // fails `action_outcome`'s ownership term and is never handed to
+            // `apply_base_action` in the first place.
+            let Some(base) = ctx.db.base().base_id().find(id) else { continue };
+
+            let facts = base_facts(ctx, &base, sender);
+
+            if !all_filters_match(&req.filters, &facts) { continue; }
+            tally.matched += 1;
+            match action_outcome(req, &facts) {
+                OUTCOME_CHANGE => {
+                    if apply_base_action(ctx, sender, req, id).is_ok() {
                         cache.record_sent(
                             facts.galaxy_id,
                             action_target_for(req, &facts),
@@ -1970,6 +2130,7 @@ pub(crate) fn command_summary(req: &CommandRequest, tally: CommandTally) -> Stri
     let subject = match req.subject {
         SUBJECT_SUN => "sun",
         SUBJECT_BLACK_HOLE => "blackhole",
+        SUBJECT_BASE => "base",
         _ => "planet",
     };
     let key = if tally.skipped > 0 { "log.commandSkipped" } else { "log.command" };
@@ -2758,10 +2919,15 @@ pub(crate) fn count_command(
             let Some(planet) = ctx.db.planet().planet_id().find(id) else { continue };
             if planet.owner_id != Some(sender) { continue; }
             planet_facts(ctx, &planet, sender, &slice, &mut cache).0
-        } else {
+        } else if req.subject == SUBJECT_SUN {
             let Some(sun) = ctx.db.sun2().sun_id().find(id) else { continue };
             if sun.owner_id != Some(sender) { continue; }
             sun_facts(ctx, &sun, sender, &slice, &mut cache)
+        } else {
+            // SUBJECT_BASE: every base in the world, not only the caller's, so no
+            // ownership recheck here — see the matching comment in `run_command_slice`.
+            let Some(base) = ctx.db.base().base_id().find(id) else { continue };
+            base_facts(ctx, &base, sender)
         };
 
         if !all_filters_match(&req.filters, &facts) { continue; }

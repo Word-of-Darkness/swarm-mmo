@@ -30,6 +30,8 @@ import {
   A_SEND_PICKED_SUN,
   A_SEND_PICKED_TARGET,
   A_SET_UPGRADE_AUTO,
+  A_UPGRADE_BASE_MAX,
+  A_UPGRADE_BASE_ONCE,
   A_UPGRADE_MAX,
   A_UPGRADE_ONCE,
   COMMAND_PERCENT_MAX,
@@ -64,6 +66,7 @@ import {
   F_SUN_CONTROL_GTE,
   F_UNDER_ATTACK,
   F_WITHIN_RADIUS,
+  SUBJECT_BASE,
   SUBJECT_BLACK_HOLE,
   SUBJECT_PLANET,
   SUBJECT_SUN,
@@ -77,12 +80,13 @@ import type { CommandRequest } from "./generated/types";
 import { hasKey, type TFunc } from "./i18n/t";
 import type { Key } from "./i18n/types";
 
-export type Subject = "planet" | "sun" | "blackhole";
+export type Subject = "planet" | "sun" | "blackhole" | "base";
 
 export const SUBJECTS: { id: Subject; wire: number }[] = [
   { id: "planet", wire: SUBJECT_PLANET },
   { id: "sun", wire: SUBJECT_SUN },
   { id: "blackhole", wire: SUBJECT_BLACK_HOLE },
+  { id: "base", wire: SUBJECT_BASE },
 ];
 
 // The threshold bounds a tier-up relay operand is held to, saved-query limits, and the
@@ -217,7 +221,8 @@ export interface BodyFacts {
   autoThreshold: number;
   nearFriendlySun: boolean;
   underAttack: boolean;
-  /** "mine" | "neutral" | "hostile" — only ever varies for black holes. */
+  /** "mine" | "neutral" | "hostile" — only ever varies for the black hole and base
+   *  subjects, the two that list bodies the caller may not own. */
   ownerRel: "mine" | "neutral" | "hostile";
   nearbyPlanets: number;
   sunControlPct: number;
@@ -331,7 +336,7 @@ export const FILTERS: FilterDef[] = [
   {
     id: "probes_gt",
     op: F_PROBES_GT,
-    subjects: ["planet", "sun", "blackhole"],
+    subjects: ["planet", "sun", "blackhole", "base"],
     perSubjectLabel: true,
     operands: [probes()],
     rangePartner: "probes_lt",
@@ -339,12 +344,14 @@ export const FILTERS: FilterDef[] = [
   {
     id: "probes_lt",
     op: F_PROBES_LT,
-    subjects: ["planet", "sun", "blackhole"],
+    subjects: ["planet", "sun", "blackhole", "base"],
     perSubjectLabel: true,
     operands: [probes()],
     rangePartner: "probes_gt",
   },
   {
+    // A base belongs to no galaxy and outlives the one it stands in — see `Base`'s own
+    // doc comment server-side — so this is the one position filter it does not take.
     id: "in_galaxy",
     op: F_IN_GALAXY,
     subjects: ["planet", "sun", "blackhole"],
@@ -354,7 +361,7 @@ export const FILTERS: FilterDef[] = [
   {
     id: "within_radius",
     op: F_WITHIN_RADIUS,
-    subjects: ["planet", "sun", "blackhole"],
+    subjects: ["planet", "sun", "blackhole", "base"],
     operands: [
       { min: -1_000_000, max: 1_000_000, default: 0 },
       { min: -1_000_000, max: 1_000_000, default: 0 },
@@ -363,11 +370,11 @@ export const FILTERS: FilterDef[] = [
     fromMap: "point",
   },
 
-  // ── Planet level ──
+  // ── Level: planets and bases both have one ──
   {
     id: "level_gt",
     op: F_LEVEL_GT,
-    subjects: ["planet"],
+    subjects: ["planet", "base"],
     operands: [level()],
     conflicts: ["level_eq"],
     rangePartner: "level_lt",
@@ -375,7 +382,7 @@ export const FILTERS: FilterDef[] = [
   {
     id: "level_lt",
     op: F_LEVEL_LT,
-    subjects: ["planet"],
+    subjects: ["planet", "base"],
     operands: [level()],
     conflicts: ["level_eq", "max_level"],
     rangePartner: "level_gt",
@@ -383,28 +390,28 @@ export const FILTERS: FilterDef[] = [
   {
     id: "level_eq",
     op: F_LEVEL_EQ,
-    subjects: ["planet"],
+    subjects: ["planet", "base"],
     operands: [level()],
     conflicts: ["level_gt", "level_lt"],
   },
   {
     id: "max_level",
     op: F_MAX_LEVEL,
-    subjects: ["planet"],
+    subjects: ["planet", "base"],
     operands: [],
     conflicts: ["not_max_level", "level_lt", "can_upgrade"],
   },
   {
     id: "not_max_level",
     op: F_NOT_MAX_LEVEL,
-    subjects: ["planet"],
+    subjects: ["planet", "base"],
     operands: [],
     conflicts: ["max_level"],
   },
   {
     id: "can_upgrade",
     op: F_CAN_UPGRADE,
-    subjects: ["planet"],
+    subjects: ["planet", "base"],
     operands: [],
     conflicts: ["max_level"],
   },
@@ -510,25 +517,25 @@ export const FILTERS: FilterDef[] = [
     operands: [{ min: 0, max: 1000, default: 0 }],
   },
 
-  // ── Black holes ──
+  // ── Ownership: black holes and bases both list bodies the caller may not own ──
   {
     id: "owner_mine",
     op: F_OWNER_MINE,
-    subjects: ["blackhole"],
+    subjects: ["blackhole", "base"],
     operands: [],
     conflicts: ["owner_neutral", "owner_hostile"],
   },
   {
     id: "owner_neutral",
     op: F_OWNER_NEUTRAL,
-    subjects: ["blackhole"],
+    subjects: ["blackhole", "base"],
     operands: [],
     conflicts: ["owner_mine", "owner_hostile", "collapse_ready"],
   },
   {
     id: "owner_hostile",
     op: F_OWNER_HOSTILE,
-    subjects: ["blackhole"],
+    subjects: ["blackhole", "base"],
     operands: [],
     conflicts: ["owner_mine", "owner_neutral", "collapse_ready"],
   },
@@ -668,11 +675,25 @@ export const ACTIONS: ActionDef[] = [
     serverPreview: true,
   },
 
+  // ── Bases: upgrade only, no automation and no launch ──
+  {
+    id: "upgrade_base_once",
+    op: A_UPGRADE_BASE_ONCE,
+    subjects: ["base"],
+    confirm: true,
+  },
+  {
+    id: "upgrade_base_max",
+    op: A_UPGRADE_BASE_MAX,
+    subjects: ["base"],
+    confirm: true,
+  },
+
   // ── Every subject ──
   {
     id: "select_on_map",
     op: A_SELECT_ON_MAP,
-    subjects: ["planet", "sun", "blackhole"],
+    subjects: ["planet", "sun", "blackhole", "base"],
     clientOnly: true,
   },
 ];
@@ -878,6 +899,12 @@ export function actionOutcome(q: Query, b: BodyFacts): Outcome {
     case A_UPGRADE_MAX: return change(b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
     case A_CLEAR_ATTACK_AUTO:
     case A_CLEAR_RELAY: return change(b.hasAttackAuto);
+    // Unlike every other action, the base subject lists bodies the caller does not own,
+    // so this is the one outcome that also asks `ownerRel`. Mirrors the server's
+    // `action_outcome`.
+    case A_UPGRADE_BASE_ONCE:
+    case A_UPGRADE_BASE_MAX:
+      return change(b.ownerRel === "mine" && b.level < MAX_LEVEL && b.probes >= b.upgradeCost);
     // "Select on map" applies to every match by definition.
     case A_SELECT_ON_MAP: return "change";
     default: break;

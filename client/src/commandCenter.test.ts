@@ -190,7 +190,7 @@ describe("registry integrity", () => {
   });
 
   it("round-trips a select_on_map query through the wire", () => {
-    for (const subject of ["planet", "sun", "blackhole"] as const) {
+    for (const subject of ["planet", "sun", "blackhole", "base"] as const) {
       const q = { ...query({ action: "select_on_map" }), subject };
       expect(validate(q)).toBeNull();
       expect(decode(encode(q), "")).toEqual(q);

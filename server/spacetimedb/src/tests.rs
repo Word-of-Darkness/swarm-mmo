@@ -475,12 +475,12 @@
              \"targetIsSun\":{},\"id\":{},\"probes\":{},\"level\":{},\"upgradeCost\":{},\
              \"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
              \"autoTargetTier\":{},\"autoThreshold\":{},\"nearestTarget\":{},\
-             \"payloadFloor\":{},\"thresholdFloor\":{},\"expect\":\"{}\"}}",
+             \"payloadFloor\":{},\"thresholdFloor\":{},\"ownerRel\":{},\"expect\":\"{}\"}}",
             name, req.action, req.action_value, req.target_id, req.target_is_sun,
             b.id, b.probes, b.level, b.upgrade_cost,
             b.has_upgrade_auto, b.has_attack_auto, b.auto_target_id,
             b.auto_target_tier, b.auto_threshold, b.nearest_target,
-            b.payload_floor, b.threshold_floor, outcome,
+            b.payload_floor, b.threshold_floor, b.owner_rel, outcome,
         )
     }
 
@@ -508,6 +508,19 @@
             ("clear-attack-auto-present", A_CLEAR_ATTACK_AUTO, 4),
             ("clear-relay-absent", A_CLEAR_RELAY, 0),
             ("clear-relay-present", A_CLEAR_RELAY, 4),
+            // `facts_for`'s default 500 probes sits below its default 900-probe upgrade
+            // cost, which is exactly right for "too poor" but says nothing about
+            // affordability on its own — mutate 6 raises probes to the cost so this row
+            // actually is affordable, not merely a second copy of "too poor" under a
+            // different name.
+            ("upgrade-base-once-affordable", A_UPGRADE_BASE_ONCE, 6),
+            ("upgrade-base-once-too-poor", A_UPGRADE_BASE_ONCE, 3),
+            ("upgrade-base-max-maxed", A_UPGRADE_BASE_MAX, 2),
+            // The base subject lists bases the caller does not own; an otherwise-affordable,
+            // unmaxed base owned by someone else must still be a no-op. Combines mutate 6's
+            // affordability with a neutral owner so the ownership term is the ONLY reason
+            // this is a no-op, not affordability doing the same job unattended.
+            ("upgrade-base-not-mine", A_UPGRADE_BASE_ONCE, 7),
         ] {
             let req = planet_req(action, 0, vec![]);
             let mut b = facts_for(&req, false, 0, 0);
@@ -516,6 +529,11 @@
                 2 => b.level = MAX_LEVEL,
                 3 => b.probes = 0,
                 4 => b.has_attack_auto = true,
+                6 => b.probes = b.upgrade_cost,
+                7 => {
+                    b.probes = b.upgrade_cost;
+                    b.owner_rel = OWNER_REL_NEUTRAL;
+                }
                 _ => {}
             }
             push(name, req, b, &mut rows, &mut covered);
@@ -610,6 +628,7 @@
             A_RELAY_PICKED_SUN, A_SEND_BLACK_HOLE, A_SEND_PICKED_SUN, A_CLEAR_RELAY,
             A_SEND_NEAREST_NEUTRAL_PLANET, A_SEND_NEAREST_NEUTRAL_SUN,
             A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, A_SEND_NEAREST_PLAYER_PLANET,
+            A_UPGRADE_BASE_ONCE, A_UPGRADE_BASE_MAX,
         ] {
             assert!(covered.contains(&action), "action {action} has no parity case");
         }
@@ -619,7 +638,7 @@
 
     /// Every action id the panel can send, with its wire op, read off the generated table
     /// so a new action cannot ship without a price on both sides.
-    const PRICED_ACTIONS: [(&str, u8, u32); 18] = balance::ACTION_CPU_COSTS;
+    const PRICED_ACTIONS: [(&str, u8, u32); 20] = balance::ACTION_CPU_COSTS;
 
     #[test]
     fn cpu_cost_fixture_is_current() {
@@ -952,6 +971,27 @@
         assert!(!filter_matches(&flag(F_CAN_UPGRADE), &b));
         assert!(filter_matches(&flag(F_MAX_LEVEL), &b));
         assert!(!filter_matches(&flag(F_NOT_MAX_LEVEL), &b));
+    }
+
+    #[test]
+    fn a_fat_affordable_base_is_still_a_noop_when_it_is_not_mine() {
+        // The base subject lists every base in the world, unlike every other subject,
+        // which lists only the caller's own. Without the `owner_rel` term in
+        // `action_outcome`, this body would report `OUTCOME_CHANGE`, `run_command_slice`
+        // would call `do_upgrade_base` on it, and the reducer's own ownership check would
+        // refuse it — landing on the `refused > 0` warning meant for "the evaluator and
+        // the reducer disagree", logged on every single run over an unclaimed base.
+        let req = planet_req(A_UPGRADE_BASE_ONCE, 0, vec![]);
+        let mut b = facts_for(&req, false, 0, 0);
+        b.level = 3;
+        b.upgrade_cost = 900;
+        b.probes = 900; // affordable on its own terms
+        b.owner_rel = OWNER_REL_MINE;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+        b.owner_rel = OWNER_REL_NEUTRAL;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
+        b.owner_rel = OWNER_REL_HOSTILE;
+        assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
     }
 
     #[test]

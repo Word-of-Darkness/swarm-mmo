@@ -300,7 +300,8 @@
       "members": {
         "planet": { "value": 0 },
         "sun": { "value": 1 },
-        "black_hole": { "value": 2 }
+        "black_hole": { "value": 2 },
+        "base": { "value": 3 }
       }
     },
 
@@ -363,6 +364,8 @@
         "send_black_hole": { "value": 23, "cpu": 5 },
         "send_picked_sun": { "value": 24, "cpu": 5 },
         "send_nearest_neutral_sun_from_sun": { "value": 25, "cpu": 40 },
+        "upgrade_base_once": { "value": 30, "cpu": 1 },
+        "upgrade_base_max": { "value": 31, "cpu": 2 },
         "select_on_map": {
           "value": 60,
           "note": "Handled entirely in the browser, so it has no CPU price and `run_command` refuses it. It has an op anyway: it is the one action every subject offers, and the only action a black-hole query can carry, so without one no preset holding it could be stored."

@@ -347,9 +347,9 @@ export default function CommandCenterPanel({
   const openPage = matchPage.key === queryKey ? matchPage.page : 0;
   const goToPage = (page: number) => setMatchPage({ key: queryKey, page });
   // Suns and black holes have no level, so that column is neither shown nor sorted by for
-  // them. Derived rather than written back into state, so switching the subject to suns and
-  // back returns the list to the order the player chose.
-  const showLevelColumn = query.subject === "planet";
+  // them; planets and bases both have one. Derived rather than written back into state, so
+  // switching the subject to suns and back returns the list to the order the player chose.
+  const showLevelColumn = query.subject === "planet" || query.subject === "base";
   // Fixed widths rather than `auto`: the header and the rows are separate grids, so a
   // content-sized column would be as wide as its own longest cell and the two would not
   // line up. The id column takes the slack.
