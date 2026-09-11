@@ -2069,68 +2069,69 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const focusCandidates = useCallback(function* (identity: string): Generator<FocusCandidate> {
     const derived = getDerived();
     const now = serverNow();
+    // `identityIs` compares the underlying u256 directly — no hex string, not even the
+    // `hexOf` memo's Map lookup — the same primitive the draw passes use for this exact
+    // per-row ownership test. `key` is null for a malformed identity, which matches
+    // nothing, same as `hexOfOrNull(...) !== identity` would.
+    const key = hexKey(identity);
+    if (key === null) return;
     for (const planet of conn.db.planet.iter()) {
-      const ownerHex = hexOfOrNull(planet.ownerId);
-      if (ownerHex !== identity) continue;
+      if (!identityIs(planet.ownerId, key)) continue;
       const [interval, rate] = effectiveStats(derived, planet);
       const elapsed = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
       yield {
         kind: "planet",
         id: planet.planetId,
         level: planet.level,
-        ownerHex,
+        ownerHex: identity,
         positionX: planet.positionX,
         positionY: planet.positionY,
         probes: computeProbes(planet.probeCount, planet.level, true, elapsed, interval, rate),
       };
     }
     for (const sun of conn.db.sun2.iter()) {
-      const ownerHex = hexOfOrNull(sun.ownerId);
-      if (ownerHex !== identity) continue;
+      if (!identityIs(sun.ownerId, key)) continue;
       yield {
         kind: "sun",
         id: sun.sunId,
         level: 0,
-        ownerHex,
+        ownerHex: identity,
         positionX: sun.positionX,
         positionY: sun.positionY,
         probes: sun.probeCount,
       };
     }
     for (const bh of conn.db.black_hole.iter()) {
-      const ownerHex = hexOfOrNull(bh.ownerId);
-      if (ownerHex !== identity) continue;
+      if (!identityIs(bh.ownerId, key)) continue;
       yield {
         kind: "blackHole",
         id: bh.galaxyId,
         level: 0,
-        ownerHex,
+        ownerHex: identity,
         positionX: bh.positionX,
         positionY: bh.positionY,
         probes: bh.probeCount,
       };
     }
     for (const base of conn.db.base.iter()) {
-      const ownerHex = hexOfOrNull(base.ownerId);
-      if (ownerHex !== identity) continue;
+      if (!identityIs(base.ownerId, key)) continue;
       yield {
         kind: "base",
         id: base.baseId,
         level: base.level,
-        ownerHex,
+        ownerHex: identity,
         positionX: base.positionX,
         positionY: base.positionY,
         probes: baseSuperprobesNow(base, now),
       };
     }
     for (const comet of conn.db.meteorite2.iter()) {
-      const ownerHex = hexOfOrNull(comet.ownerId);
-      if (ownerHex !== identity) continue;
+      if (!identityIs(comet.ownerId, key)) continue;
       yield {
         kind: "comet",
         id: comet.meteoriteId,
         level: 0,
-        ownerHex,
+        ownerHex: identity,
         positionX: comet.positionX,
         positionY: comet.positionY,
         probes: comet.probeCount,
