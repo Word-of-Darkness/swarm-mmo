@@ -23,6 +23,7 @@ import { makeT } from "./src/i18n/t.js";
 import { registerAllCatalogs } from "./src/i18n/catalogsEager.js";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./src/i18n/locale.js";
 import { PLAY_PATH, isIndexableHost } from "./src/ssr/site.js";
+import { resetLeaderboardCache } from "./src/ssr/leaderboard.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
 import type { Socket } from "net";
@@ -925,7 +926,13 @@ function rememberGalaxyEmail(galaxyId: string): void {
   }
 }
 
-const SERVICE_RECONNECT_DELAY_MS = 5000;
+// Exponential backoff, not a flat delay: the e2e harness resets the database in place on
+// the same SpacetimeDB process (rather than restarting one) between spec files, which drops
+// this socket and expects it back quickly. A flat multi-second delay would dominate every
+// reset. Production still gets the same eventual 5 s ceiling once a real outage runs long.
+const SERVICE_RECONNECT_DELAY_MIN_MS = 250;
+const SERVICE_RECONNECT_DELAY_MAX_MS = 5000;
+let serviceReconnectDelayMs = SERVICE_RECONNECT_DELAY_MIN_MS;
 let serviceReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 // Incremented for every connection we build, so a superseded socket's late events cannot
 // touch the live one. A close arriving after the replacement was built would otherwise
@@ -947,13 +954,20 @@ let serviceGeneration = 0;
  *
  * `src/db.ts` registers the same pair of handlers and is safe because its
  * `scheduleReconnect` is idempotent. This is that guard.
+ *
+ * The delay itself backs off: doubling from `SERVICE_RECONNECT_DELAY_MIN_MS` up to
+ * `SERVICE_RECONNECT_DELAY_MAX_MS` on each call, reset back to the minimum once `onConnect`
+ * actually fires. A single dropped connection reconnects almost immediately; a real outage
+ * still settles at the old 5 s ceiling instead of hammering the server.
  */
 function scheduleServiceReconnect(): void {
   if (serviceReconnectTimer) return;
+  const delay = serviceReconnectDelayMs;
+  serviceReconnectDelayMs = Math.min(serviceReconnectDelayMs * 2, SERVICE_RECONNECT_DELAY_MAX_MS);
   serviceReconnectTimer = setTimeout(() => {
     serviceReconnectTimer = null;
     connectServiceAccount();
-  }, SERVICE_RECONNECT_DELAY_MS);
+  }, delay);
 }
 
 function connectServiceAccount(): void {
@@ -976,6 +990,15 @@ function connectServiceAccount(): void {
         return;
       }
       serviceConn = conn;
+      // A fresh connection means whatever database is on the other end just as of now, so
+      // any state cached from before it needs to go: the reconnect delay itself (a real
+      // outage should not keep the next disconnect waiting at the backed-off ceiling), and
+      // the SSR leaderboard's 5-minute cache, which otherwise keeps serving rows from a
+      // database this connection no longer points at (e.g. after the e2e harness's in-place
+      // reset, or a production --clear-database republish). `maxSeenLogId` gets the same
+      // treatment above, for the same reason.
+      serviceReconnectDelayMs = SERVICE_RECONNECT_DELAY_MIN_MS;
+      resetLeaderboardCache();
       conn.reducers.registerService({}).catch((err: unknown) => {
         console.error("registerService reducer failed (module may be outdated):", err);
       });

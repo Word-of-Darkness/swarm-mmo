@@ -95,10 +95,97 @@ function waitForPort(port: number, timeout = 30000): Promise<void> {
 }
 
 /**
- * Kills the SpacetimeDB process and starts a fresh one.
- * This is more reliable than `spacetime publish -c` which hangs under load.
+ * Resets the test database to a fresh, empty state.
+ *
+ * The fast path republishes onto the SAME running SpacetimeDB process
+ * (`resetInPlace` below), which is all any spec actually needs: none of them assert
+ * anything about the server *process*, only about empty tables. Keeping the process alive
+ * keeps its signing key, so the CLI login, the owner token in `.e2e-service-token`, and
+ * Express's `SPACETIMEDB_TOKEN` all stay valid — no re-login, no token recapture, no Express
+ * restart. Express's own service connection (`connectServiceAccount` in `server.ts`)
+ * reconnects and re-registers on its own once the republish drops its socket.
+ *
+ * Falls back to `resetModuleStateFullRestart` (kill the process, wipe the data dir, start a
+ * new instance, restart Express) if the in-place path fails or times out, so a CLI hiccup
+ * costs one slow reset instead of a failed spec.
  */
 export async function resetModuleState() {
+  try {
+    await resetInPlace();
+  } catch (err) {
+    console.warn(
+      `[resetModuleState] in-place reset failed (${err instanceof Error ? err.message : err}), ` +
+      "falling back to a full SpacetimeDB restart",
+    );
+    await resetModuleStateFullRestart();
+  }
+}
+
+/**
+ * Republish an empty module onto the SpacetimeDB process that is already running, and wait
+ * for Express to reconnect and for the galaxy to regenerate.
+ *
+ * `--delete-data=always` destroys and recreates the database under the same signing key, so
+ * nothing downstream of the key needs redoing. Measured reliably fast (under a second, with
+ * or without concurrent SQL traffic) against the 2.8.3 CLI; if that regresses, this throws
+ * and `resetModuleState` falls back to the slow path rather than hanging a spec.
+ */
+async function resetInPlace(): Promise<void> {
+  execSync(
+    `${SPACETIME_BIN} publish ${TEST_DB_NAME} --server http://127.0.0.1:${TEST_SPACETIMEDB_PORT} ` +
+    `--bin-path "${WASM_PATH}" --delete-data=always -y`,
+    { stdio: "pipe", timeout: 15000 }
+  );
+
+  // Independent conditions racing the same clock: the galaxy starts generating in bands the
+  // moment the publish above creates it, at the same time Express's socket is dropping and
+  // reconnecting. Waiting for them one after the other would add their times; waiting for
+  // both at once costs only the slower of the two (in practice `waitForSpawnableWorld`, at
+  // ~1.7s versus a few hundred ms for the reconnect).
+  await Promise.all([waitForServiceReconnect(), waitForSpawnableWorld()]);
+}
+
+/**
+ * Block until Express's service connection has reconnected to the freshly republished
+ * database and re-run `registerService`.
+ *
+ * Replaces the old reset's fixed `setTimeout(2000)` (see `restartExpress`, which still
+ * needs one because it waits on a brand-new process) with a poll against the actual
+ * condition: a `service_config` row exists. `service_config` is PRIVATE, so this reads it
+ * with the owner token via a local fetch rather than importing `querySqlAsOwner` from
+ * `./db` — `db.ts` imports `getServiceToken` from this file, and importing back would be a
+ * cycle for no reason, since the query itself is one line.
+ */
+async function waitForServiceReconnect(timeout = 10000): Promise<void> {
+  const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain", Authorization: `Bearer ${getServiceToken()}` },
+      body: "SELECT key FROM service_config WHERE key = 'service'",
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) && data[0].rows.length > 0) {
+        return;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("Timeout waiting for Express to reconnect and register the service identity");
+}
+
+/**
+ * Kills the SpacetimeDB process and starts a fresh one, then restarts Express with a
+ * newly-minted owner token.
+ *
+ * The fallback path for `resetModuleState` above. Slower and with more moving parts than
+ * the in-place reset, because a new process mints a new signing key, invalidating every
+ * cached token — but that also makes it the more defensive option when something about the
+ * in-place path is misbehaving.
+ */
+export async function resetModuleStateFullRestart() {
   // Read current PIDs
   const pids = JSON.parse(fs.readFileSync(PID_FILE, "utf-8"));
 

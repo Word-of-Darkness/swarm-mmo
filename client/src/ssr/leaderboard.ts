@@ -93,7 +93,12 @@ interface LeaderboardData {
 let dataCache: { data: LeaderboardData; expires: number } | null = null;
 let inFlight: Promise<LeaderboardData> | null = null;
 
-/** Drop the shared cache. Tests only — nothing in the server calls this. */
+/**
+ * Drop the shared cache. Called from `connectServiceAccount`'s `onConnect` in `server.ts`
+ * whenever the service socket (re)connects, since a fresh connection means the rows behind
+ * it may no longer match what is cached — most visibly right after the e2e harness resets
+ * the database in place on a still-running SpacetimeDB process.
+ */
 export function resetLeaderboardCache(): void {
   dataCache = null;
   inFlight = null;
