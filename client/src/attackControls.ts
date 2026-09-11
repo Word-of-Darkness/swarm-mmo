@@ -10,7 +10,20 @@
 // launchSpec.ts, keyed on `key`, and are read per source. That is the same spec the
 // server's launch reducers gate on.
 import { DbConnection } from "./generated";
+import type { AttackAutomation, SunAttackAutomation } from "./generated/types";
 import { bulkKind, chunkBodies, type LaunchKind } from "./launchSpec";
+
+/**
+ * Cached automation rows, keyed by source id, that `matchAutomation` reads instead of the
+ * SDK's `find()` — a full table scan, and the attack dial evaluates `matchAutomation` on
+ * every render while open, once per selected source. Built and kept fresh in GameCanvas's
+ * automation-cache effect (`attackAutoRef`/`sunAutoRef`), covering only the caller's own
+ * bodies — the only ones the dial ever selects from.
+ */
+export interface AutomationLookup {
+  planetAuto: ReadonlyMap<bigint, AttackAutomation>;
+  sunAuto: ReadonlyMap<bigint, SunAttackAutomation>;
+}
 
 export type SourceKind = "planet" | "sun";
 export type TargetKind = "planet" | "sun" | "blackhole" | "base" | "comet";
@@ -65,7 +78,7 @@ export interface AttackDescriptor {
   /** Launch an immediate attack from one source at the target. */
   launch(conn: DbConnection, args: { sourceId: bigint; targetId: bigint; count: number }): void;
   /** The automation on `sourceId` IF it exists AND currently targets `targetId`; else undefined. */
-  matchAutomation(conn: DbConnection, sourceId: bigint, targetId: bigint): AutomationMatch | undefined;
+  matchAutomation(auto: AutomationLookup, sourceId: bigint, targetId: bigint): AutomationMatch | undefined;
   /** Create/replace the automation from `sourceId` at `targetId`. */
   setAutomation(conn: DbConnection, args: { sourceId: bigint; targetId: bigint; threshold: number }): void;
   /** Remove any attack automation on `sourceId`. */
@@ -125,8 +138,8 @@ const planetPlanet: AttackDescriptor = {
   threshold: { unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarm({ sourcePlanetId: sourceId, targetPlanetId: targetId, probeCount: count }),
-  matchAutomation: (conn, sourceId, targetId) => {
-    const a = conn.db.attack_automation.sourcePlanetId.find(sourceId);
+  matchAutomation: (auto, sourceId, targetId) => {
+    const a = auto.planetAuto.get(sourceId);
     return a && a.targetSunId === 0n && a.targetPlanetId === targetId ? { threshold: a.threshold } : undefined;
   },
   setAutomation: (conn, { sourceId, targetId, threshold }) =>
@@ -142,8 +155,8 @@ const planetSun: AttackDescriptor = {
   threshold: { unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarmAtSun({ sourcePlanetId: sourceId, targetSunId: targetId, probeCount: count }),
-  matchAutomation: (conn, sourceId, targetId) => {
-    const a = conn.db.attack_automation.sourcePlanetId.find(sourceId);
+  matchAutomation: (auto, sourceId, targetId) => {
+    const a = auto.planetAuto.get(sourceId);
     return a && a.targetSunId === targetId ? { threshold: a.threshold } : undefined;
   },
   setAutomation: (conn, { sourceId, targetId, threshold }) =>
@@ -174,8 +187,8 @@ const planetBase: AttackDescriptor = {
   threshold: { unit: "probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSwarmAtBase({ sourcePlanetId: sourceId, targetBaseId: targetId, probeCount: count }),
-  matchAutomation: (conn, sourceId, targetId) => {
-    const a = conn.db.attack_automation.sourcePlanetId.find(sourceId);
+  matchAutomation: (auto, sourceId, targetId) => {
+    const a = auto.planetAuto.get(sourceId);
     return a && a.targetBaseId === targetId ? { threshold: a.threshold } : undefined;
   },
   setAutomation: (conn, { sourceId, targetId, threshold }) =>
@@ -234,8 +247,8 @@ const sunSun: AttackDescriptor = {
   threshold: { unit: "super-probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSunSwarm({ sourceSunId: sourceId, targetSunId: targetId, probeCount: count }),
-  matchAutomation: (conn, sourceId, targetId) => {
-    const a = conn.db.sun_attack_automation.sourceSunId.find(sourceId);
+  matchAutomation: (auto, sourceId, targetId) => {
+    const a = auto.sunAuto.get(sourceId);
     return a && !a.targetBlackHole && a.targetSunId === targetId ? { threshold: a.threshold } : undefined;
   },
   setAutomation: (conn, { sourceId, targetId, threshold }) =>
@@ -251,9 +264,9 @@ const sunBlackHole: AttackDescriptor = {
   threshold: { unit: "super-probes" },
   launch: (conn, { sourceId, targetId, count }) =>
     conn.reducers.launchSunSwarmAtBlackHole({ sourceSunId: sourceId, targetGalaxyId: targetId, probeCount: count }),
-  matchAutomation: (conn, sourceId, targetId) => {
+  matchAutomation: (auto, sourceId, targetId) => {
     // Black-hole relays store the target galaxy id in `targetSunId` with target_black_hole set.
-    const a = conn.db.sun_attack_automation.sourceSunId.find(sourceId);
+    const a = auto.sunAuto.get(sourceId);
     return a && a.targetBlackHole && a.targetSunId === targetId ? { threshold: a.threshold } : undefined;
   },
   setAutomation: (conn, { sourceId, targetId, threshold }) =>

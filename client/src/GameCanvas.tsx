@@ -5,7 +5,7 @@ import { Ban, ChevronsUp, Gift, Globe, Repeat, Route, SquareDashedMousePointer, 
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
-import type { Sun } from "./generated/types";
+import type { AttackAutomation, Sun, SunAttackAutomation } from "./generated/types";
 import { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
 import {
@@ -688,12 +688,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // once per frame just to find a maximum.
   const maxSunSwarmProbesRef = useRef(1);
   const maxSunSwarmProbesDirtyRef = useRef(true);
-  // Cached automation id sets, for menu state and the logistics blink — own bodies
-  // only. The dedicated automation-link render pass reads the automation tables
-  // directly instead, since it also draws clanmates' links and needs each row's
-  // resolved target, not just its source id.
-  const attackAutoRef = useRef<Set<bigint>>(new Set());
+  // Cached automation rows, for menu state, the logistics blink, and the attack dial's
+  // target-aware `matchAutomation` — own bodies only. The dedicated automation-link render
+  // pass reads the automation tables directly instead, since it also draws clanmates'
+  // links and needs each row's resolved target the same way, just for a different owner
+  // set. Keyed by source id (a Map, not a Set) so `matchAutomation` can read the target and
+  // threshold straight out of the cache instead of the SDK's scanning `find()` — the attack
+  // dial evaluates it every render while open, over every selected source.
+  const attackAutoRef = useRef<Map<bigint, AttackAutomation>>(new Map());
   const upgradeAutoRef = useRef<Set<bigint>>(new Set());
+  const sunAutoRef = useRef<Map<bigint, SunAttackAutomation>>(new Map());
   // Cached clan/sun/planet aggregates, rebuilt only when those tables change.
   // The two halves carry their own dirty flags: `player_tech` and `clan_member`
   // are subscribed globally, so without the split any stranger's tech purchase
@@ -1892,12 +1896,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // owner beyond self/ally. The actual link target does not matter to either consumer, so
     // unlike the render pass this only needs the source ids.
     const rebuildAttack = () => {
-      const ids = new Set<bigint>();
+      const rows = new Map<bigint, AttackAutomation>();
       for (const a of conn.db.attack_automation.iter()) {
         if (hexOf(a.ownerId) !== myIdentity) continue;
-        ids.add(a.sourcePlanetId);
+        rows.set(a.sourcePlanetId, a);
       }
-      attackAutoRef.current = ids;
+      attackAutoRef.current = rows;
     };
     const rebuildUpgrade = () => {
       const ids = new Set<bigint>();
@@ -1906,8 +1910,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       upgradeAutoRef.current = ids;
     };
+    const rebuildSunAttack = () => {
+      const rows = new Map<bigint, SunAttackAutomation>();
+      for (const a of conn.db.sun_attack_automation.iter()) {
+        if (hexOf(a.ownerId) !== myIdentity) continue;
+        rows.set(a.sourceSunId, a);
+      }
+      sunAutoRef.current = rows;
+    };
     rebuildAttack();
     rebuildUpgrade();
+    rebuildSunAttack();
     conn.db.attack_automation.onInsert(rebuildAttack);
     conn.db.attack_automation.onDelete(rebuildAttack);
     // Re-pointing an existing automation to a new target is an UPDATE (the row's
@@ -1918,6 +1931,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.upgrade_automation.onInsert(rebuildUpgrade);
     conn.db.upgrade_automation.onDelete(rebuildUpgrade);
     conn.db.upgrade_automation.onUpdate?.(rebuildUpgrade);
+    conn.db.sun_attack_automation.onInsert(rebuildSunAttack);
+    conn.db.sun_attack_automation.onDelete(rebuildSunAttack);
+    conn.db.sun_attack_automation.onUpdate?.(rebuildSunAttack);
 
     return () => {
       conn.db.attack_automation.removeOnInsert(rebuildAttack);
@@ -1926,6 +1942,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.upgrade_automation.removeOnInsert(rebuildUpgrade);
       conn.db.upgrade_automation.removeOnDelete(rebuildUpgrade);
       conn.db.upgrade_automation.removeOnUpdate?.(rebuildUpgrade);
+      conn.db.sun_attack_automation.removeOnInsert(rebuildSunAttack);
+      conn.db.sun_attack_automation.removeOnDelete(rebuildSunAttack);
+      conn.db.sun_attack_automation.removeOnUpdate?.(rebuildSunAttack);
     };
   }, [conn, myIdentity]);
 
@@ -3332,11 +3351,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (!src) continue;
           // `targetSunId` holds a GALAXY id on a black-hole relay, not a sun id — the
           // two are independent auto_inc sequences, so looking it up in `sunById` can
-          // silently hit an unrelated real sun. Resolve through `black_hole` instead,
+          // silently hit an unrelated real sun. Resolve through `blackHoleById` instead,
           // which is subscribed globally and so always resolvable.
           let tx: number, ty: number;
           if (a.targetBlackHole) {
-            const bh = conn.db.black_hole.galaxyId.find(a.targetSunId);
+            const bh = derived.blackHoleById.get(a.targetSunId);
             if (!bh) continue;
             tx = bh.positionX * GRID_UNIT;
             ty = bh.positionY * GRID_UNIT;
@@ -3562,7 +3581,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Position/owner lookups for strategic/logistics modes. `zoomedPlayerClanMap`/
       // `myClanId`/`strategicRelationOf` are declared once, above the zoom branch, and
       // reused here — see the comment there.
-      const { planetOwnerHexByPos, planetById, sunOwnerHexByPos, sunById } = derived;
+      const { planetOwnerHexByPos, planetById, sunOwnerHexByPos, sunById, blackHoleById } = derived;
 
       // Build set of planets/suns under hostile attack for strategic mode (blink
       // targets). A swarm only counts as a hostile attack — and so only blinks its
@@ -3963,10 +3982,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const src = sunById.get(a.sourceSunId);
             if (!src) continue;
             // `targetSunId` holds a GALAXY id on a black-hole relay, not a sun id (the
-            // two are independent sequences) — resolve through `black_hole` instead.
+            // two are independent sequences) — resolve through `blackHoleById` instead.
             let tgt: { x: number; y: number } | undefined;
             if (a.targetBlackHole) {
-              const bh = conn.db.black_hole.galaxyId.find(a.targetSunId);
+              const bh = blackHoleById.get(a.targetSunId);
               tgt = bh ? { x: bh.positionX, y: bh.positionY } : undefined;
             } else {
               tgt = sunById.get(a.targetSunId);
@@ -5683,7 +5702,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const handleAttackAuto = (threshold: number) => {
     if (!attackSlider) return;
     const { descriptor, targetId, sources } = attackSlider;
-    const allAuto = sources.every((s) => descriptor.matchAutomation(conn, s.id, targetId) !== undefined);
+    const auto = { planetAuto: attackAutoRef.current, sunAuto: sunAutoRef.current };
+    const allAuto = sources.every((s) => descriptor.matchAutomation(auto, s.id, targetId) !== undefined);
     const sourceIds = sources.map((s) => s.id);
     if (allAuto) {
       descriptor.clearAutomationBulk(conn, sourceIds);
@@ -5761,7 +5781,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (!requireConnection()) return;
     const planetIds = ids;
     if (planetIds.length === 0) return;
-    const allAuto = planetIds.every((id) => !!conn.db.upgrade_automation.planetId.find(id));
+    const allAuto = planetIds.every((id) => upgradeAutoRef.current.has(id));
     for (const chunk of chunkBodies(planetIds)) {
       conn.reducers.setUpgradeAutomationBulk({ planetIds: chunk, enable: !allAuto });
     }
@@ -5823,7 +5843,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // that are the caller's own — unlike the other three kinds, which are only ever the
   // caller's own bodies to begin with.
   const ownedSelectedBaseIds = selectedBaseIds.filter(
-    (id) => hexOfOrNull(conn.db.base.baseId.find(id)?.ownerId) === myIdentity,
+    (id) => hexOfOrNull(getDerived().baseById.get(id)?.ownerId) === myIdentity,
   );
   // `getAllianceHexes` always contains self, so a clanless player reads as 1.
   const hasClanmates = getAllianceHexes(conn, myIdentity).size > 1;
@@ -5832,6 +5852,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     upgradableSelected.length > 0 && upgradableSelected.every((id) => upgradeAutoRef.current.has(id));
   const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
   const anySelectedSunAutoRelay = selectedSunIds.some((id) => hasAttackAuto("sun", id));
+  // Read once per render rather than per source: the attack dial's `isAutomated` and
+  // `currentThreshold` below call `matchAutomation` once per selected source, and a fresh
+  // object per call would cost nothing extra here (both refs are already cheap `.current`
+  // reads) but this keeps the two call sites from drifting apart.
+  const automationLookup = { planetAuto: attackAutoRef.current, sunAuto: sunAutoRef.current };
 
   return (
     <>
@@ -6069,7 +6094,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCancel={() => setAttackSlider(null)}
           onAutomate={handleAttackAuto}
           // Automated when every source already relays to THIS target (target-aware).
-          isAutomated={attackSlider.sources.every((s) => attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId) !== undefined)}
+          isAutomated={attackSlider.sources.every((s) => attackSlider.descriptor.matchAutomation(automationLookup, s.id, attackSlider.targetId) !== undefined)}
           // A relay pays the border toll on EVERY firing, so a threshold below the
           // crossing floor would drain the source forever and deliver nothing. Take the
           // largest floor in the selection: one threshold has to satisfy every source, and
@@ -6110,7 +6135,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           exact={attackSlider.exact}
           currentThreshold={(() => {
             for (const s of attackSlider.sources) {
-              const m = attackSlider.descriptor.matchAutomation(conn, s.id, attackSlider.targetId);
+              const m = attackSlider.descriptor.matchAutomation(automationLookup, s.id, attackSlider.targetId);
               if (m) return m.threshold;
             }
             return undefined;
