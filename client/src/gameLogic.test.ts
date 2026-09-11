@@ -1129,6 +1129,24 @@ describe("focus target", () => {
     expect(target?.positionX).toBe(2);
   });
 
+  it("ranks a base the same as a sun, since both hold super-probes", () => {
+    const target = pickFocusTarget(me, [
+      body({ probes: 400, positionX: 1 }),
+      body({ kind: "base", probes: 5, positionX: 2 }),
+    ]);
+    expect(target?.positionX).toBe(2);
+  });
+
+  it("does not weight a comet like a sun, since a comet holds plain probes", () => {
+    // If a comet were mistakenly given a sun's weight, 99 * 100 would beat 1 * 100 and
+    // this would flip to the comet.
+    const target = pickFocusTarget(me, [
+      body({ kind: "comet", probes: 99, positionX: 1 }),
+      body({ kind: "sun", probes: 1, positionX: 2 }),
+    ]);
+    expect(target?.positionX).toBe(2);
+  });
+
   it("ranks a black hole above any sun", () => {
     const target = pickFocusTarget(me, [
       body({ kind: "sun", probes: 900, positionX: 1 }),

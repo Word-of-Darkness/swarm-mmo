@@ -1,5 +1,33 @@
 import { describe, it, expect } from "vitest";
-import { classifyMovement, movementPosition } from "./movements";
+import { classifyMovement, movementPosition, swarmTargetKind } from "./movements";
+
+describe("swarmTargetKind", () => {
+  const ZERO = 0n;
+
+  it("names the planet when every sentinel column is zero", () => {
+    expect(swarmTargetKind({ targetSunId: ZERO, targetBaseId: ZERO, targetMeteoriteId: ZERO })).toBe("planet");
+  });
+
+  it("names the sun first, before base or comet", () => {
+    expect(swarmTargetKind({ targetSunId: 9n, targetBaseId: 9n, targetMeteoriteId: 9n })).toBe("sun");
+  });
+
+  it("names the base when only it is set", () => {
+    // This is the exact case that used to be silently swallowed: a base-bound swarm
+    // resolved through the planet lookup, found `planet_id = 0`, and read as ownerless.
+    expect(swarmTargetKind({ targetSunId: ZERO, targetBaseId: 7n, targetMeteoriteId: ZERO })).toBe("base");
+  });
+
+  it("names the comet when only it is set", () => {
+    expect(swarmTargetKind({ targetSunId: ZERO, targetBaseId: ZERO, targetMeteoriteId: 3n })).toBe("comet");
+  });
+
+  it("prefers base over comet when both are somehow set", () => {
+    // Not a real state (exactly one target column is ever non-zero), but the priority
+    // order matches `process_swarm_arrival`'s dispatch exactly, so it is pinned here too.
+    expect(swarmTargetKind({ targetSunId: ZERO, targetBaseId: 7n, targetMeteoriteId: 3n })).toBe("base");
+  });
+});
 
 describe("classifyMovement", () => {
   const me = "aa11";

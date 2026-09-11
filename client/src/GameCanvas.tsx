@@ -2001,9 +2001,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   }, []);
 
   // Every body a focus jump could land on, as a lazy sequence so a player holding one
-  // planet does not pay to build a list of the whole cache. Only planets grow their
-  // garrison while nobody is looking, so only they are projected forward; a sun's and a
-  // black hole's probe count moves through combat alone and is read as stored.
+  // planet does not pay to build a list of the whole cache. Garrisons move three
+  // different ways here: a planet's grows while nobody is looking, so it is projected
+  // FORWARD by `computeProbes`; a base's drains between its 30 s sweeps, so it is
+  // projected BACKWARD by `baseSuperprobesNow`, the same helper its radial menu reads for
+  // exactly this reason; a sun's, a black hole's and a comet's move through combat alone
+  // and are read as stored.
   const focusCandidates = useCallback(function* (identity: string): Generator<FocusCandidate> {
     const derived = getDerived();
     const now = serverNow();
@@ -2046,6 +2049,32 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         positionX: bh.positionX,
         positionY: bh.positionY,
         probes: bh.probeCount,
+      };
+    }
+    for (const base of conn.db.base.iter()) {
+      const ownerHex = hexOfOrNull(base.ownerId);
+      if (ownerHex !== identity) continue;
+      yield {
+        kind: "base",
+        id: base.baseId,
+        level: base.level,
+        ownerHex,
+        positionX: base.positionX,
+        positionY: base.positionY,
+        probes: baseSuperprobesNow(base, now),
+      };
+    }
+    for (const comet of conn.db.meteorite2.iter()) {
+      const ownerHex = hexOfOrNull(comet.ownerId);
+      if (ownerHex !== identity) continue;
+      yield {
+        kind: "comet",
+        id: comet.meteoriteId,
+        level: 0,
+        ownerHex,
+        positionX: comet.positionX,
+        positionY: comet.positionY,
+        probes: comet.probeCount,
       };
     }
   }, [conn, getDerived]);

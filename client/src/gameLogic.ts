@@ -27,13 +27,18 @@ export function computeProbes(
 }
 
 /** One body the focus button could jump to. `probes` is the garrison as the player sees
- *  it, so a planet's is already projected forward by `computeProbes` before it gets here;
- *  suns and black holes have no production and pass their stored count straight through.
- *  `id` is the body's own primary key: `planetId` / `sunId` / `galaxyId` (a black hole is
- *  keyed by its galaxy), so a caller can list bodies without re-deriving an identity.
- *  `level` is 0 for a sun or black hole, neither of which has one. */
+ *  it: a planet's is projected forward by `computeProbes` before it gets here and a
+ *  base's is projected BACKWARD by `baseSuperprobesNow` (a base drains, it does not grow);
+ *  a sun, a black hole and a comet have no production or drain of their own and pass their
+ *  stored count straight through. `id` is the body's own primary key: `planetId` /
+ *  `sunId` / `galaxyId` (a black hole is keyed by its galaxy) / `baseId` / `meteoriteId`,
+ *  so a caller can list bodies without re-deriving an identity. `level` is 0 for a sun,
+ *  black hole or comet, none of which has one.
+ *
+ *  A base counts its garrison in SUPER-probes and a comet in probes, exactly as a sun and
+ *  a planet do — see `focusWeight`, which is where that unit difference is priced. */
 export type FocusCandidate = {
-  kind: "planet" | "sun" | "blackHole";
+  kind: "planet" | "sun" | "blackHole" | "base" | "comet";
   id: bigint;
   level: number;
   ownerHex: string | null;
@@ -44,9 +49,9 @@ export type FocusCandidate = {
 
 /**
  * The body a focus jump should centre on: the one `identity` owns with the most probes,
- * counting a sun's probe as FOCUS_SUN_WEIGHT and a black hole's as FOCUS_BLACK_HOLE_WEIGHT.
- * Null when the player owns none of the candidates, which is the caller's cue to fall back
- * to the home position.
+ * counting a sun's or a base's probe as FOCUS_SUN_WEIGHT and a black hole's as
+ * FOCUS_BLACK_HOLE_WEIGHT. Null when the player owns none of the candidates, which is the
+ * caller's cue to fall back to the home position.
  *
  * Picking a maximum rather than the first match is the point: iteration order is insertion
  * order, so the old "first owned sun, else first owned planet" landed on an arbitrary body
@@ -69,9 +74,14 @@ export function pickFocusTarget(
   return best;
 }
 
-/** What one probe on `kind` is worth against a planet's. See the constants for why. */
+/**
+ * What one probe on `kind` is worth against a planet's. A base holds SUPER-probes exactly
+ * as a sun does, so it takes the same weight; a comet holds probes exactly as a planet
+ * does, so it takes a planet's weight of 1. See the constants for why the numbers
+ * themselves are what they are.
+ */
 export function focusWeight(kind: FocusCandidate["kind"]): number {
-  if (kind === "sun") return FOCUS_SUN_WEIGHT;
+  if (kind === "sun" || kind === "base") return FOCUS_SUN_WEIGHT;
   if (kind === "blackHole") return FOCUS_BLACK_HOLE_WEIGHT;
   return 1;
 }

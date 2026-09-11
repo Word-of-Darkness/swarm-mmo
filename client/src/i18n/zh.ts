@@ -19,6 +19,8 @@ export const zh: Catalog = {
   "noun.planet": () => "行星",
   "noun.sun": () => "恒星",
   "noun.blackhole": () => "黑洞",
+  "noun.base": () => "基地",
+  "noun.comet": () => "陨石",
   "noun.probe": () => "探针",
   "noun.superProbe": () => "超级探针",
   "noun.megaprobe": () => "巨型探针",
@@ -76,11 +78,13 @@ export const zh: Catalog = {
   "focus.movement.support": "增援",
   "focus.movement.incomingSupport": "友军增援",
   "focus.movement.incomingAttack": "敌方来袭",
+  "focus.tab.comet": "陨石",
 
   // ── 指挥中心 ───────────────────────────────────────────────────────────────────
   "cc.subject.planet": "行星",
   "cc.subject.sun": "恒星",
   "cc.subject.blackhole": "黑洞",
+  "cc.subject.base": "基地",
 
   "cc.filter.probes_gt.planet": "探针 >",
   "cc.filter.probes_gt.sun": "超级探针 >",
@@ -783,5 +787,6 @@ export const zh: Catalog = {
 function subjectNoun(subject: string): string {
   if (subject === "sun") return "恒星";
   if (subject === "blackhole") return "黑洞";
+  if (subject === "base") return "基地";
   return "行星";
 }

@@ -18,6 +18,8 @@ export const es: Catalog = {
   "noun.planet": (f: Fmt, n: number) => f.plural(n, "planeta", "planetas"),
   "noun.sun": (f: Fmt, n: number) => f.plural(n, "sol", "soles"),
   "noun.blackhole": (f: Fmt, n: number) => f.plural(n, "agujero negro", "agujeros negros"),
+  "noun.base": (f: Fmt, n: number) => f.plural(n, "base", "bases"),
+  "noun.comet": (f: Fmt, n: number) => f.plural(n, "meteorito", "meteoritos"),
   "noun.probe": (f: Fmt, n: number) => f.plural(n, "sonda", "sondas"),
   "noun.superProbe": (f: Fmt, n: number) => f.plural(n, "supersonda", "supersondas"),
   "noun.megaprobe": (f: Fmt, n: number) => f.plural(n, "megasonda", "megasondas"),
@@ -76,11 +78,13 @@ export const es: Catalog = {
   "focus.movement.support": "Refuerzo",
   "focus.movement.incomingSupport": "Refuerzo entrante",
   "focus.movement.incomingAttack": "Ataques entrantes",
+  "focus.tab.comet": "Meteoritos",
 
   // ── Centro de mando ────────────────────────────────────────────────────────────
   "cc.subject.planet": "Planetas",
   "cc.subject.sun": "Soles",
   "cc.subject.blackhole": "Agujeros negros",
+  "cc.subject.base": "Bases",
 
   "cc.filter.probes_gt.planet": "sondas >",
   "cc.filter.probes_gt.sun": "supersondas >",
@@ -803,5 +807,6 @@ export const es: Catalog = {
 function subjectNoun(f: Fmt, subject: string, count: number): string {
   if (subject === "sun") return es["noun.sun"](f, count);
   if (subject === "blackhole") return es["noun.blackhole"](f, count);
+  if (subject === "base") return es["noun.base"](f, count);
   return es["noun.planet"](f, count);
 }

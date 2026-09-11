@@ -32,11 +32,15 @@ const CLOCK_INTERVAL_MS = 1_000;
 type BodyKind = FocusCandidate["kind"];
 
 const BODY_TABS: { kind: BodyKind; labelKey: Key; testId: string }[] = [
-  // Reuses the Command Center's subject labels: it is the same three kinds of body,
-  // named the same way.
+  // Planets, suns, black holes and bases borrow the Command Center's subject labels:
+  // each is also a Command Center subject, named the same way there. A comet is not — it
+  // has no Command Center presence at all, so it gets its own `focus.tab.comet` instead of
+  // a borrowed `cc.subject.*` that would not exist for it.
   { kind: "planet", labelKey: "cc.subject.planet", testId: "focus-body-tab-planet" },
   { kind: "sun", labelKey: "cc.subject.sun", testId: "focus-body-tab-sun" },
   { kind: "blackHole", labelKey: "cc.subject.blackhole", testId: "focus-body-tab-blackhole" },
+  { kind: "base", labelKey: "cc.subject.base", testId: "focus-body-tab-base" },
+  { kind: "comet", labelKey: "focus.tab.comet", testId: "focus-body-tab-comet" },
 ];
 
 const MOVEMENT_TABS: { kind: MovementKind; labelKey: Key; testId: string; color: string }[] = [
@@ -47,7 +51,9 @@ const MOVEMENT_TABS: { kind: MovementKind; labelKey: Key; testId: string; color:
   { kind: "incomingAttack", labelKey: "focus.movement.incomingAttack", testId: "focus-movement-tab-incoming-attack", color: STRATEGIC_ENEMY_COLOR },
 ];
 
-const bodyColumns = (kind: BodyKind) => (kind === "planet" ? "1fr 3.5rem 5.5rem" : "1fr 5.5rem");
+// Planets and bases both have a real level; suns, black holes and comets do not.
+const bodyColumns = (kind: BodyKind) =>
+  kind === "planet" || kind === "base" ? "1fr 3.5rem 5.5rem" : "1fr 5.5rem";
 const movementColumns = "14px 1fr 4.5rem";
 
 export default function FocusPanel({
@@ -78,6 +84,8 @@ export default function FocusPanel({
     conn.db.planet,
     conn.db.sun2,
     conn.db.black_hole,
+    conn.db.base,
+    conn.db.meteorite2,
     conn.db.swarm,
     conn.db.sun_swarm2,
     conn.db.clan_member2,
@@ -172,7 +180,7 @@ export default function FocusPanel({
           <>
             <div style={{ display: "grid", gap: 8, gridTemplateColumns: bodyColumns(bodyTab), marginBottom: 2 }}>
               <span style={{ color: TEXT_GHOST, fontSize: "0.7rem" }}>{t("cc.col.id")}</span>
-              {bodyTab === "planet" && (
+              {(bodyTab === "planet" || bodyTab === "base") && (
                 <span style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>{t("cc.col.level")}</span>
               )}
               <span style={{ color: TEXT_GHOST, fontSize: "0.7rem", textAlign: "right" }}>{t("cc.col.probes")}</span>
@@ -197,7 +205,7 @@ export default function FocusPanel({
                   }}
                 >
                   <span style={{ color: TEXT_FAINT }}>#{b.id.toString()}</span>
-                  {bodyTab === "planet" && <span style={{ textAlign: "right" }}>L{b.level}</span>}
+                  {(bodyTab === "planet" || bodyTab === "base") && <span style={{ textAlign: "right" }}>L{b.level}</span>}
                   <span style={{ textAlign: "right" }}>{b.probes.toLocaleString()}</span>
                 </button>
               ))}

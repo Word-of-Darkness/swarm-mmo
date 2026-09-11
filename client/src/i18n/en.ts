@@ -23,6 +23,8 @@ export const en = {
   "noun.planet": (f: Fmt, n: number) => f.plural(n, "planet", "planets"),
   "noun.sun": (f: Fmt, n: number) => f.plural(n, "sun", "suns"),
   "noun.blackhole": (f: Fmt, n: number) => f.plural(n, "black hole", "black holes"),
+  "noun.base": (f: Fmt, n: number) => f.plural(n, "base", "bases"),
+  "noun.comet": (f: Fmt, n: number) => f.plural(n, "meteorite", "meteorites"),
   "noun.probe": (f: Fmt, n: number) => f.plural(n, "probe", "probes"),
   "noun.superProbe": (f: Fmt, n: number) => f.plural(n, "super-probe", "super-probes"),
   "noun.megaprobe": (f: Fmt, n: number) => f.plural(n, "megaprobe", "megaprobes"),
@@ -84,6 +86,9 @@ export const en = {
   "focus.movement.support": "Support",
   "focus.movement.incomingSupport": "Incoming support",
   "focus.movement.incomingAttack": "Incoming attacks",
+  // A comet has no Command Center presence, so it does not borrow `cc.subject.*` the way
+  // planets, suns, black holes and bases do.
+  "focus.tab.comet": "Meteorites",
 
   // ── Command Center ─────────────────────────────────────────────────────────────
   // The filter/action registry in commandCenter.ts is a table of wire ids and rules with
@@ -96,6 +101,7 @@ export const en = {
   "cc.subject.planet": "Planets",
   "cc.subject.sun": "Suns",
   "cc.subject.blackhole": "Black holes",
+  "cc.subject.base": "Bases",
 
   // Filters. A per-subject object becomes one key per subject.
   "cc.filter.probes_gt.planet": "probes >",
@@ -901,5 +907,6 @@ export const en = {
 function subjectNoun(f: Fmt, subject: string, count: number): string {
   if (subject === "sun") return en["noun.sun"](f, count);
   if (subject === "blackhole") return en["noun.blackhole"](f, count);
+  if (subject === "base") return en["noun.base"](f, count);
   return en["noun.planet"](f, count);
 }

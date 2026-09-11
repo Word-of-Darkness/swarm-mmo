@@ -40,6 +40,25 @@ export function classifyMovement(
   return null;
 }
 
+/**
+ * Which of a `swarm` row's four target columns is the real one. `target_sun_id`,
+ * `target_base_id` and `target_meteorite_id` are sentinel columns that default to 0, and
+ * exactly one of the four is ever set — checked in the same order
+ * `process_swarm_arrival` dispatches on server-side. Pure and exported so the priority
+ * order itself is unit-testable without a live `DbConnection`: `collectMovements` needs
+ * one to resolve the target's OWNER, but which table it looks in is decided here first.
+ */
+export function swarmTargetKind(s: {
+  targetSunId: bigint;
+  targetBaseId: bigint;
+  targetMeteoriteId: bigint;
+}): "sun" | "base" | "comet" | "planet" {
+  if (s.targetSunId !== 0n) return "sun";
+  if (s.targetBaseId !== 0n) return "base";
+  if (s.targetMeteoriteId !== 0n) return "comet";
+  return "planet";
+}
+
 /** The swarm's current position along its line, in grid units. */
 export function movementPosition(
   m: { sourceX: number; sourceY: number; targetX: number; targetY: number; launchMs: number; arrivalMs: number },
@@ -78,9 +97,16 @@ export function collectMovements(conn: DbConnection, myIdentity: string): Moveme
 
   for (const s of conn.db.swarm.iter()) {
     const senderHex = hexOf(s.ownerId);
-    const targetOwnerHex = s.targetSunId !== 0n
-      ? hexOfOrNull(conn.db.sun2.sunId.find(s.targetSunId)?.ownerId)
-      : hexOfOrNull(conn.db.planet.planetId.find(s.targetPlanetId)?.ownerId);
+    // Without `swarmTargetKind`, a base- or comet-bound swarm used to fall into the
+    // planet lookup, resolve `planet_id = 0`, and be classified as if it had no target at
+    // all: an own resupply read as an attack, and an enemy's attack on the target was
+    // dropped rather than reported as incoming.
+    const targetKind = swarmTargetKind(s);
+    const targetOwnerHex =
+      targetKind === "sun" ? hexOfOrNull(conn.db.sun2.sunId.find(s.targetSunId)?.ownerId) :
+      targetKind === "base" ? hexOfOrNull(conn.db.base.baseId.find(s.targetBaseId)?.ownerId) :
+      targetKind === "comet" ? hexOfOrNull(conn.db.meteorite2.meteoriteId.find(s.targetMeteoriteId)?.ownerId) :
+      hexOfOrNull(conn.db.planet.planetId.find(s.targetPlanetId)?.ownerId);
     const kind = classifyMovement(senderHex, targetOwnerHex, myIdentity, allyHexes);
     if (!kind) continue;
     out.push({

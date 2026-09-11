@@ -20,6 +20,8 @@ export const tr: Catalog = {
   "noun.planet": (f: Fmt, n: number) => f.plural(n, "gezegen", "gezegen"),
   "noun.sun": (f: Fmt, n: number) => f.plural(n, "güneş", "güneş"),
   "noun.blackhole": (f: Fmt, n: number) => f.plural(n, "kara delik", "kara delik"),
+  "noun.base": (f: Fmt, n: number) => f.plural(n, "üs", "üs"),
+  "noun.comet": (f: Fmt, n: number) => f.plural(n, "göktaşı", "göktaşı"),
   "noun.probe": (f: Fmt, n: number) => f.plural(n, "sonda", "sonda"),
   "noun.superProbe": (f: Fmt, n: number) => f.plural(n, "süper sonda", "süper sonda"),
   "noun.megaprobe": (f: Fmt, n: number) => f.plural(n, "mega sonda", "mega sonda"),
@@ -78,11 +80,13 @@ export const tr: Catalog = {
   "focus.movement.support": "Takviye",
   "focus.movement.incomingSupport": "Gelen takviye",
   "focus.movement.incomingAttack": "Gelen saldırılar",
+  "focus.tab.comet": "Göktaşları",
 
   // ── Komuta Merkezi ─────────────────────────────────────────────────────────────
   "cc.subject.planet": "Gezegenler",
   "cc.subject.sun": "Güneşler",
   "cc.subject.blackhole": "Kara delikler",
+  "cc.subject.base": "Üsler",
 
   "cc.filter.probes_gt.planet": "sonda >",
   "cc.filter.probes_gt.sun": "süper sonda >",
@@ -803,5 +807,6 @@ export const tr: Catalog = {
 function subjectNoun(f: Fmt, subject: string, count: number): string {
   if (subject === "sun") return tr["noun.sun"](f, count);
   if (subject === "blackhole") return tr["noun.blackhole"](f, count);
+  if (subject === "base") return tr["noun.base"](f, count);
   return tr["noun.planet"](f, count);
 }

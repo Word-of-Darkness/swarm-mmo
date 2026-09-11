@@ -1210,8 +1210,10 @@ export function setCommandCenterSubscription(enabled: boolean, allSuns = false) 
  * Swarms are otherwise only streamed per viewport (see `bodyQueriesForBox`), so a swarm
  * whose source and target are both off-screen is simply not in the cache. This fills that
  * gap the same way `setCommandCenterSubscription` does for bodies, and adds the swarm
- * rows themselves plus, for the player's own launches, the target body's row — needed to
- * read who owns it and so tell an attack from a reinforcement (`classifyMovement`).
+ * rows themselves plus, for the player's own planet- and sun-bound launches, the target
+ * body's row — needed to read who owns it and so tell an attack from a reinforcement
+ * (`classifyMovement`). A base or a comet needs no matching query: both tables are already
+ * subscribed whole (see the phase-2 subscription list), so the target row is always cached.
  *
  * `target_sun_id` on `sun_swarm2` carries a galaxy id instead of a sun id when
  * `target_black_hole` is set (see the field's comment on the table), so every join against
@@ -1235,6 +1237,10 @@ export function setFocusSubscription(enabled: boolean) {
     `SELECT swarm.* FROM swarm JOIN planet ON swarm.target_planet_id = planet.planet_id WHERE planet.owner_key = x'${hex}'`,
     `SELECT swarm.* FROM swarm JOIN sun2 ON swarm.target_sun_id = sun2.sun_id WHERE sun2.owner_key = x'${hex}'`,
     `SELECT sun_swarm2.* FROM sun_swarm2 JOIN sun2 ON sun_swarm2.target_sun_id = sun2.sun_id WHERE sun2.owner_key = x'${hex}' AND sun_swarm2.target_black_hole = false`,
+    // Same, for a base or a comet: unlike `planet` and `sun2`, both tables are already
+    // subscribed whole elsewhere, so no matching "target body's row" query is needed below.
+    `SELECT swarm.* FROM swarm JOIN base ON swarm.target_base_id = base.base_id WHERE base.owner_key = x'${hex}'`,
+    `SELECT swarm.* FROM swarm JOIN meteorite2 ON swarm.target_meteorite_id = meteorite2.meteorite_id WHERE meteorite2.owner_key = x'${hex}'`,
     // The target body's row for each of the player's own launches, so its owner can be
     // read back to classify the launch.
     `SELECT planet.* FROM planet JOIN swarm ON planet.planet_id = swarm.target_planet_id WHERE swarm.owner_id = x'${hex}'`,
