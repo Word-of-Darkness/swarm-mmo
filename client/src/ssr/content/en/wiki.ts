@@ -334,8 +334,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Strategic map:</b> recolors everything by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack.</p>
 <p><b>Logistics map:</b> draws your supply lines and blinks your planets that are missing automations, so gaps in your coverage stand out.</p>
 <h2>Focus panel</h2>
-<p>The Focus button opens a panel rather than jumping the camera directly. <b>Quick focus</b> does what the button used to: centre on your largest holding, a black hole before a sun, a sun before a planet, and otherwise whichever has the most probes.</p>
-<p>Below it, tabs list every planet, sun and black hole you own, and every probe movement you are part of: attacks and reinforcements you sent, probes moving between your own planets, and support or attacks arriving from someone else. Clicking a body centres the camera on it; clicking a movement centres on the probes at their current position, wherever they are along the line.</p>`,
+<p>The Focus button opens a panel rather than jumping the camera directly. <b>Quick focus</b> does what the button used to: centre on your largest holding, weighing a black hole heaviest, a sun or a base next (both hold super-probes), then a planet or a meteorite, and otherwise whichever has the most probes.</p>
+<p>Below it, tabs list every planet, sun, black hole and base you own, and every meteorite you hold, plus every probe movement you are part of: attacks and reinforcements you sent, probes moving between your own planets, and support or attacks arriving from someone else. Clicking a body centres the camera on it; clicking a movement centres on the probes at their current position, wherever they are along the line.</p>`,
     related: ["controls", "automation", "attacking"],
   },
   {
@@ -408,7 +408,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Scroll / + / - / zoom buttons</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
-<tr><td>Focus button</td><td>Open the <a href="/wiki/strategy">Focus panel</a>: quick-jump to your largest holding, or browse and jump to any of your planets, suns, black holes, and probe movements in flight</td></tr>
+<tr><td>Focus button</td><td>Open the <a href="/wiki/strategy">Focus panel</a>: quick-jump to your largest holding, or browse and jump to any of your planets, suns, black holes, bases, meteorites, and probe movements in flight</td></tr>
 </tbody>
 </table>
 
@@ -474,7 +474,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b>Skins:</b> animated looks for your planets, suns and swarms that everyone can see. Preview them live before buying.</li>
 <li><b>Colour:</b> recolor your empire (${b.setColourCredits} credits per change).</li>
 <li><b>Reset upgrades:</b> refund all energy spent on tech and reset it to level 0, from the Tech panel (${b.upgradeResetCredits} credits).</li>
-<li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns and black holes by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days, or ${b.commandCentreDayCredits} for a single day).</li>
+<li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns, black holes and bases by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days, or ${b.commandCentreDayCredits} for a single day).</li>
 </ul>
 <h2>Where they come from</h2>
 <p>You can buy them in the Customize panel (the palette icon), or earn them three ways:</p>
@@ -495,7 +495,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
     nav: "Command Center",
     title: "Command Center" + SUFFIX,
     description:
-      "The Command Center is a rented Swarm MMO panel that selects planets, suns and black holes by condition and applies one action to every match.",
+      "The Command Center is a rented Swarm MMO panel that selects planets, suns, black holes and bases by condition and applies one action to every match.",
     heading: "Command Center",
     lead:
       "A query builder for an empire too large to click through. Pick a subject, stack filters, pick one action, apply it to every match.",
@@ -504,16 +504,19 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <p>The panel opens without paying. Subjects, filters, actions and the match counts all work, so you can build a query and read what it would do first. Apply is the part the rent turns on. Automation you set up through it keeps running after the subscription lapses.</p>
 
 <h2>Select</h2>
-<p>One subject at a time: <b>planets</b>, <b>suns</b>, or <b>black holes</b>. Planets and suns cover the ones you own. Black holes cover every black hole in the world, including neutral and hostile ones, so the panel doubles as a way to find them.</p>
+<p>One subject at a time: <b>planets</b>, <b>suns</b>, <b>black holes</b>, or <b>bases</b>. Planets and suns cover the ones you own. Black holes and bases cover every one in the world, including neutral and hostile ones, so the panel doubles as a way to find an unclaimed base or an uncollapsed black hole.</p>
 
 <h2>Filter</h2>
 <p>Filters combine with AND. Every one of them:</p>
 <ul>
-<li><b>All subjects:</b> probes above or below a number; in a given galaxy; within a distance of a point.</li>
-<li><b>Planets:</b> level above, below or exactly a number; at max level (${b.maxPlanetLevel}); below max level; can afford its upgrade (${b.upgradeCostPerLevel} &times; level&sup2; probes); has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (${b.sunRadius} grid units); under attack.</li>
-<li><b>Planets and suns:</b> the automation aims at the same tier or the tier above; its threshold is above or below a number.</li>
+<li><b>All subjects:</b> probes above or below a number; within a distance of a point.</li>
+<li><b>All subjects but bases:</b> in a given galaxy. A base belongs to no galaxy, so this one does not apply to it.</li>
+<li><b>Planets and bases:</b> level above, below or exactly a number; at max level (${b.maxPlanetLevel}); below max level; can afford its upgrade (probes for a planet, super-probes for a base, both ${b.upgradeCostPerLevel} &times; level&sup2;).</li>
+<li><b>Planets only:</b> has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (${b.sunRadius} grid units).</li>
+<li><b>Planets and suns:</b> under attack; the automation aims at the same tier or the tier above; its threshold is above or below a number.</li>
 <li><b>Suns:</b> has or has no super-probe automation; more than N of your planets within the sun's radius.</li>
-<li><b>Black holes:</b> yours, unclaimed, or held by someone else; ready to collapse; your sun control at or above a percentage.</li>
+<li><b>Black holes and bases:</b> yours, unclaimed, or held by someone else.</li>
+<li><b>Black holes only:</b> ready to collapse; your sun control at or above a percentage.</li>
 </ul>
 <p>The galaxy and distance filters name a place rather than a number, so buttons fill them in. <b>Map selection</b> reads the planet or sun selected on the map; <b>View centre</b> and <b>Galaxy in view</b> read the camera. Distance is in grid units, the same unit a sun's radius of ${b.sunRadius} is measured in.</p>
 
@@ -522,9 +525,10 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <ul>
 <li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun, a picked target, the nearest unclaimed planet, the nearest unclaimed sun, or the nearest planet of a player you choose.</li>
 <li><b>Suns:</b> automate to the galaxy black hole at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole, a picked sun, or the nearest unclaimed sun.</li>
+<li><b>Bases:</b> upgrade one level, or as far as its garrison affords. A base cannot launch and carries no automation of its own, so upgrading is all there is.</li>
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>
 </ul>
-<p>Black holes have no bulk action. Collapsing a galaxy stays a single deliberate click.</p>
+<p>Black holes have no bulk action beyond selecting. Collapsing a galaxy stays a single deliberate click.</p>
 <p>Per-body actions resolve a target for each body separately: every planet finds its own nearest friendly sun or unclaimed neighbour, and every sun feeds its own galaxy's black hole. The three unclaimed-target actions are the ones that expand, and they cost the most CPU. Sending at the nearest unclaimed body looks past one that swarms already in flight, from anyone, are enough to take: probes pile onto a heavy neighbour until it falls, then move to the next one out.</p>
 <p>Attacking a named player works the same way, against the planets that player owns: pick them from the list beside the percentage, and every planet aims at their nearest one in its own galaxy. A planet whose galaxy holds none of theirs does nothing. You cannot pick yourself.</p>
 
@@ -532,8 +536,8 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <p>Applying a command spends CPU. The pool holds <b>${b.cpuMax}</b> and refills at <b>${b.cpuRegenPerMin} per minute</b>, so an empty pool is full again in ${b.cpuFullMinutes} minutes. The bar above Apply shows what is left and what the command in front of you would cost.</p>
 <p>The price is per body the action actually changes:</p>
 <ul>
-<li><b>${b.cpuCostFlag} CPU:</b> setting or unsetting auto-upgrade, removing an automation, upgrading one level.</li>
-<li><b>${b.cpuCostRelay} CPU:</b> upgrading as far as affordable, and setting any automation.</li>
+<li><b>${b.cpuCostFlag} CPU:</b> setting or unsetting auto-upgrade, removing an automation, upgrading one level on a planet or a base.</li>
+<li><b>${b.cpuCostRelay} CPU:</b> upgrading as far as affordable on a planet or a base, and setting any automation.</li>
 <li><b>${b.cpuCostSend} CPU:</b> sending probes or super-probes at a friendly sun, a picked target or a black hole.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> sending at the nearest unclaimed planet. A full pool takes ${b.cpuNeutralPlanetsPerPool} of them.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> sending at the nearest unclaimed sun.</li>

@@ -338,8 +338,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Carte stratégique :</b> recolore tout selon la relation (bleu pour vous, vert pour les alliés, rouge pour les ennemis), trace des lignes d'attaque, et fait clignoter toute planète ou soleil sous attaque.</p>
 <p><b>Carte logistique :</b> trace vos lignes d'approvisionnement et fait clignoter vos planètes dépourvues d'automatisation, pour que les lacunes de votre couverture ressortent.</p>
 <h2>Panneau de focus</h2>
-<p>Le bouton Focus ouvre un panneau au lieu de déplacer directement la caméra. <b>Focus rapide</b> fait ce que le bouton faisait jusque-là : centrer la caméra sur votre plus grande possession, un trou noir avant un soleil, un soleil avant une planète, et sinon celle qui a le plus de sondes.</p>
-<p>En dessous, des onglets listent chaque planète, soleil et trou noir que vous possédez, ainsi que chaque déplacement de sondes auquel vous participez : attaques et renforts que vous avez envoyés, sondes en mouvement entre vos propres planètes, et soutien ou attaques arrivant de quelqu'un d'autre. Cliquer sur un corps centre la caméra dessus ; cliquer sur un déplacement centre la caméra sur les sondes, à leur position actuelle, où qu'elles se trouvent sur le trajet.</p>`,
+<p>Le bouton Focus ouvre un panneau au lieu de déplacer directement la caméra. <b>Focus rapide</b> fait ce que le bouton faisait jusque-là : centrer la caméra sur votre plus grande possession, en donnant le plus de poids à un trou noir, puis à un soleil ou une base (qui contiennent tous deux des supersondes), puis à une planète ou un météorite, et sinon celle qui a le plus de sondes.</p>
+<p>En dessous, des onglets listent chaque planète, soleil, trou noir et base que vous possédez, chaque météorite que vous tenez, ainsi que chaque déplacement de sondes auquel vous participez : attaques et renforts que vous avez envoyés, sondes en mouvement entre vos propres planètes, et soutien ou attaques arrivant de quelqu'un d'autre. Cliquer sur un corps centre la caméra dessus ; cliquer sur un déplacement centre la caméra sur les sondes, à leur position actuelle, où qu'elles se trouvent sur le trajet.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -412,7 +412,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Molette / + / - / boutons de zoom</td><td>Zoomer / dézoomer</td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
 <tr><td>Bord de l'écran</td><td>Déplacer la caméra en glissant un essaim</td></tr>
-<tr><td>Bouton Focus</td><td>Ouvre le <a href="/fr/wiki/strategy">panneau de focus</a> : saut rapide vers votre plus grande possession, ou parcourez et sautez vers n'importe laquelle de vos planètes, soleils, trous noirs et déplacements de sondes en cours</td></tr>
+<tr><td>Bouton Focus</td><td>Ouvre le <a href="/fr/wiki/strategy">panneau de focus</a> : saut rapide vers votre plus grande possession, ou parcourez et sautez vers n'importe laquelle de vos planètes, soleils, trous noirs, bases, météorites et déplacements de sondes en cours</td></tr>
 </tbody>
 </table>
 
@@ -479,7 +479,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b>Skins :</b> des apparences animées pour vos planètes, soleils et essaims, visibles de tous. Prévisualisez-les en direct avant d'acheter.</li>
 <li><b>Couleur :</b> recolorez votre empire (${b.setColourCredits} crédits par changement).</li>
 <li><b>Réinitialiser les améliorations :</b> depuis le panneau Technologie, remboursez toute l'énergie dépensée en technologie et repassez au niveau 0 (${b.upgradeResetCredits} crédits).</li>
-<li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils et trous noirs selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours, ou ${b.commandCentreDayCredits} pour un seul jour).</li>
+<li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils, trous noirs et bases selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours, ou ${b.commandCentreDayCredits} pour un seul jour).</li>
 </ul>
 <h2>D'où ils viennent</h2>
 <p>Vous pouvez les acheter dans le panneau Personnaliser (l'icône de palette), ou les gagner de trois façons :</p>
@@ -500,7 +500,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
       nav: "Centre de commandement",
       title: "Centre de commandement" + SUFFIX,
       description:
-        "Le Centre de commandement est un panneau loué de Swarm MMO qui sélectionne planètes, soleils et trous noirs selon une condition et applique une action à chaque correspondance.",
+        "Le Centre de commandement est un panneau loué de Swarm MMO qui sélectionne planètes, soleils, trous noirs et bases selon une condition et applique une action à chaque correspondance.",
       heading: "Centre de commandement",
       lead:
         "Un constructeur de requêtes pour un empire trop grand pour être géré clic par clic. Choisissez un sujet, empilez des filtres, choisissez une action, appliquez-la à chaque correspondance.",
@@ -509,16 +509,19 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <p>Le panneau s'ouvre sans payer. Sujets, filtres, actions et comptes de correspondance fonctionnent tous, donc vous pouvez construire une requête et lire ce qu'elle ferait avant tout paiement. Appliquer est la partie que débloque l'abonnement. L'automatisation mise en place à travers lui continue de tourner après expiration de l'abonnement.</p>
 
 <h2>Sélectionner</h2>
-<p>Un sujet à la fois : <b>planètes</b>, <b>soleils</b> ou <b>trous noirs</b>. Planètes et soleils couvrent ceux que vous possédez. Les trous noirs couvrent tous ceux du monde, y compris les neutres et les hostiles, si bien que le panneau sert aussi à les localiser.</p>
+<p>Un sujet à la fois : <b>planètes</b>, <b>soleils</b>, <b>trous noirs</b> ou <b>bases</b>. Planètes et soleils couvrent ceux que vous possédez. Trous noirs et bases couvrent tous ceux du monde, y compris les neutres et les hostiles, si bien que le panneau sert aussi à localiser une base non revendiquée ou un trou noir pas encore effondré.</p>
 
 <h2>Filtrer</h2>
 <p>Les filtres se combinent avec ET. Chacun d'eux :</p>
 <ul>
-<li><b>Tous les sujets :</b> sondes au-dessus ou en dessous d'un nombre ; dans une galaxie donnée ; à une distance donnée d'un point.</li>
-<li><b>Planètes :</b> niveau au-dessus, en dessous ou exactement égal à un nombre ; au niveau maximal (${b.maxPlanetLevel}) ; en dessous du niveau maximal ; peut se permettre son amélioration (${b.upgradeCostPerLevel} &times; niveau&sup2; sondes) ; a ou n'a pas l'auto-amélioration ; a ou n'a pas d'automatisation de sondes ; inactive, c'est-à-dire ni l'une ni l'autre ; à l'intérieur ou à l'extérieur du rayon d'un soleil allié (${b.sunRadius} unités de grille) ; sous attaque.</li>
-<li><b>Planètes et soleils :</b> l'automatisation vise le même palier ou le palier supérieur ; son seuil est au-dessus ou en dessous d'un nombre.</li>
+<li><b>Tous les sujets :</b> sondes au-dessus ou en dessous d'un nombre ; à une distance donnée d'un point.</li>
+<li><b>Tous les sujets sauf les bases :</b> dans une galaxie donnée. Une base n'appartient à aucune galaxie, donc ce filtre ne s'applique pas à elle.</li>
+<li><b>Planètes et bases :</b> niveau au-dessus, en dessous ou exactement égal à un nombre ; au niveau maximal (${b.maxPlanetLevel}) ; en dessous du niveau maximal ; peut se permettre son amélioration (${b.upgradeCostPerLevel} &times; niveau&sup2; sondes pour une planète, supersondes pour une base, au même taux).</li>
+<li><b>Planètes seulement :</b> a ou n'a pas l'auto-amélioration ; a ou n'a pas d'automatisation de sondes ; inactive, c'est-à-dire ni l'une ni l'autre ; à l'intérieur ou à l'extérieur du rayon d'un soleil allié (${b.sunRadius} unités de grille).</li>
+<li><b>Planètes et soleils :</b> sous attaque ; l'automatisation vise le même palier ou le palier supérieur ; son seuil est au-dessus ou en dessous d'un nombre.</li>
 <li><b>Soleils :</b> a ou n'a pas d'automatisation de supersondes ; plus de N de vos planètes dans le rayon du soleil.</li>
-<li><b>Trous noirs :</b> les vôtres, non conquis, ou détenus par quelqu'un d'autre ; prêts à s'effondrer ; votre contrôle des soleils au-dessus ou égal à un pourcentage.</li>
+<li><b>Trous noirs et bases :</b> les vôtres, non conquis, ou détenus par quelqu'un d'autre.</li>
+<li><b>Trous noirs seulement :</b> prêts à s'effondrer ; votre contrôle des soleils au-dessus ou égal à un pourcentage.</li>
 </ul>
 <p>Les filtres de galaxie et de distance nomment un lieu plutôt qu'un nombre, donc des boutons les remplissent. <b>Sélection sur la carte</b> lit la planète ou le soleil sélectionné sur la carte ; <b>Centre de la vue</b> et <b>Galaxie en vue</b> lisent la position de la caméra. La distance s'exprime en unités de grille, celle-là même dans laquelle se mesure le rayon de ${b.sunRadius} d'un soleil.</p>
 
@@ -527,9 +530,10 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <ul>
 <li><b>Planètes :</b> activer ou désactiver l'auto-amélioration ; monter d'un niveau ; monter aussi loin que possible ; retirer l'automatisation de sondes ; automatiser vers le soleil allié le plus proche avec un seuil de ${b.thresholdMin} à ${b.thresholdMax} ; automatiser vers une cible choisie sur la carte ; envoyer un pourcentage des sondes vers le soleil allié le plus proche, une cible choisie, la planète non conquise la plus proche, le soleil non conquis le plus proche, ou la planète la plus proche d'un joueur de votre choix.</li>
 <li><b>Soleils :</b> automatiser vers le trou noir de la galaxie avec un seuil de ${b.thresholdMin} à ${b.thresholdMax} ; automatiser vers un soleil choisi ; retirer l'automatisation de supersondes ; envoyer un pourcentage de la garnison vers le trou noir de la galaxie, un soleil choisi, ou le soleil non conquis le plus proche.</li>
+<li><b>Bases :</b> monter d'un niveau, ou aussi loin que le permet la garnison. Une base ne peut pas lancer d'essaim et ne porte aucune automatisation propre, donc monter de niveau est tout ce qu'il y a à faire.</li>
 <li><b>Tous les sujets :</b> sélectionner les correspondances sur la carte, ce qui les transmet à la barre de sélection habituelle.</li>
 </ul>
-<p>Les trous noirs n'ont pas d'action groupée. Faire s'effondrer une galaxie reste un clic unique et délibéré.</p>
+<p>Les trous noirs n'ont pas d'action groupée au-delà de la sélection. Faire s'effondrer une galaxie reste un clic unique et délibéré.</p>
 <p>Les actions par corps résolvent une cible distincte pour chacun : chaque planète trouve son propre soleil allié le plus proche ou son propre voisin non conquis, et chaque soleil alimente le trou noir de sa propre galaxie. Les trois actions vers une cible non conquise sont celles qui étendent l'empire, et elles coûtent le plus en CPU. Envoyer vers le corps non conquis le plus proche laisse de côté celui que des essaims déjà en vol, de qui que ce soit, suffisent à prendre : les sondes s'accumulent sur un voisin lourd jusqu'à ce qu'il tombe, puis passent au suivant.</p>
 <p>Attaquer un joueur nommé fonctionne de la même façon, contre les planètes que ce joueur possède : choisissez-le dans la liste à côté du pourcentage, et chaque planète vise la sienne la plus proche dans sa propre galaxie. Une planète dont la galaxie ne contient aucune planète de ce joueur ne fait rien. Vous ne pouvez pas vous choisir vous-même.</p>
 
@@ -537,8 +541,8 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <p>Appliquer une commande dépense du CPU. La réserve contient <b>${b.cpuMax}</b> et se régénère à <b>${b.cpuRegenPerMin} par minute</b>, donc une réserve vide redevient pleine en ${b.cpuFullMinutes} minutes. La barre au-dessus d'Appliquer montre ce qu'il reste et ce que coûterait la commande en cours.</p>
 <p>Le prix est calculé par corps que l'action modifie réellement :</p>
 <ul>
-<li><b>${b.cpuCostFlag} CPU :</b> activer ou désactiver l'auto-amélioration, retirer une automatisation, monter d'un niveau.</li>
-<li><b>${b.cpuCostRelay} CPU :</b> monter aussi loin que possible, et régler n'importe quelle automatisation.</li>
+<li><b>${b.cpuCostFlag} CPU :</b> activer ou désactiver l'auto-amélioration, retirer une automatisation, monter d'un niveau sur une planète ou une base.</li>
+<li><b>${b.cpuCostRelay} CPU :</b> monter aussi loin que possible sur une planète ou une base, et régler n'importe quelle automatisation.</li>
 <li><b>${b.cpuCostSend} CPU :</b> envoyer des sondes ou supersondes vers un soleil allié, une cible choisie ou un trou noir.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU :</b> envoyer vers la planète non conquise la plus proche. Une réserve pleine en couvre ${b.cpuNeutralPlanetsPerPool}.</li>
 <li><b>${b.cpuCostNeutralSun} CPU :</b> envoyer vers le soleil non conquis le plus proche.</li>

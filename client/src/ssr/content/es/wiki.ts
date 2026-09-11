@@ -335,8 +335,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Mapa táctico:</b> recolorea los objetos según la relación (azul tú, verde aliados, rojo enemigos), dibuja líneas de ataque y hace parpadear cualquier planeta o sol que esté siendo atacado.</p>
 <p><b>Mapa logístico:</b> dibuja tus líneas de suministro y hace parpadear tus planetas sin automatización, para que se vean los huecos.</p>
 <h2>Panel de enfoque</h2>
-<p>El botón Enfocar abre un panel en lugar de mover la cámara directamente. <b>Enfoque rápido</b> hace lo que hacía antes el botón: centrar la cámara en tu mayor posesión, un agujero negro antes que un sol, un sol antes que un planeta y, si no, el que tenga más sondas.</p>
-<p>Debajo, unas pestañas listan cada planeta, sol y agujero negro que posees, y cada movimiento de sondas en el que participas: ataques y refuerzos que enviaste, sondas que se mueven entre tus propios planetas, y apoyo o ataques que llegan de alguien más. Hacer clic en un cuerpo centra la cámara en él; hacer clic en un movimiento centra la cámara en las sondas, en su posición actual, estén donde estén en el trayecto.</p>`,
+<p>El botón Enfocar abre un panel en lugar de mover la cámara directamente. <b>Enfoque rápido</b> hace lo que hacía antes el botón: centrar la cámara en tu mayor posesión, dando más peso a un agujero negro, luego a un sol o una base (ambos llevan supersondas), luego a un planeta o un meteorito y, si no, el que tenga más sondas.</p>
+<p>Debajo, unas pestañas listan cada planeta, sol, agujero negro y base que posees, y cada meteorito que tengas, además de cada movimiento de sondas en el que participas: ataques y refuerzos que enviaste, sondas que se mueven entre tus propios planetas, y apoyo o ataques que llegan de alguien más. Hacer clic en un cuerpo centra la cámara en él; hacer clic en un movimiento centra la cámara en las sondas, en su posición actual, estén donde estén en el trayecto.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -409,7 +409,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Rueda / + / - / botones de zoom</td><td>Acercar / alejar</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
-<tr><td>Botón Enfocar</td><td>Abre el <a href="/es/wiki/strategy">panel de enfoque</a>: salto rápido a tu mayor posesión, o explora y salta a cualquiera de tus planetas, soles, agujeros negros y movimientos de sondas en curso</td></tr>
+<tr><td>Botón Enfocar</td><td>Abre el <a href="/es/wiki/strategy">panel de enfoque</a>: salto rápido a tu mayor posesión, o explora y salta a cualquiera de tus planetas, soles, agujeros negros, bases, meteoritos y movimientos de sondas en curso</td></tr>
 </tbody>
 </table>
 
@@ -475,7 +475,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>Skins:</b> aspectos animados para tus planetas, soles y enjambres que ve todo el mundo. Míralos en vivo antes de comprar.</li>
 <li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio).</li>
 <li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (${b.upgradeResetCredits} créditos).</li>
-<li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles y agujeros negros por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>
+<li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles, agujeros negros y bases por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>
 </ul>
 <h2>De dónde salen</h2>
 <p>Se compran en el panel Personalizar (el icono de la paleta) o se ganan de tres formas:</p>
@@ -496,7 +496,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
       nav: "Centro de mando",
       title: "Centro de mando" + SUFFIX,
       description:
-        "El Centro de mando es un panel de alquiler de Swarm MMO que selecciona planetas, soles y agujeros negros por condición y aplica una acción a todos los que coincidan.",
+        "El Centro de mando es un panel de alquiler de Swarm MMO que selecciona planetas, soles, agujeros negros y bases por condición y aplica una acción a todos los que coincidan.",
       heading: "Centro de mando",
       lead:
         "Un constructor de consultas para un imperio demasiado grande para ir haciendo clic. Eliges un tipo, apilas filtros, eliges una acción y la aplicas a todo lo que coincida.",
@@ -505,16 +505,19 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <p>El panel se abre sin alquilarlo. Los tipos, los filtros, las acciones y los recuentos funcionan todos, así que puedes montar una consulta y leer lo que haría antes de pagar nada. Aplicar es la parte que activa el alquiler. Las automatizaciones que hayas montado con él siguen funcionando cuando caduca la suscripción.</p>
 
 <h2>Selección</h2>
-<p>Un tipo cada vez: <b>planetas</b>, <b>soles</b> o <b>agujeros negros</b>. Planetas y soles cubren los tuyos. Los agujeros negros cubren todos los del mundo, incluidos los sin dueño y los hostiles, así que el panel sirve además para encontrarlos.</p>
+<p>Un tipo cada vez: <b>planetas</b>, <b>soles</b>, <b>agujeros negros</b> o <b>bases</b>. Planetas y soles cubren los tuyos. Agujeros negros y bases cubren todos los del mundo, incluidos los sin dueño y los hostiles, así que el panel sirve además para encontrar una base sin reclamar o un agujero negro sin colapsar.</p>
 
 <h2>Filtro</h2>
 <p>Los filtros se combinan con Y. Todos ellos:</p>
 <ul>
-<li><b>Todos los tipos:</b> sondas por encima o por debajo de un número; en una galaxia dada; a cierta distancia de un punto.</li>
-<li><b>Planetas:</b> nivel por encima, por debajo o exactamente un número; en el nivel máximo (${b.maxPlanetLevel}); por debajo del máximo; puede pagar su mejora (100 &times; nivel&sup2; sondas); tiene o no tiene automejora; tiene o no tiene automatización de sondas; inactivo, o sea ninguna de las dos; dentro o fuera del radio de un sol aliado (${b.sunRadius} unidades de rejilla); bajo ataque.</li>
-<li><b>Planetas y soles:</b> la automatización apunta al mismo escalón o al de arriba; su umbral está por encima o por debajo de un número.</li>
+<li><b>Todos los tipos:</b> sondas por encima o por debajo de un número; a cierta distancia de un punto.</li>
+<li><b>Todos los tipos salvo bases:</b> en una galaxia dada. Una base no pertenece a ninguna galaxia, así que este filtro no se le aplica.</li>
+<li><b>Planetas y bases:</b> nivel por encima, por debajo o exactamente un número; en el nivel máximo (${b.maxPlanetLevel}); por debajo del máximo; puede pagar su mejora (sondas en un planeta, supersondas en una base, al mismo ritmo).</li>
+<li><b>Solo planetas:</b> tiene o no tiene automejora; tiene o no tiene automatización de sondas; inactivo, o sea ninguna de las dos; dentro o fuera del radio de un sol aliado (${b.sunRadius} unidades de rejilla).</li>
+<li><b>Planetas y soles:</b> bajo ataque; la automatización apunta al mismo escalón o al de arriba; su umbral está por encima o por debajo de un número.</li>
 <li><b>Soles:</b> tiene o no tiene automatización de supersondas; más de N planetas tuyos dentro del radio del sol.</li>
-<li><b>Agujeros negros:</b> tuyos, sin dueño o en manos ajenas; listos para colapsar; tu control de soles igual o por encima de un porcentaje.</li>
+<li><b>Agujeros negros y bases:</b> tuyos, sin dueño o en manos ajenas.</li>
+<li><b>Solo agujeros negros:</b> listos para colapsar; tu control de soles igual o por encima de un porcentaje.</li>
 </ul>
 <p>Los filtros de galaxia y distancia nombran un sitio en vez de un número, así que los rellenan botones. <b>Selección del mapa</b> lee el planeta o el sol seleccionado en el mapa; <b>Centro de la vista</b> y <b>Galaxia a la vista</b> leen la cámara. La distancia va en unidades de rejilla, la misma unidad en la que se mide el radio de ${b.sunRadius} de un sol.</p>
 
@@ -523,9 +526,10 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <ul>
 <li><b>Planetas:</b> activar o quitar la automejora; subir un nivel; subir hasta donde alcance; quitar la automatización de sondas; automatizar hacia el sol aliado más cercano con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un objetivo elegido en el mapa; enviar un porcentaje de sondas al sol aliado más cercano, a un objetivo elegido, al planeta sin dueño más cercano, al sol sin dueño más cercano o al planeta más cercano de un jugador que elijas.</li>
 <li><b>Soles:</b> automatizar hacia el agujero negro de la galaxia con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un sol elegido; quitar la automatización de supersondas; enviar un porcentaje de la guarnición al agujero negro de la galaxia, a un sol elegido o al sol sin dueño más cercano.</li>
+<li><b>Bases:</b> subir un nivel, o subir hasta donde alcance su guarnición. Una base no puede lanzar nada ni lleva automatización propia, así que mejorar es lo único que hay.</li>
 <li><b>Todos los tipos:</b> seleccionar en el mapa lo que coincida, lo que se lo pasa a la barra de selección de siempre.</li>
 </ul>
-<p>Los agujeros negros no tienen acción en bloque. Colapsar una galaxia sigue siendo un único clic deliberado.</p>
+<p>Los agujeros negros no tienen más acción en bloque que seleccionar. Colapsar una galaxia sigue siendo un único clic deliberado.</p>
 <p>Las acciones por cuerpo resuelven un objetivo distinto para cada uno: cada planeta busca su propio sol aliado más cercano o su propio vecino sin dueño, y cada sol alimenta el agujero negro de su propia galaxia. Las tres acciones sobre objetivos sin dueño son las que expanden, y son las que más CPU cuestan. Enviar al cuerpo sin dueño más cercano pasa de largo uno que los enjambres ya en vuelo, de quien sea, bastan para tomar: las sondas se acumulan en un vecino pesado hasta que cae, y entonces se pasa al siguiente.</p>
 <p>Atacar a un jugador concreto funciona igual, contra los planetas de ese jugador: elígelo en la lista junto al porcentaje y cada planeta apunta al más cercano de los suyos dentro de su propia galaxia. Un planeta en cuya galaxia ese jugador no tiene nada no hace nada. No puedes elegirte a ti mismo.</p>
 
@@ -533,8 +537,8 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <p>Aplicar un comando gasta CPU. La reserva llega a <b>${b.cpuMax}</b> y se rellena a <b>${b.cpuRegenPerMin} por minuto</b>, así que una reserva vacía vuelve a estar llena en ${b.cpuFullMinutes} minutos. La barra encima de Aplicar muestra lo que queda y lo que costaría el comando que tienes delante.</p>
 <p>El precio es por cuerpo que la acción cambia de verdad:</p>
 <ul>
-<li><b>${b.cpuCostFlag} CPU:</b> poner o quitar la automejora, quitar una automatización, subir un nivel.</li>
-<li><b>${b.cpuCostRelay} CPU:</b> subir hasta donde alcance, y montar cualquier automatización.</li>
+<li><b>${b.cpuCostFlag} CPU:</b> poner o quitar la automejora, quitar una automatización, subir un nivel en un planeta o una base.</li>
+<li><b>${b.cpuCostRelay} CPU:</b> subir hasta donde alcance en un planeta o una base, y montar cualquier automatización.</li>
 <li><b>${b.cpuCostSend} CPU:</b> enviar sondas o supersondas a un sol aliado, a un objetivo elegido o a un agujero negro.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> enviar al planeta sin dueño más cercano. Una reserva llena da para ${b.cpuNeutralPlanetsPerPool}.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> enviar al sol sin dueño más cercano.</li>

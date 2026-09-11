@@ -336,8 +336,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Stratejik harita:</b> cisimleri ilişkiye göre yeniden renklendirir (sen mavi, müttefikler yeşil, düşmanlar kırmızı), saldırı çizgilerini çizer ve saldırı altındaki her gezegeni ya da güneşi yanıp söndürür.</p>
 <p><b>Lojistik harita:</b> ikmal hatlarını çizer ve otomasyonu eksik gezegenlerini yanıp söndürür, böylece boşluklar göze çarpar.</p>
 <h2>Odak paneli</h2>
-<p>Odak düğmesi, kamerayı doğrudan ortalamak yerine bir panel açar. <b>Hızlı odak</b>, düğmenin şimdiye kadar yaptığını yapar: en büyük varlığına ortala, güneşten önce kara delik, gezegenden önce güneş, aksi hâlde en çok sondası olan.</p>
-<p>Altında, sekmeler sahip olduğun her gezegeni, güneşi ve kara deliği, ve içinde bulunduğun her sonda hareketini listeler: gönderdiğin saldırılar ve takviyeler, kendi gezegenlerin arasında hareket eden sondalar, ve başkasından gelen destek ya da saldırılar. Bir cisme tıklamak kamerayı onun üzerine ortalar; bir harekete tıklamak, sondaları yol üzerinde nerede olurlarsa olsunlar, o anki konumlarına ortalar.</p>`,
+<p>Odak düğmesi, kamerayı doğrudan ortalamak yerine bir panel açar. <b>Hızlı odak</b>, düğmenin şimdiye kadar yaptığını yapar: en büyük varlığına ortala, en ağırı kara delik, ardından güneş ya da üs (ikisi de süper sonda tutar), ardından gezegen ya da göktaşı, aksi hâlde en çok sondası olan.</p>
+<p>Altında, sekmeler sahip olduğun her gezegeni, güneşi, kara deliği ve üsü, elinde tuttuğun her göktaşını, ve içinde bulunduğun her sonda hareketini listeler: gönderdiğin saldırılar ve takviyeler, kendi gezegenlerin arasında hareket eden sondalar, ve başkasından gelen destek ya da saldırılar. Bir cisme tıklamak kamerayı onun üzerine ortalar; bir harekete tıklamak, sondaları yol üzerinde nerede olurlarsa olsunlar, o anki konumlarına ortalar.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -410,7 +410,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kaydırma / + / - / yakınlaştırma düğmeleri</td><td>Yakınlaştır / uzaklaştır</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Ekranın kenarı</td><td>Sürü sürüklerken kaydır</td></tr>
-<tr><td>Odak düğmesi</td><td><a href="/tr/wiki/strategy">Odak panelini</a> açar: en büyük varlığına hızlı sıçra, ya da gezegenlerinden, güneşlerinden, kara deliklerinden ve uçuştaki sonda hareketlerinden herhangi birine göz at ve sıçra</td></tr>
+<tr><td>Odak düğmesi</td><td><a href="/tr/wiki/strategy">Odak panelini</a> açar: en büyük varlığına hızlı sıçra, ya da gezegenlerinden, güneşlerinden, kara deliklerinden, üslerinden, göktaşlarından ve uçuştaki sonda hareketlerinden herhangi birine göz at ve sıçra</td></tr>
 </tbody>
 </table>
 
@@ -476,7 +476,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>Kaplamalar:</b> gezegenlerin, güneşlerin ve sürülerin için herkesin görebildiği hareketli kaplamalar. Satın almadan önce canlı önizle.</li>
 <li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına ${b.setColourCredits} kredi).</li>
 <li><b>Yükseltmeleri sıfırla:</b> Teknoloji panelinden, teknolojiye harcanan bütün enerjiyi iade al ve hepsini 0. seviyeye döndür (${b.upgradeResetCredits} kredi).</li>
-<li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri ve kara delikleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi, ya da tek bir gün için ${b.commandCentreDayCredits} kredi).</li>
+<li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri, kara delikleri ve üsleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi, ya da tek bir gün için ${b.commandCentreDayCredits} kredi).</li>
 </ul>
 <h2>Nereden gelir</h2>
 <p>Kişiselleştir panelinden (palet simgesi) satın alınır ya da üç yolla kazanılır:</p>
@@ -497,7 +497,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
       nav: "Komuta Merkezi",
       title: "Komuta Merkezi" + SUFFIX,
       description:
-        "Komuta Merkezi, gezegenleri, güneşleri ve kara delikleri koşula göre seçip her eşleşmeye tek bir eylem uygulayan, kiralanan bir Swarm MMO panelidir.",
+        "Komuta Merkezi, gezegenleri, güneşleri, kara delikleri ve üsleri koşula göre seçip her eşleşmeye tek bir eylem uygulayan, kiralanan bir Swarm MMO panelidir.",
       heading: "Komuta Merkezi",
       lead: "Tek tek tıklanamayacak kadar büyük bir imparatorluk için sorgu kurucusu. Bir özne seç, filtreleri üst üste koy, tek bir eylem seç, her eşleşmeye uygula.",
       body: `
@@ -505,16 +505,19 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <p>Panel kira olmadan da açılır. Özneler, filtreler, eylemler ve eşleşme sayıları çalışır, yani bir şey ödemeden bir sorgu kurup ne yapacağını okuyabilirsin. Kiranın açtığı kısım Uygula'dır. Onun üzerinden kurduğun otomasyon abonelik bittikten sonra da çalışmayı sürdürür.</p>
 
 <h2>Seçim</h2>
-<p>Bir seferde tek özne: <b>gezegenler</b>, <b>güneşler</b> ya da <b>kara delikler</b>. Gezegenler ve güneşler senin sahip olduklarını kapsar. Kara delikler, sahipsiz ve düşman olanlar dâhil dünyadaki her kara deliği kapsar, yani panel aynı zamanda onları bulmaya yarar.</p>
+<p>Bir seferde tek özne: <b>gezegenler</b>, <b>güneşler</b>, <b>kara delikler</b> ya da <b>üsler</b>. Gezegenler ve güneşler senin sahip olduklarını kapsar. Kara delikler ve üsler, sahipsiz ve düşman olanlar dâhil dünyadaki her birini kapsar, yani panel aynı zamanda sahipsiz bir üs ya da çökertilmemiş bir kara delik bulmaya yarar.</p>
 
 <h2>Filtre</h2>
 <p>Filtreler VE ile birleşir. Hepsi şunlardır:</p>
 <ul>
-<li><b>Bütün özneler:</b> bir sayının üstünde ya da altında sonda; belirli bir galakside; bir noktaya belirli bir uzaklıkta.</li>
-<li><b>Gezegenler:</b> seviyesi bir sayının üstünde, altında ya da tam olarak o; en yüksek seviyede (${b.maxPlanetLevel}); en yüksek seviyenin altında; yükseltmesini karşılayabiliyor (${b.upgradeCostPerLevel} &times; seviye&sup2; sonda); otomatik yükseltmesi var ya da yok; sonda otomasyonu var ya da yok; boşta, yani ikisi de yok; dost bir güneşin yarıçapının içinde ya da dışında (${b.sunRadius} ızgara birimi); saldırı altında.</li>
-<li><b>Gezegenler ve güneşler:</b> otomasyon aynı kademeyi ya da bir üst kademeyi hedefliyor; eşiği bir sayının üstünde ya da altında.</li>
+<li><b>Bütün özneler:</b> bir sayının üstünde ya da altında sonda; bir noktaya belirli bir uzaklıkta.</li>
+<li><b>Üsler dışında bütün özneler:</b> belirli bir galakside. Bir üs hiçbir galaksiye ait değildir, bu yüzden bu filtre ona uygulanmaz.</li>
+<li><b>Gezegenler ve üsler:</b> seviyesi bir sayının üstünde, altında ya da tam olarak o; en yüksek seviyede (${b.maxPlanetLevel}); en yüksek seviyenin altında; yükseltmesini karşılayabiliyor (bir gezegen için sonda, bir üs için süper sonda, ikisi de ${b.upgradeCostPerLevel} &times; seviye&sup2;).</li>
+<li><b>Yalnızca gezegenler:</b> otomatik yükseltmesi var ya da yok; sonda otomasyonu var ya da yok; boşta, yani ikisi de yok; dost bir güneşin yarıçapının içinde ya da dışında (${b.sunRadius} ızgara birimi).</li>
+<li><b>Gezegenler ve güneşler:</b> saldırı altında; otomasyon aynı kademeyi ya da bir üst kademeyi hedefliyor; eşiği bir sayının üstünde ya da altında.</li>
 <li><b>Güneşler:</b> süper sonda otomasyonu var ya da yok; güneşin yarıçapı içinde N'den fazla gezegenin var.</li>
-<li><b>Kara delikler:</b> senin, sahipsiz ya da başkasının elinde; çökertmeye hazır; güneş denetimin bir yüzdenin üstünde ya da ona eşit.</li>
+<li><b>Kara delikler ve üsler:</b> senin, sahipsiz ya da başkasının elinde.</li>
+<li><b>Yalnızca kara delikler:</b> çökertmeye hazır; güneş denetimin bir yüzdenin üstünde ya da ona eşit.</li>
 </ul>
 <p>Galaksi ve uzaklık filtreleri bir sayı değil bir yer belirtir, o yüzden onları düğmeler doldurur. <b>Harita seçimi</b> haritada seçili gezegeni ya da güneşi okur; <b>Görüntü merkezi</b> ile <b>Görüntüdeki galaksi</b> kamerayı okur. Uzaklık ızgara birimindedir; bir güneşin ${b.sunRadius} yarıçapı da aynı birimle ölçülür.</p>
 
@@ -523,9 +526,10 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <ul>
 <li><b>Gezegenler:</b> otomatik yükseltmeyi aç ya da kapat; bir seviye yükselt; parası yettiği kadar yükselt; sonda otomasyonunu kaldır; ${b.thresholdMin} ila ${b.thresholdMax} eşiğiyle en yakın dost güneşe otomatikleştir; haritada seçilmiş bir hedefe otomatikleştir; sondaların bir yüzdesini en yakın dost güneşe, seçilmiş bir hedefe, en yakın sahipsiz gezegene, en yakın sahipsiz güneşe ya da seçtiğin bir oyuncunun en yakın gezegenine yolla.</li>
 <li><b>Güneşler:</b> ${b.thresholdMin} ila ${b.thresholdMax} eşiğiyle galaksinin kara deliğine otomatikleştir; seçilmiş bir güneşe otomatikleştir; süper sonda otomasyonunu kaldır; garnizonun bir yüzdesini galaksinin kara deliğine, seçilmiş bir güneşe ya da en yakın sahipsiz güneşe yolla.</li>
+<li><b>Üsler:</b> bir seviye yükselt, ya da garnizonunun karşıladığı kadar. Bir üs fırlatamaz ve kendi otomasyonunu taşımaz, yani yapılabilecek tek şey yükseltmektir.</li>
 <li><b>Her özne:</b> eşleşmeleri haritada seç; bu onları olağan seçim araç çubuğuna devreder.</li>
 </ul>
-<p>Kara deliklerin toplu eylemi yoktur. Bir galaksiyi çökertmek tek ve bilinçli bir tıklama olarak kalır.</p>
+<p>Kara deliklerin seçmenin ötesinde toplu eylemi yoktur. Bir galaksiyi çökertmek tek ve bilinçli bir tıklama olarak kalır.</p>
 <p>Cisim başına eylemler her cisim için hedefi ayrı çözer: her gezegen kendi en yakın dost güneşini ya da en yakın sahipsiz komşusunu bulur, her güneş de kendi galaksisinin kara deliğini besler. Yayılmayı sağlayan üç eylem sahipsiz hedefe yollayanlardır ve en çok CPU'yu onlar tutar. En yakın sahipsiz cisme yollamak, kimden gelirse gelsin yoldaki sürülerin almaya zaten yeteceği bir hedefi atlar: sondalar ağır bir komşunun üzerine, o düşene kadar yığılır, sonra sıradaki komşuya geçilir.</p>
 <p>Belirli bir oyuncuya saldırmak da aynı şekilde, o oyuncunun gezegenlerine karşı işler: yüzdenin yanındaki listeden seç, her gezegen kendi galaksisindeki en yakın gezegenine nişan alsın. Galaksisinde o oyuncunun hiçbir şeyi olmayan gezegen hiçbir şey yapmaz. Kendini seçemezsin.</p>
 
@@ -533,8 +537,8 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <p>Bir komutu uygulamak CPU harcar. Havuz <b>${b.cpuMax}</b> tutar ve <b>dakikada ${b.cpuRegenPerMin}</b> dolar, yani boş bir havuz ${b.cpuFullMinutes} dakikada yine dolar. Uygula'nın üzerindeki çubuk ne kaldığını ve önündeki komutun ne tutacağını gösterir.</p>
 <p>Fiyat, eylemin gerçekten değiştirdiği cisim başınadır:</p>
 <ul>
-<li><b>${b.cpuCostFlag} CPU:</b> otomatik yükseltmeyi açmak ya da kapatmak, bir otomasyonu kaldırmak, bir seviye yükseltmek.</li>
-<li><b>${b.cpuCostRelay} CPU:</b> parası yettiği kadar yükseltmek ve herhangi bir otomasyonu kurmak.</li>
+<li><b>${b.cpuCostFlag} CPU:</b> otomatik yükseltmeyi açmak ya da kapatmak, bir otomasyonu kaldırmak, bir gezegeni ya da üsü bir seviye yükseltmek.</li>
+<li><b>${b.cpuCostRelay} CPU:</b> bir gezegeni ya da üsü parası yettiği kadar yükseltmek ve herhangi bir otomasyonu kurmak.</li>
 <li><b>${b.cpuCostSend} CPU:</b> dost bir güneşe, seçilmiş bir hedefe ya da bir kara deliğe sonda veya süper sonda yollamak.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> en yakın sahipsiz gezegene yollamak. Dolu bir havuz bunlardan ${b.cpuNeutralPlanetsPerPool} tane alır.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> en yakın sahipsiz güneşe yollamak.</li>

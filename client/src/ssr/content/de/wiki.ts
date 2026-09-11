@@ -335,8 +335,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Strategiekarte:</b> färbt alles nach Beziehung um (blau für dich, grün für Verbündete, rot für Feinde), zeichnet Angriffslinien und lässt jeden angegriffenen Planeten und jede angegriffene Sonne blinken.</p>
 <p><b>Logistikkarte:</b> zeichnet deine Versorgungslinien und lässt deine Planeten ohne Automatik blinken, sodass Lücken auffallen.</p>
 <h2>Fokus-Panel</h2>
-<p>Die Fokus-Taste öffnet ein Panel, statt die Kamera direkt zu zentrieren. <b>Schnellfokus</b> macht, was die Taste bisher tat: auf deinen grössten Besitz zentrieren, ein Schwarzes Loch vor einer Sonne, eine Sonne vor einem Planeten, sonst das Objekt mit den meisten Sonden.</p>
-<p>Darunter listen Reiter jeden Planeten, jede Sonne und jedes Schwarze Loch, das dir gehört, sowie jede Sondenbewegung, an der du beteiligt bist: Angriffe und Verstärkungen, die du geschickt hast, Sonden, die zwischen deinen eigenen Planeten unterwegs sind, und Unterstützung oder Angriffe, die von jemand anderem eintreffen. Ein Klick auf einen Körper zentriert die Kamera darauf; ein Klick auf eine Bewegung zentriert auf die Sonden an ihrer aktuellen Position, wo auch immer sie sich gerade auf der Strecke befinden.</p>`,
+<p>Die Fokus-Taste öffnet ein Panel, statt die Kamera direkt zu zentrieren. <b>Schnellfokus</b> macht, was die Taste bisher tat: auf deinen grössten Besitz zentrieren, ein Schwarzes Loch am schwersten gewichtet, dann eine Sonne oder eine Basis (beide halten Supersonden), dann ein Planet oder ein Meteorit, sonst das Objekt mit den meisten Sonden.</p>
+<p>Darunter listen Reiter jeden Planeten, jede Sonne, jedes Schwarze Loch und jede Basis, die dir gehört, sowie jeden Meteoriten, den du hältst, dazu jede Sondenbewegung, an der du beteiligt bist: Angriffe und Verstärkungen, die du geschickt hast, Sonden, die zwischen deinen eigenen Planeten unterwegs sind, und Unterstützung oder Angriffe, die von jemand anderem eintreffen. Ein Klick auf einen Körper zentriert die Kamera darauf; ein Klick auf eine Bewegung zentriert auf die Sonden an ihrer aktuellen Position, wo auch immer sie sich gerade auf der Strecke befinden.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -409,7 +409,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Scrollen / + / - / Zoom-Buttons</td><td>Hinein- / Hinauszoomen</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
-<tr><td>Schaltfläche Fokus</td><td>Öffnet das <a href="/de/wiki/strategy">Fokus-Panel</a>: Schnellsprung zu deinem grössten Besitz, oder blättere zu jedem deiner Planeten, Sonnen, Schwarzen Löcher und Sondenbewegungen im Flug</td></tr>
+<tr><td>Schaltfläche Fokus</td><td>Öffnet das <a href="/de/wiki/strategy">Fokus-Panel</a>: Schnellsprung zu deinem grössten Besitz, oder blättere zu jedem deiner Planeten, Sonnen, Schwarzen Löcher, Basen, Meteoriten und Sondenbewegungen im Flug</td></tr>
 </tbody>
 </table>
 
@@ -476,7 +476,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>Skins:</b> animierte Looks für deine Planeten, Sonnen und Schwärme, die alle sehen. Vor dem Kauf live ansehen.</li>
 <li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung).</li>
 <li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (${b.upgradeResetCredits} Credits).</li>
-<li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen und Schwarze Löcher nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>
+<li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen, Schwarze Löcher und Basen nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>
 </ul>
 <h2>Woher sie kommen</h2>
 <p>Du kaufst sie im Anpassen-Panel (das Palettensymbol) oder verdienst sie auf drei Arten:</p>
@@ -497,7 +497,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
       nav: "Kommandozentrale",
       title: "Kommandozentrale" + SUFFIX,
       description:
-        "Die Kommandozentrale ist ein mietbares Panel in Swarm MMO, das Planeten, Sonnen und Schwarze Löcher nach Bedingung auswählt und eine Aktion auf jeden Treffer anwendet.",
+        "Die Kommandozentrale ist ein mietbares Panel in Swarm MMO, das Planeten, Sonnen, Schwarze Löcher und Basen nach Bedingung auswählt und eine Aktion auf jeden Treffer anwendet.",
       heading: "Kommandozentrale",
       lead:
         "Ein Abfragewerkzeug für ein Reich, das zu gross zum Durchklicken ist. Auswahl treffen, Filter stapeln, eine Aktion wählen, auf jeden Treffer anwenden.",
@@ -506,16 +506,19 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Das Panel öffnet sich auch ohne Miete. Arten, Filter, Aktionen und die Trefferzahlen funktionieren alle, du kannst also zuerst eine Abfrage bauen und lesen, was sie täte. Anwenden ist der Teil, den die Miete freischaltet. Automatiken, die du damit eingerichtet hast, laufen nach Ablauf weiter.</p>
 
 <h2>Auswahl</h2>
-<p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b> oder <b>Schwarze Löcher</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher umfassen alle der Welt, auch neutrale und feindliche, das Panel dient also nebenbei dazu, sie zu finden.</p>
+<p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b>, <b>Schwarze Löcher</b> oder <b>Basen</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher und Basen umfassen alle der Welt, auch neutrale und feindliche, das Panel dient also nebenbei dazu, eine herrenlose Basis oder ein nicht kollabiertes Schwarzes Loch zu finden.</p>
 
 <h2>Filter</h2>
 <p>Filter werden mit UND verknüpft. Alle davon:</p>
 <ul>
-<li><b>Alle Arten:</b> Sonden über oder unter einer Zahl; in einer bestimmten Galaxie; innerhalb eines Abstands zu einem Punkt.</li>
-<li><b>Planeten:</b> Stufe über, unter oder genau einer Zahl; auf Höchststufe (${b.maxPlanetLevel}); unter der Höchststufe; kann sein Upgrade bezahlen (${b.upgradeCostPerLevel} &times; Stufe&sup2; Sonden); hat oder hat kein Auto-Upgrade; hat oder hat keine Sonden-Automatik; untätig, also weder noch; innerhalb oder ausserhalb des Radius einer befreundeten Sonne (${b.sunRadius} Rastereinheiten); unter Angriff.</li>
-<li><b>Planeten und Sonnen:</b> die Automatik zielt auf dieselbe oder die nächsthöhere Stufe; ihre Schwelle liegt über oder unter einer Zahl.</li>
+<li><b>Alle Arten:</b> Sonden über oder unter einer Zahl; innerhalb eines Abstands zu einem Punkt.</li>
+<li><b>Alle Arten ausser Basen:</b> in einer bestimmten Galaxie. Eine Basis gehört zu keiner Galaxie, dieser Filter gilt also nicht für sie.</li>
+<li><b>Planeten und Basen:</b> Stufe über, unter oder genau einer Zahl; auf Höchststufe (${b.maxPlanetLevel}); unter der Höchststufe; kann sein Upgrade bezahlen (Sonden bei einem Planeten, Supersonden bei einer Basis, beide zu ${b.upgradeCostPerLevel} &times; Stufe&sup2;).</li>
+<li><b>Nur Planeten:</b> hat oder hat kein Auto-Upgrade; hat oder hat keine Sonden-Automatik; untätig, also weder noch; innerhalb oder ausserhalb des Radius einer befreundeten Sonne (${b.sunRadius} Rastereinheiten).</li>
+<li><b>Planeten und Sonnen:</b> unter Angriff; die Automatik zielt auf dieselbe oder die nächsthöhere Stufe; ihre Schwelle liegt über oder unter einer Zahl.</li>
 <li><b>Sonnen:</b> hat oder hat keine Supersonden-Automatik; mehr als N eigene Planeten im Radius der Sonne.</li>
-<li><b>Schwarze Löcher:</b> eigene, neutrale oder in fremder Hand; bereit zum Kollaps; eigene Sonnenkontrolle bei oder über einem Prozentsatz.</li>
+<li><b>Schwarze Löcher und Basen:</b> eigene, neutrale oder in fremder Hand.</li>
+<li><b>Nur Schwarze Löcher:</b> bereit zum Kollaps; eigene Sonnenkontrolle bei oder über einem Prozentsatz.</li>
 </ul>
 <p>Der Galaxien- und der Abstandsfilter benennen einen Ort statt einer Zahl, Knöpfe füllen sie also aus. <b>Kartenauswahl</b> liest den auf der Karte gewählten Planeten oder die gewählte Sonne; <b>Bildmitte</b> und <b>Galaxie im Bild</b> lesen die Kamera. Der Abstand zählt in Rastereinheiten, derselben Einheit, in der ein Sonnenradius von ${b.sunRadius} gemessen wird.</p>
 
@@ -524,9 +527,10 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <ul>
 <li><b>Planeten:</b> Auto-Upgrade setzen oder entfernen; eine Stufe aufwerten; so weit aufwerten wie bezahlbar; Sonden-Automatik entfernen; Automatik zur nächsten befreundeten Sonne mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf ein auf der Karte gewähltes Ziel; einen Prozentsatz der Sonden zur nächsten befreundeten Sonne, auf ein gewähltes Ziel, auf den nächsten neutralen Planeten, auf die nächste neutrale Sonne oder auf den nächsten Planeten einer gewählten Spielerin schicken.</li>
 <li><b>Sonnen:</b> Automatik zum Schwarzen Loch der Galaxie mit einer Schwelle von ${b.thresholdMin} bis ${b.thresholdMax}; Automatik auf eine gewählte Sonne; Supersonden-Automatik entfernen; einen Prozentsatz der Garnison zum Schwarzen Loch der Galaxie, auf eine gewählte Sonne oder auf die nächste neutrale Sonne schicken.</li>
+<li><b>Basen:</b> eine Stufe aufwerten, oder so weit wie ihre Garnison reicht. Eine Basis kann nichts losschicken und trägt keine eigene Automatik, Aufwerten ist also alles, was es gibt.</li>
 <li><b>Alle Arten:</b> die Treffer auf der Karte auswählen, was sie an die gewöhnliche Auswahlleiste übergibt.</li>
 </ul>
-<p>Für Schwarze Löcher gibt es keine Sammelaktion. Eine Galaxie kollabieren zu lassen bleibt ein einzelner bewusster Klick.</p>
+<p>Für Schwarze Löcher gibt es ausser Auswählen keine Sammelaktion. Eine Galaxie kollabieren zu lassen bleibt ein einzelner bewusster Klick.</p>
 <p>Die Aktionen pro Körper lösen für jeden Körper ein eigenes Ziel auf: jeder Planet findet seine eigene nächste befreundete Sonne oder seinen nächsten neutralen Nachbarn, und jede Sonne speist das Schwarze Loch ihrer eigenen Galaxie. Die drei Aktionen auf neutrale Ziele sind die, mit denen man expandiert, und sie kosten am meisten CPU. Das Senden auf den nächsten neutralen Körper übergeht einen, den Schwärme, die schon unterwegs sind, von wem auch immer, ohnehin einnehmen: Sonden häufen sich auf einem schweren Nachbarn, bis er fällt, dann geht es zum nächsten weiter.</p>
 <p>Der Angriff auf eine bestimmte Spielerin läuft genauso, nur gegen deren Planeten: neben dem Prozentsatz aus der Liste wählen, dann zielt jeder Planet auf den nächstgelegenen ihrer Planeten in seiner eigenen Galaxie. Ein Planet, in dessen Galaxie sie nichts hält, tut nichts. Sich selbst kann man nicht wählen.</p>
 
@@ -534,8 +538,8 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Einen Befehl anzuwenden kostet CPU. Der Vorrat fasst <b>${b.cpuMax}</b> und füllt sich mit <b>${b.cpuRegenPerMin} pro Minute</b>, ein leerer Vorrat ist also nach ${b.cpuFullMinutes} Minuten wieder voll. Der Balken über Anwenden zeigt, was übrig ist und was der Befehl vor dir kosten würde.</p>
 <p>Bezahlt wird pro Körper, den die Aktion tatsächlich ändert:</p>
 <ul>
-<li><b>${b.cpuCostFlag} CPU:</b> Auto-Upgrade setzen oder entfernen, eine Automatik entfernen, eine Stufe aufwerten.</li>
-<li><b>${b.cpuCostRelay} CPU:</b> so weit aufwerten wie bezahlbar, und jede Automatik setzen.</li>
+<li><b>${b.cpuCostFlag} CPU:</b> Auto-Upgrade setzen oder entfernen, eine Automatik entfernen, einen Planeten oder eine Basis eine Stufe aufwerten.</li>
+<li><b>${b.cpuCostRelay} CPU:</b> einen Planeten oder eine Basis so weit aufwerten wie bezahlbar, und jede Automatik setzen.</li>
 <li><b>${b.cpuCostSend} CPU:</b> Sonden oder Supersonden auf eine befreundete Sonne, ein gewähltes Ziel oder ein Schwarzes Loch schicken.</li>
 <li><b>${b.cpuCostNeutralPlanet} CPU:</b> auf den nächsten neutralen Planeten schicken. Ein voller Vorrat nimmt ${b.cpuNeutralPlanetsPerPool} davon.</li>
 <li><b>${b.cpuCostNeutralSun} CPU:</b> auf die nächste neutrale Sonne schicken.</li>
