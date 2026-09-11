@@ -575,6 +575,8 @@ export function BaseRadialMenu({
   onClose,
   onUpgrade,
   onGive,
+  onSelect,
+  selectedBaseIds,
 }: {
   conn: DbConnection;
   baseId: bigint;
@@ -584,6 +586,8 @@ export function BaseRadialMenu({
   onClose: () => void;
   onUpgrade: (baseId: bigint) => void;
   onGive: (baseIds: bigint[]) => void;
+  onSelect: (baseId: bigint) => void;
+  selectedBaseIds: bigint[];
 }) {
   const t = useT();
   const base = conn.db.base.baseId.find(baseId);
@@ -597,6 +601,7 @@ export function BaseRadialMenu({
   // just paid for.
   const held = baseSuperprobesNow(base, serverNow());
   const { canUpgrade } = baseMenuControls({ level: base.level, superprobes: held, upgradeCost: cost });
+  const isSelected = selectedBaseIds.includes(baseId);
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
@@ -619,6 +624,12 @@ export function BaseRadialMenu({
           },
         ]
       : []),
+    {
+      icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
+      label: isSelected ? t("radial.selected") : t("radial.select"),
+      action: () => onSelect(baseId),
+      active: isSelected,
+    },
   ];
 
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;

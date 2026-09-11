@@ -600,10 +600,11 @@ export interface GameCanvasHandle {
    *  list. Same enumeration `focusPlayer` ranks over, just returned instead of reduced
    *  to a single winner. */
   listOwnedBodies: () => FocusCandidate[];
-  /** Replace the map selection with these ids, pinning them so off-screen ones stay
-   *  subscribed. This is how a Command Center query result reaches the existing
-   *  selection toolbar. */
-  selectBodies: (kind: "planet" | "sun", ids: bigint[]) => void;
+  /** Replace the map selection with these ids. This is how a Command Center query
+   *  result reaches the existing selection toolbar. Planets and suns are pinned so
+   *  off-screen ones stay subscribed; a base needs none, since `base` is already a
+   *  whole-table subscription. */
+  selectBodies: (kind: "planet" | "sun" | "base", ids: bigint[]) => void;
   /** The single body currently selected on the map, or null when the selection is
    *  empty or holds more than one. Reading the selection is what lets the panel take
    *  a target without a separate picking mode. */
@@ -798,9 +799,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // updated alongside every selection mutation so the header re-renders reactively.
   // The ids and not just the sizes, because the buttons act on them and reading a ref
   // during render is exactly the stale read React warns about.
-  const [selection, setSelection] = useState<{ planets: bigint[]; suns: bigint[]; blackHoles: bigint[] }>(
-    { planets: [], suns: [], blackHoles: [] },
-  );
+  const [selection, setSelection] = useState<
+    { planets: bigint[]; suns: bigint[]; blackHoles: bigint[]; bases: bigint[] }
+  >({ planets: [], suns: [], blackHoles: [], bases: [] });
   const [isDragging, setIsDragging] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>(() => {
     const saved = localStorage.getItem("mapMode");
@@ -911,18 +912,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   }, [blackHolePopup?.galaxyId]);
 
   // Selected sources (alternative to drag-and-drop), chosen via the explicit
-  // Select button in a planet/sun radial menu or via Ctrl+drag marquee. Kept in
-  // refs so the render loop can draw selection rings without re-subscribing.
-  // Planets, suns and black holes are mutually exclusive: selecting one kind
-  // clears the other two. A black hole launches nothing, so its selection carries
-  // only Give; the other two also drive the send dial.
+  // Select button in a planet/sun/base radial menu, the Command Center's
+  // "select on map", or via Ctrl+drag marquee (planets, suns and black holes only —
+  // see the marquee handler). Kept in refs so the render loop can draw selection rings
+  // without re-subscribing. Planets, suns, black holes and bases are mutually exclusive:
+  // selecting one kind clears the other three. A black hole and a base both launch
+  // nothing, so their selection carries only Give; the other two also drive the send
+  // dial.
   const selectedPlanetIdsRef = useRef<Set<bigint>>(new Set());
   const selectedSunIdsRef = useRef<Set<bigint>>(new Set());
   const selectedBlackHoleIdsRef = useRef<Set<bigint>>(new Set());
-  // Never populated: a base carries no automation and cannot launch, so a selection of
-  // them would have nothing to act on. It exists so `Record<BodyKind, ...>` is total.
+  // Populated by the base radial menu's Select control and by the Command Center's
+  // "select on map" for the base subject. Covers bases the caller does not own too: the
+  // Command Center's base subject lists every base in the world, and the toolbar's Give
+  // button is what gates on ownership, not this set.
   const selectedBaseIdsRef = useRef<Set<bigint>>(new Set());
-  // Never populated either: a comet has no automation and no level, so a selection of them
+  // Never populated: a comet has no automation and no level, so a selection of them
   // would have nothing to act on. Present so `Record<BodyKind, ...>` is total.
   const selectedCometIdsRef = useRef<Set<bigint>>(new Set());
 
@@ -1562,6 +1567,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // "Is there anything to keep", not "which bodies": the pin is owner-scoped, so one
     // selected planet and nine hundred cost the same two queries. Everything selectable
     // here is the player's own, which is what makes that scoping sound.
+    //
+    // Black holes and bases are deliberately absent: `black_hole` and `base` are already
+    // whole-table subscriptions (db.ts), so pinning either would open an owner-scoped
+    // query for nothing. A base selection can also hold bodies the caller does not own,
+    // which this scoping assumes never happens.
     const active =
       selectedPlanetIdsRef.current.size > 0 ||
       selectedSunIdsRef.current.size > 0 ||
@@ -1615,6 +1625,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       planets: [...selectedPlanetIdsRef.current],
       suns: [...selectedSunIdsRef.current],
       blackHoles: [...selectedBlackHoleIdsRef.current],
+      bases: [...selectedBaseIdsRef.current],
     });
     refreshPins();
   }, [refreshPins]);
@@ -1627,19 +1638,22 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     selectedPlanetIdsRef.current.clear();
     selectedSunIdsRef.current.clear();
     selectedBlackHoleIdsRef.current.clear();
+    selectedBaseIdsRef.current.clear();
     setPlanetPopup(null);
     setSunPopup(null);
+    setBasePopup(null);
     syncSelCounts();
   }, [syncSelCounts]);
 
   // Toggle membership of an own body in the multi-selection via the explicit Select
-  // button. Selecting one clears the other two kinds (the three sets are mutually
-  // exclusive) and closes that kind's popup. forceUpdate so the header and any open
-  // menu re-render.
+  // button. Selecting one clears the other three kinds (the four selectable sets are
+  // mutually exclusive) and closes that kind's popup. forceUpdate so the header and any
+  // open menu re-render.
+  //
+  // A comet is not selectable: it carries no automation, no level and cannot launch, so
+  // there is nothing a multi-selection of them could do. It still needs an entry, because
+  // `BodyKind` covers it — an empty set that never gains a member.
   const toggleSelection = useCallback((kind: BodyKind, id: bigint) => {
-    // A base is not selectable: it carries no automation and cannot launch, so there is
-    // nothing a multi-selection of them could do. It still needs an entry, because
-    // `BodyKind` covers it — an empty set that never gains a member.
     const refs: Record<BodyKind, React.RefObject<Set<bigint>>> = {
       planet: selectedPlanetIdsRef,
       sun: selectedSunIdsRef,
@@ -1652,12 +1666,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       s.delete(id);
     } else {
       s.add(id);
-      for (const other of ["planet", "sun", "blackhole"] as const) {
+      for (const other of ["planet", "sun", "blackhole", "base"] as const) {
         if (other !== kind) refs[other].current.clear();
       }
     }
     if (kind === "planet") setPlanetPopup(null);
     else if (kind === "sun") setSunPopup(null);
+    else if (kind === "base") setBasePopup(null);
     else setBlackHolePopup(null);
     syncSelCounts();
   }, [syncSelCounts]);
@@ -1668,6 +1683,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     (sunId: bigint) => toggleSelection("sun", sunId), [toggleSelection]);
   const handleBlackHoleSelectToggle = useCallback(
     (galaxyId: bigint) => toggleSelection("blackhole", galaxyId), [toggleSelection]);
+  const handleBaseSelectToggle = useCallback(
+    (baseId: bigint) => toggleSelection("base", baseId), [toggleSelection]);
 
   // Center camera on home (only on first load)
   useEffect(() => {
@@ -2117,13 +2134,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     listOwnedBodies() {
       return [...focusCandidates(myIdentity)];
     },
-    selectBodies(kind: "planet" | "sun", ids: bigint[]) {
-      // Planets and suns are mutually exclusive selections, so setting one clears
-      // the other — same rule the click and marquee paths follow.
+    selectBodies(kind: "planet" | "sun" | "base", ids: bigint[]) {
+      // Planets, suns and bases are mutually exclusive selections, so setting one
+      // clears the other two — same rule the click and marquee paths follow. Black
+      // holes are cleared too even though this handle never sets that kind: without
+      // it, a black hole selected on the map would survive a Command Center
+      // planet/sun/base select and violate the mutual-exclusivity every other path
+      // maintains.
       selectedPlanetIdsRef.current = new Set(kind === "planet" ? ids : []);
       selectedSunIdsRef.current = new Set(kind === "sun" ? ids : []);
+      selectedBaseIdsRef.current = new Set(kind === "base" ? ids : []);
+      selectedBlackHoleIdsRef.current = new Set();
       setPlanetPopup(null);
       setSunPopup(null);
+      setBasePopup(null);
       syncSelCounts();
     },
     getPickedBody() {
@@ -4023,6 +4047,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             (staleBlackHoles ??= []).push(selBhId);
           }
         }
+        // A base mirrors the black hole rule exactly: `base` is subscribed globally too,
+        // so a direct lookup with no grace period is both cheap and correct.
+        let staleBases: bigint[] | null = null;
+        for (const selBaseId of selectedBaseIdsRef.current) {
+          const b = conn.db.base.baseId.find(selBaseId);
+          if (b) {
+            const ringR = PLANET_RADIUS + 7;
+            const cx = b.positionX * GRID_UNIT;
+            const cy = b.positionY * GRID_UNIT;
+            if (cx + ringR < left || cx - ringR > right ||
+                cy + ringR < top || cy - ringR > bottom) continue;
+            ctx.moveTo(cx + ringR, cy);
+            ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+          } else {
+            (staleBases ??= []).push(selBaseId);
+          }
+        }
         if (selAlpha > 0) ctx.stroke();
         if (stalePlanets) {
           for (const id of stalePlanets) {
@@ -4037,6 +4078,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }
         }
         if (staleBlackHoles) for (const id of staleBlackHoles) selectedBlackHoleIdsRef.current.delete(id);
+        if (staleBases) for (const id of staleBases) selectedBaseIdsRef.current.delete(id);
         // Records for bodies that left the selection some other way (deselected, gifted,
         // cleared), so the maps cannot outgrow the selection over a long session. Only when
         // the sizes disagree, which is the only way there can be anything to drop.
@@ -4053,7 +4095,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // Push the pruned selection to the header. Every kind, not just planets: a sun-only
         // or black-hole-only prune used to leave the header reporting the pre-prune figure
         // until some unrelated event happened to resync it.
-        if (stalePlanets || staleSuns || staleBlackHoles) syncSelCounts();
+        if (stalePlanets || staleSuns || staleBlackHoles || staleBases) syncSelCounts();
         ctx.globalAlpha = 1;
       }
 
@@ -4706,6 +4748,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // whose center falls inside the dragged box to the selection. A box can
       // span more than one kind; ties break planets, then suns, then black
       // holes, whichever kind the box actually contains first in that order.
+      // Bases are deliberately not a candidate here: that path is ordered and
+      // filtered by owner already, and inserting a fourth kind would change which
+      // kind wins on a mixed box for no benefit — the Command Center's own
+      // select-on-map is the intended route for a base selection. A base
+      // selection is still dropped below wherever the others are, to keep the
+      // four kinds mutually exclusive.
       if (drag.type === "selectRect") {
         // A box-mode marquee only ever starts on empty space, so a click here is a click
         // on nothing: clear the selection, the way clicking empty space does with the
@@ -4752,6 +4800,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
           selectedBlackHoleIdsRef.current.clear();
+          selectedBaseIdsRef.current.clear();
         }
         // Every owned row of one kind whose world position falls in the dragged box.
         // Shared by the three kinds below; only the row accessors differ.
@@ -4780,6 +4829,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           for (const id of boxedPlanetIds) selectedPlanetIdsRef.current.add(id);
           selectedSunIdsRef.current.clear();
           selectedBlackHoleIdsRef.current.clear();
+          selectedBaseIdsRef.current.clear();
           syncSelCounts();
           return;
         }
@@ -4793,6 +4843,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           for (const id of boxedSunIds) selectedSunIdsRef.current.add(id);
           selectedPlanetIdsRef.current.clear();
           selectedBlackHoleIdsRef.current.clear();
+          selectedBaseIdsRef.current.clear();
           syncSelCounts();
           return;
         }
@@ -4806,6 +4857,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           for (const id of boxedBlackHoleIds) selectedBlackHoleIdsRef.current.add(id);
           selectedPlanetIdsRef.current.clear();
           selectedSunIdsRef.current.clear();
+          selectedBaseIdsRef.current.clear();
         }
         syncSelCounts();
         return;
@@ -5079,7 +5131,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (
           selectedPlanetIdsRef.current.size > 0 ||
           selectedSunIdsRef.current.size > 0 ||
-          selectedBlackHoleIdsRef.current.size > 0
+          selectedBlackHoleIdsRef.current.size > 0 ||
+          selectedBaseIdsRef.current.size > 0
         ) {
           clearSelection();
         }
@@ -5298,7 +5351,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         } else if (
           selectedPlanetIdsRef.current.size > 0 ||
           selectedSunIdsRef.current.size > 0 ||
-          selectedBlackHoleIdsRef.current.size > 0
+          selectedBlackHoleIdsRef.current.size > 0 ||
+          selectedBaseIdsRef.current.size > 0
         ) {
           clearSelection();
         } else {
@@ -5646,7 +5700,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const giveNoun = (kind: BodyKind, count: number) =>
     kind === "planet" ? t("noun.planet", count)
       : kind === "sun" ? t("noun.sun", count)
-        : t("noun.blackhole", count);
+        : kind === "base" ? t("noun.base", count)
+          : t("noun.blackhole", count);
 
   // Step two, called only from the confirmation. Chunked like every other bulk action,
   // because the server caps one call at BULK_MAX_BODIES.
@@ -5662,7 +5717,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // then the toolbar's buttons would act on bodies that are no longer ours.
     const ref = kind === "sun" ? selectedSunIdsRef
       : kind === "blackhole" ? selectedBlackHoleIdsRef
-        : selectedPlanetIdsRef;
+        : kind === "base" ? selectedBaseIdsRef
+          : selectedPlanetIdsRef;
     for (const id of ids) ref.current.delete(id);
     syncSelCounts();
     showToast(t("toast.gave", ids.length, giveNoun(kind, ids.length), toName));
@@ -5725,15 +5781,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   // The top-center header and its buttons read the mirrored `selection` state rather than
   // the refs, so nothing here reads a ref during render. Only one kind is ever non-empty
-  // (planets, suns and black holes are mutually exclusive).
+  // (planets, suns, black holes and bases are mutually exclusive).
   const {
     planets: selectedPlanetIds,
     suns: selectedSunIds,
     blackHoles: selectedBlackHoleIds,
+    bases: selectedBaseIds,
   } = selection;
   const selectedPlanetCount = selectedPlanetIds.length;
   const selectedSunCount = selectedSunIds.length;
   const selectedBlackHoleCount = selectedBlackHoleIds.length;
+  const selectedBaseCount = selectedBaseIds.length;
+  // A base selection can include bodies the caller does not own (the Command Center's
+  // base subject lists every base in the world), so Give is offered only for the ones
+  // that are the caller's own — unlike the other three kinds, which are only ever the
+  // caller's own bodies to begin with.
+  const ownedSelectedBaseIds = selectedBaseIds.filter(
+    (id) => hexOfOrNull(conn.db.base.baseId.find(id)?.ownerId) === myIdentity,
+  );
   // `getAllianceHexes` always contains self, so a clanless player reads as 1.
   const hasClanmates = getAllianceHexes(conn, myIdentity).size > 1;
   const upgradableSelected = selectedPlanetIds;
@@ -5781,7 +5846,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           {toast}
         </OverlayChip>
       )}
-      {(selectedPlanetCount > 0 || selectedSunCount > 0 || selectedBlackHoleCount > 0) && (
+      {(selectedPlanetCount > 0 || selectedSunCount > 0 || selectedBlackHoleCount > 0 || selectedBaseCount > 0) && (
         <div style={{
           position: "absolute",
           // Clear of the top bar buttons, which end around y=64 with their labels.
@@ -5804,9 +5869,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
                 : selectedSunCount > 0
                   ? `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`
-                  : `${selectedBlackHoleCount} ${selectedBlackHoleCount === 1 ? "black hole" : "black holes"} selected`}
+                  : selectedBlackHoleCount > 0
+                    ? `${selectedBlackHoleCount} ${selectedBlackHoleCount === 1 ? "black hole" : "black holes"} selected`
+                    : `${selectedBaseCount} ${selectedBaseCount === 1 ? "base" : "bases"} selected`}
             </div>
-            {selectedBlackHoleCount === 0 && (
+            {/* A black hole and a base both launch nothing, so neither puts the map into
+                "every click is now a target" mode. */}
+            {selectedBlackHoleCount === 0 && selectedBaseCount === 0 && (
               <div style={{ color: TEXT_COLOR }}>{t("canvas.tapTargetToSend")}</div>
             )}
           </OverlayChip>
@@ -5870,6 +5939,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 label={t("rim.give")}
                 title={t("select.give")}
                 onClick={() => handleGive("blackhole", selectedBlackHoleIds)}
+              />
+            )}
+            {/* A base neither launches nor carries automation, so Give is the only group
+                action here too, and only for the bodies the caller actually owns: the
+                Command Center's base subject can select bases belonging to anyone. */}
+            {GIFTING_ENABLED && selectedBaseCount > 0 && hasClanmates && ownedSelectedBaseIds.length > 0 && (
+              <IconButton
+                icon={<Gift size={18} />}
+                label={t("rim.give")}
+                title={t("select.give")}
+                onClick={() => handleGive("base", ownedSelectedBaseIds)}
               />
             )}
             <IconButton
@@ -6059,6 +6139,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             setBasePopup(null);
           }}
           onGive={(ids) => handleGive("base", ids)}
+          onSelect={handleBaseSelectToggle}
+          // See note above PlanetRadialMenu: selection lives in a ref read by the canvas
+          // loop.
+          // eslint-disable-next-line react-hooks/refs
+          selectedBaseIds={[...selectedBaseIdsRef.current]}
         />
       )}
       {blackHolePopup && (

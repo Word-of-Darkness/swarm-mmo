@@ -1400,6 +1400,22 @@ test.describe("Command Center", () => {
       .toBe(2);
   });
 
+  test("hands the matched bases to the map selection", async ({ page }) => {
+    const id = await enterWithSubscription(page);
+    await raiseAndGrantBase(page, id, 500, 2);
+    await raiseAndGrantBase(page, id, 500, 3);
+
+    await panel(page).getByRole("button", { name: "Bases", exact: true }).click();
+    await panel(page).getByRole("button", { name: "Add filter" }).click();
+    await panel(page).getByLabel("Choose a filter").selectOption("owner_mine");
+    // Scoped to the caller's own bases: without this filter the base subject lists every
+    // base in the shared test world, not just the two just granted.
+    await expect(matchRows(page)).toHaveCount(2, { timeout: 15000 });
+
+    await panel(page).getByRole("button", { name: "Select on map" }).click();
+    await expect(page.getByText("2 bases selected", { exact: true })).toBeVisible({ timeout: 5000 });
+  });
+
   test("Use map selection sets the picked target the action fires at", async ({ page }) => {
     // Inlines `enterWithSubscription` rather than calling it, so the granted planets exist
     // — and the Focus panel detour below can centre on one of them — before the Command
