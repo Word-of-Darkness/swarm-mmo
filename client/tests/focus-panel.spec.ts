@@ -69,15 +69,27 @@ test.describe("Focus panel", () => {
       return texts.map((t) => Number(t.match(/#(\d+)/)?.[1]));
     };
 
-    // Every planet is reachable by paging, and none is listed twice on the way.
-    const seen: number[] = [...(await idsOnPage())];
-    for (let p = 2; p <= pages; p++) {
-      await panel(page).getByRole("button", { name: "›" }).click();
-      await expect(panel(page).getByText(`${p} / ${pages}`, { exact: true })).toBeVisible();
-      seen.push(...(await idsOnPage()));
-    }
-    expect(new Set(seen).size, "a planet was listed on two pages").toBe(seen.length);
-    expect(seen.slice().sort((a, b) => a - b)).toEqual(expectedIds);
+    // Every planet is reachable by paging, and none is listed twice on the way. Wrapped in
+    // `toPass`: the panel's own page count reads "1 / 2" as soon as a bare majority of the
+    // granted planets have streamed in through the subscription, well before all of them
+    // have — so a walk taken right after that label appears can land on a page 2 that is
+    // still short a planet or two. Retrying the whole walk until it converges is what
+    // actually waits for the full backfill, rather than trusting the label or the first
+    // page alone.
+    await expect(async () => {
+      // Re-selecting the tab resets to page 1 (`FocusPanel.tsx`'s tab click handler), so a
+      // retry after a failed attempt starts the walk over rather than resuming wherever
+      // the previous attempt's pager was left.
+      await panel(page).getByTestId("focus-body-tab-planet").click();
+      const seen: number[] = [...(await idsOnPage())];
+      for (let p = 2; p <= pages; p++) {
+        await panel(page).getByRole("button", { name: "›" }).click();
+        await expect(panel(page).getByText(`${p} / ${pages}`, { exact: true })).toBeVisible();
+        seen.push(...(await idsOnPage()));
+      }
+      expect(new Set(seen).size, "a planet was listed on two pages").toBe(seen.length);
+      expect(seen.slice().sort((a, b) => a - b)).toEqual(expectedIds);
+    }).toPass({ timeout: 15000 });
   });
 
   test("a body kind you own none of shows the empty state", async ({ page }) => {

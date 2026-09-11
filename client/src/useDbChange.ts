@@ -11,9 +11,9 @@ interface DbTable {
 
 /**
  * Re-render when any of the given DB tables change.
- * Debounces rapid changes into a single re-render (200ms).
+ * Debounces rapid changes into a single re-render (`intervalMs`, default 200ms).
  */
-export function useDbChange(tables: DbTable[]): number {
+export function useDbChange(tables: DbTable[], intervalMs = 200): number {
   const [version, forceUpdate] = useState(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Keep the initial tables in a ref so the subscription effect can run once on
@@ -23,6 +23,9 @@ export function useDbChange(tables: DbTable[]): number {
   // tables for a given component is stable, so capturing the initial value is
   // sufficient.
   const tablesRef = useRef(tables);
+  // Same reasoning as `tablesRef`: read once at mount, not on every render, so a caller
+  // that (like `tables`) passes a stable constant never tears down its listeners.
+  const intervalRef = useRef(intervalMs);
 
   useEffect(() => {
     const onChange = () => {
@@ -30,7 +33,7 @@ export function useDbChange(tables: DbTable[]): number {
       debounceRef.current = setTimeout(() => {
         debounceRef.current = null;
         forceUpdate((n) => n + 1);
-      }, 200);
+      }, intervalRef.current);
     };
 
     const subscribed = tablesRef.current;

@@ -25,8 +25,10 @@ import type { Key } from "./i18n";
 // Rows page rather than truncate, same page size as the Command Center's match list and
 // the leaderboard.
 const PAGE_SIZE = 20;
-// How often the ETA column re-reads the wall clock. `useDbChange` alone would leave a
-// countdown frozen between row changes, which for a movement in flight can be minutes.
+// How often the ETA column re-reads the wall clock, AND how often the body/movement lists
+// rebuild (passed to `useDbChange` below). `useDbChange` alone would leave a countdown
+// frozen between row changes, which for a movement in flight can be minutes; the lists
+// piggyback on the same tick since there is nothing faster than 1s anyone could see anyway.
 const CLOCK_INTERVAL_MS = 1_000;
 
 type BodyKind = FocusCandidate["kind"];
@@ -78,6 +80,12 @@ export default function FocusPanel({
     return () => setFocusSubscription(false);
   }, [open]);
 
+  // Slower than useDbChange's 200ms default: both lists' membership only changes when
+  // ownership or an in-flight swarm changes, and the panel already re-renders once a
+  // second for the ETA column below, so a faster data cadence produced rebuilds nobody
+  // could see. Worst case, a body or movement just captured/launched takes up to a second
+  // to appear instead of 200ms; opening the panel is unaffected, since this effect runs on
+  // mount before any bump.
   const dbVersion = useDbChange([
     conn.db.planet,
     conn.db.sun2,
@@ -87,7 +95,7 @@ export default function FocusPanel({
     conn.db.swarm,
     conn.db.sun_swarm2,
     conn.db.clan_member2,
-  ]);
+  ], CLOCK_INTERVAL_MS);
 
   // A movement's ETA and current position are read against the server's clock rather than
   // off a db row, so a plain interval ticks `now` forward instead of the panel calling
