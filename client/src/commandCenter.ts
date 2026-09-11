@@ -208,8 +208,12 @@ export interface BodyFacts {
   hasUpgradeAuto: boolean;
   hasAttackAuto: boolean;
   autoTargetId: bigint;
-  /** Planet: the automation aims at a sun. Sun: the relay aims at a black hole. */
-  autoTargetsUpperTier: boolean;
+  /** What `autoTargetId` names. "same" for a planet aiming at a planet or a sun aiming at
+   *  a sun; "upper" for a planet aiming at a sun or a sun aiming at a black hole; "base"
+   *  for a planet relaying into a base, which is neither of the other two — a base shares
+   *  no `LaunchKind` with anything, so it cannot be "the tier above". Unread when
+   *  `hasAttackAuto` is false. */
+  autoTargetTier: "same" | "upper" | "base";
   autoThreshold: number;
   nearFriendlySun: boolean;
   underAttack: boolean;
@@ -797,8 +801,8 @@ export function filterMatches(active: ActiveFilter, b: BodyFacts): boolean {
     case F_NOT_NEAR_FRIENDLY_SUN: return !b.nearFriendlySun;
     case F_HAS_ATTACK_AUTO: return b.hasAttackAuto;
     case F_NO_ATTACK_AUTO: return !b.hasAttackAuto;
-    case F_AUTO_TARGETS_SAME_TIER: return b.hasAttackAuto && !b.autoTargetsUpperTier;
-    case F_AUTO_TARGETS_UPPER_TIER: return b.hasAttackAuto && b.autoTargetsUpperTier;
+    case F_AUTO_TARGETS_SAME_TIER: return b.hasAttackAuto && b.autoTargetTier === "same";
+    case F_AUTO_TARGETS_UPPER_TIER: return b.hasAttackAuto && b.autoTargetTier === "upper";
     case F_AUTO_THRESHOLD_GT: return b.hasAttackAuto && b.autoThreshold > v0;
     case F_AUTO_THRESHOLD_LT: return b.hasAttackAuto && b.autoThreshold < v0;
     case F_NO_AUTOMATION: return !b.hasUpgradeAuto && !b.hasAttackAuto;
@@ -904,6 +908,19 @@ function sendOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
     : "change";
 }
 
+/**
+ * `relayTargetsUpperTier` as an `autoTargetTier`, for comparing against
+ * `BodyFacts.autoTargetTier`. Never returns "base": no `LaunchKind` describes a relay
+ * aimed at a base, since the Command Center cannot issue one — only the per-planet radial
+ * menu can. That asymmetry is what makes the comparison correct: an existing automation
+ * tagged "base" can never equal a Command-Center-requested tier, so repointing it at any
+ * picked planet or sun is always reported as a change, never a false no-op. Mirrors
+ * `relay_target_tier` in command.rs.
+ */
+function relayTargetTier(kind: LaunchKind): "same" | "upper" {
+  return relayTargetsUpperTier(kind) ? "upper" : "same";
+}
+
 /** An automation: same target questions, then the threshold the setter would actually
  *  write against the range it enforces, then whether the row is already identical. */
 function relayOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
@@ -917,7 +934,7 @@ function relayOutcome(q: Query, b: BodyFacts, kind: LaunchKind): Outcome {
   if (b.thresholdFloor === FLOOR_UNREACHABLE || stored < b.thresholdFloor) return "under-floor";
   return b.hasAttackAuto &&
     b.autoTargetId === target &&
-    b.autoTargetsUpperTier === relayTargetsUpperTier(kind) &&
+    b.autoTargetTier === relayTargetTier(kind) &&
     b.autoThreshold === stored
     ? "noop"
     : "change";

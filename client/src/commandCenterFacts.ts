@@ -215,14 +215,13 @@ function collectPlanets(
 
   const upgradeAuto = new Set<bigint>();
   for (const a of conn.db.upgrade_automation.iter()) upgradeAuto.add(a.planetId);
-  const attackAuto = new Map<bigint, { target: bigint; upper: boolean; threshold: number }>();
+  const attackAuto = new Map<bigint, { target: bigint; tier: "same" | "upper" | "base"; threshold: number }>();
   for (const a of conn.db.attack_automation.iter()) {
-    const upper = a.targetSunId !== 0n;
-    attackAuto.set(a.sourcePlanetId, {
-      target: upper ? a.targetSunId : a.targetPlanetId,
-      upper,
-      threshold: a.threshold,
-    });
+    // Three legal targets, not two: a planet relay can also aim at a base, which is
+    // neither "same tier" nor "the tier above" — see `BodyFacts.autoTargetTier`.
+    const tier = a.targetSunId !== 0n ? "upper" : a.targetBaseId !== 0n ? "base" : "same";
+    const target = a.targetSunId !== 0n ? a.targetSunId : a.targetBaseId !== 0n ? a.targetBaseId : a.targetPlanetId;
+    attackAuto.set(a.sourcePlanetId, { target, tier, threshold: a.threshold });
   }
 
   // Construction shortens the production interval, but only inside a friendly
@@ -269,7 +268,7 @@ function collectPlanets(
       hasUpgradeAuto: upgradeAuto.has(p.planetId),
       hasAttackAuto: auto !== undefined,
       autoTargetId: auto?.target ?? 0n,
-      autoTargetsUpperTier: auto?.upper ?? false,
+      autoTargetTier: auto?.tier ?? "same",
       autoThreshold: auto?.threshold ?? 0,
       nearFriendlySun: nearSun,
       underAttack: attacked.has(p.planetId),
@@ -313,11 +312,13 @@ function collectSuns(
     }
   }
 
-  const relays = new Map<bigint, { target: bigint; upper: boolean; threshold: number }>();
+  // A sun's relay has only two shapes, sun-to-sun or sun-to-black-hole; a sun cannot
+  // relay into a base.
+  const relays = new Map<bigint, { target: bigint; tier: "same" | "upper"; threshold: number }>();
   for (const a of conn.db.sun_attack_automation.iter()) {
     relays.set(a.sourceSunId, {
       target: a.targetSunId,
-      upper: a.targetBlackHole,
+      tier: a.targetBlackHole ? "upper" : "same",
       threshold: a.threshold,
     });
   }
@@ -347,7 +348,7 @@ function collectSuns(
       hasUpgradeAuto: false,
       hasAttackAuto: relay !== undefined,
       autoTargetId: relay?.target ?? 0n,
-      autoTargetsUpperTier: relay?.upper ?? false,
+      autoTargetTier: relay?.tier ?? "same",
       autoThreshold: relay?.threshold ?? 0,
       nearFriendlySun: false,
       underAttack: attacked.has(s.sunId),
@@ -424,7 +425,7 @@ function collectBlackHoles(
       hasUpgradeAuto: false,
       hasAttackAuto: false,
       autoTargetId: 0n,
-      autoTargetsUpperTier: false,
+      autoTargetTier: "same",
       autoThreshold: 0,
       nearFriendlySun: false,
       underAttack: false,

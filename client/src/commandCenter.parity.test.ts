@@ -21,7 +21,8 @@ interface OutcomeRow {
   hasUpgradeAuto: boolean;
   hasAttackAuto: boolean;
   autoTargetId: number;
-  autoTargetsUpperTier: boolean;
+  /** Raw `AUTO_TIER_*` (0 same, 1 upper, 2 base), as the Rust generator writes it. */
+  autoTargetTier: number;
   autoThreshold: number;
   nearestTarget: number;
   payloadFloor: number;
@@ -65,7 +66,7 @@ function factsOf(r: OutcomeRow): BodyFacts {
     hasUpgradeAuto: r.hasUpgradeAuto,
     hasAttackAuto: r.hasAttackAuto,
     autoTargetId: BigInt(r.autoTargetId),
-    autoTargetsUpperTier: r.autoTargetsUpperTier,
+    autoTargetTier: (["same", "upper", "base"] as const)[r.autoTargetTier],
     autoThreshold: r.autoThreshold,
     nearFriendlySun: false,
     underAttack: false,

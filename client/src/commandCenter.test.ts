@@ -70,7 +70,7 @@ function facts(over: Partial<BodyFacts> = {}): BodyFacts {
     hasUpgradeAuto: false,
     hasAttackAuto: false,
     autoTargetId: 0n,
-    autoTargetsUpperTier: false,
+    autoTargetTier: "same" as const,
     autoThreshold: 0,
     nearFriendlySun: false,
     underAttack: false,
@@ -230,7 +230,7 @@ describe("filter evaluation", () => {
   });
 
   it("treats automation detail filters as false without automation", () => {
-    const b = facts({ hasAttackAuto: false, autoTargetsUpperTier: true, autoThreshold: 5000 });
+    const b = facts({ hasAttackAuto: false, autoTargetTier: "upper", autoThreshold: 5000 });
     expect(filterMatches(flag("auto_targets_upper_tier"), b)).toBe(false);
     expect(filterMatches(flag("auto_targets_same_tier"), b)).toBe(false);
     expect(filterMatches(cmp("auto_threshold_gt", 100), b)).toBe(false);
@@ -434,7 +434,7 @@ describe("action outcomes", () => {
       nearestTarget: 9n,
       hasAttackAuto: true,
       autoTargetId: 9n,
-      autoTargetsUpperTier: true,
+      autoTargetTier: "upper",
       autoThreshold: 1000,
     });
     expect(actionOutcome(query({ action: "relay_nearest_sun", actionValue: 1000 }), b)).toBe("noop");

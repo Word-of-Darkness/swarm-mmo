@@ -96,6 +96,26 @@ pub(crate) const TARGET_KIND_BLACK_HOLE: u8 = 4;
 /// Planets owned by the request's `target_player`.
 pub(crate) const TARGET_KIND_PLAYER_PLANET: u8 = 5;
 
+/// What tier `BodyFacts.auto_target_id` names, for the body's OWN existing automation row.
+/// A bool cannot carry this: a planet relay has three legal targets (another planet, a
+/// sun, or a base), not two, and the base is neither "same tier" nor "the tier above" in
+/// the sense `relay_targets_upper_tier` means it — it is a body with no `LaunchKind` of its
+/// own, since the Command Center never issues a relay request aimed at one.
+pub(crate) const AUTO_TIER_SAME: u8 = 0;
+pub(crate) const AUTO_TIER_UPPER: u8 = 1;
+pub(crate) const AUTO_TIER_BASE: u8 = 2;
+
+/// `relay_targets_upper_tier` as an `AUTO_TIER_*`, for comparing against
+/// `BodyFacts.auto_target_tier`. Never returns `AUTO_TIER_BASE`: no `LaunchKind` describes
+/// a relay aimed at a base, because the Command Center cannot issue one — only the
+/// per-planet radial menu can, through `set_planet_base_attack_automation`. That asymmetry
+/// is exactly what makes the comparison correct: an existing automation tagged
+/// `AUTO_TIER_BASE` can never equal a Command-Center-requested tier, so repointing it at
+/// any picked planet or sun is always reported as a change, never a false no-op.
+pub(crate) fn relay_target_tier(kind: LaunchKind) -> u8 {
+    if relay_targets_upper_tier(kind) { AUTO_TIER_UPPER } else { AUTO_TIER_SAME }
+}
+
 /// Per-body outcome of an action, computed before anything is written. The panel
 /// reports these as "N will change / M skipped", which is why a no-op and a
 /// below-the-floor skip are distinguished rather than both being "no".
@@ -173,8 +193,12 @@ pub struct BodyFacts {
     pub has_upgrade_auto: bool,
     pub has_attack_auto: bool,
     pub auto_target_id: u64,
-    /// Planet: the automation aims at a sun. Sun: the relay aims at a black hole.
-    pub auto_targets_upper_tier: bool,
+    /// One of the `AUTO_TIER_*` constants: what `auto_target_id` names. `AUTO_TIER_SAME`
+    /// for a planet aiming at a planet or a sun aiming at a sun; `AUTO_TIER_UPPER` for a
+    /// planet aiming at a sun or a sun aiming at a black hole; `AUTO_TIER_BASE` for a
+    /// planet relaying into a base, which is neither of the other two. Unread when
+    /// `has_attack_auto` is false.
+    pub auto_target_tier: u8,
     pub auto_threshold: u32,
     pub near_friendly_sun: bool,
     pub under_attack: bool,
@@ -417,8 +441,8 @@ pub(crate) fn filter_matches(f: &CommandFilter, b: &BodyFacts) -> bool {
         F_NOT_NEAR_FRIENDLY_SUN => !b.near_friendly_sun,
         F_HAS_ATTACK_AUTO => b.has_attack_auto,
         F_NO_ATTACK_AUTO => !b.has_attack_auto,
-        F_AUTO_TARGETS_SAME_TIER => b.has_attack_auto && !b.auto_targets_upper_tier,
-        F_AUTO_TARGETS_UPPER_TIER => b.has_attack_auto && b.auto_targets_upper_tier,
+        F_AUTO_TARGETS_SAME_TIER => b.has_attack_auto && b.auto_target_tier == AUTO_TIER_SAME,
+        F_AUTO_TARGETS_UPPER_TIER => b.has_attack_auto && b.auto_target_tier == AUTO_TIER_UPPER,
         F_AUTO_THRESHOLD_GT => b.has_attack_auto && (b.auto_threshold as i64) > v0,
         F_AUTO_THRESHOLD_LT => b.has_attack_auto && (b.auto_threshold as i64) < v0,
         F_NO_AUTOMATION => !b.has_upgrade_auto && !b.has_attack_auto,
@@ -553,7 +577,7 @@ pub(crate) fn relay_outcome(req: &CommandRequest, b: &BodyFacts, kind: LaunchKin
     }
     if b.has_attack_auto
         && b.auto_target_id == target
-        && b.auto_targets_upper_tier == relay_targets_upper_tier(kind)
+        && b.auto_target_tier == relay_target_tier(kind)
         && b.auto_threshold == stored
     {
         OUTCOME_NOOP
@@ -1674,9 +1698,23 @@ pub(crate) fn planet_facts(
         has_upgrade_auto: ctx.db.upgrade_automation().planet_id().find(id).is_some(),
         has_attack_auto: auto.is_some(),
         auto_target_id: auto.as_ref().map_or(0, |a| {
-            if a.target_sun_id != 0 { a.target_sun_id } else { a.target_planet_id }
+            if a.target_sun_id != 0 {
+                a.target_sun_id
+            } else if a.target_base_id != 0 {
+                a.target_base_id
+            } else {
+                a.target_planet_id
+            }
         }),
-        auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_sun_id != 0),
+        auto_target_tier: auto.as_ref().map_or(AUTO_TIER_SAME, |a| {
+            if a.target_sun_id != 0 {
+                AUTO_TIER_UPPER
+            } else if a.target_base_id != 0 {
+                AUTO_TIER_BASE
+            } else {
+                AUTO_TIER_SAME
+            }
+        }),
         auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
         near_friendly_sun: near_owner.is_some(),
         under_attack: slice.needs.under_attack && planet_under_attack(ctx, id, sender),
@@ -1720,7 +1758,11 @@ pub(crate) fn sun_facts(
         has_upgrade_auto: false,
         has_attack_auto: auto.is_some(),
         auto_target_id: auto.as_ref().map_or(0, |a| a.target_sun_id),
-        auto_targets_upper_tier: auto.as_ref().map_or(false, |a| a.target_black_hole),
+        // A sun's relay has only two shapes, sun-to-sun or sun-to-black-hole; a sun cannot
+        // relay into a base.
+        auto_target_tier: auto.as_ref().map_or(AUTO_TIER_SAME, |a| {
+            if a.target_black_hole { AUTO_TIER_UPPER } else { AUTO_TIER_SAME }
+        }),
         auto_threshold: auto.as_ref().map_or(0, |a| a.threshold),
         near_friendly_sun: false,
         under_attack: slice.needs.under_attack && sun_under_attack(ctx, id, sender),

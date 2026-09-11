@@ -474,12 +474,12 @@
             "  {{\"name\":\"{}\",\"action\":{},\"actionValue\":{},\"targetId\":{},\
              \"targetIsSun\":{},\"id\":{},\"probes\":{},\"level\":{},\"upgradeCost\":{},\
              \"hasUpgradeAuto\":{},\"hasAttackAuto\":{},\"autoTargetId\":{},\
-             \"autoTargetsUpperTier\":{},\"autoThreshold\":{},\"nearestTarget\":{},\
+             \"autoTargetTier\":{},\"autoThreshold\":{},\"nearestTarget\":{},\
              \"payloadFloor\":{},\"thresholdFloor\":{},\"expect\":\"{}\"}}",
             name, req.action, req.action_value, req.target_id, req.target_is_sun,
             b.id, b.probes, b.level, b.upgrade_cost,
             b.has_upgrade_auto, b.has_attack_auto, b.auto_target_id,
-            b.auto_targets_upper_tier, b.auto_threshold, b.nearest_target,
+            b.auto_target_tier, b.auto_threshold, b.nearest_target,
             b.payload_floor, b.threshold_floor, outcome,
         )
     }
@@ -574,10 +574,31 @@
             if identical {
                 b.has_attack_auto = true;
                 b.auto_target_id = if req.target_id != 0 { req.target_id } else { 9 };
-                b.auto_targets_upper_tier = true;
+                b.auto_target_tier = AUTO_TIER_UPPER;
                 b.auto_threshold = value;
             }
             push(name, req, b, &mut rows, &mut covered);
+        }
+
+        // A planet's automation targeting a BASE must never be confused with one targeting
+        // a same-numbered PLANET: base ids and planet ids are independent auto-inc
+        // sequences, so this collision is not exotic, and `auto_target_tier` is the field
+        // that keeps it from becoming a false "already pointed there" no-op. See
+        // `a_planet_relaying_into_a_base_is_never_confused_with_one_relaying_into_a_planet`
+        // for the same case pinned directly, without going through the fixture.
+        {
+            // The source planet's own id (7, `facts_for`'s default) must differ from the
+            // picked target's id, or the unrelated "aimed at itself" guard fires first and
+            // masks the case this row exists to pin.
+            let mut req = planet_req(A_RELAY_PICKED_TARGET, 1_000, vec![]);
+            req.target_id = 99;
+            req.target_is_sun = false;
+            let mut b = facts_for(&req, false, 0, 0);
+            b.has_attack_auto = true;
+            b.auto_target_id = 99;
+            b.auto_target_tier = AUTO_TIER_BASE;
+            b.auto_threshold = 1_000;
+            push("relay-picked-planet-id-collides-with-base-target", req, b, &mut rows, &mut covered);
         }
 
         // Coverage: every action the panel can send must appear, or a new one could ship
@@ -869,7 +890,7 @@
             has_upgrade_auto: false,
             has_attack_auto: false,
             auto_target_id: 0,
-            auto_targets_upper_tier: false,
+            auto_target_tier: AUTO_TIER_SAME,
             auto_threshold: 0,
             near_friendly_sun,
             under_attack: false,
@@ -937,7 +958,7 @@
     fn automation_target_filters_need_automation_to_be_present() {
         let mut b = planet_facts();
         b.has_attack_auto = false;
-        b.auto_targets_upper_tier = true;
+        b.auto_target_tier = AUTO_TIER_UPPER;
         b.auto_threshold = 5_000;
         // With no automation row, nothing about its target or threshold holds.
         assert!(!filter_matches(&flag(F_AUTO_TARGETS_UPPER_TIER), &b));
@@ -1231,7 +1252,7 @@
         b.nearest_target = 9;
         b.has_attack_auto = true;
         b.auto_target_id = 9;
-        b.auto_targets_upper_tier = true;
+        b.auto_target_tier = AUTO_TIER_UPPER;
         b.auto_threshold = 1_000;
         let req = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
         assert_eq!(action_outcome(&req, &b), OUTCOME_NOOP);
@@ -1242,6 +1263,31 @@
         b.auto_target_id = 11;
         let req = planet_req(A_RELAY_NEAREST_SUN, 1_000, vec![]);
         assert_eq!(action_outcome(&req, &b), OUTCOME_CHANGE);
+    }
+
+    #[test]
+    fn a_planet_relaying_into_a_base_is_never_confused_with_one_relaying_into_a_planet() {
+        // The SOURCE planet (id 42) already relays into base #7. The player now picks an
+        // unrelated PLANET that happens to carry the same number, 7 — base ids and planet
+        // ids are independent auto-inc sequences, so this collision is not exotic. Before
+        // `auto_target_tier` existed, `auto_targets_upper_tier` could only say "same" or
+        // "upper", so the base-bound relay read as same-tier and this exact id collision
+        // made "relay at picked target = planet 7" a false OUTCOME_NOOP — the panel would
+        // report nothing changed while the relay stayed pointed at the base.
+        let mut req = planet_req(A_RELAY_PICKED_TARGET, 1_000, vec![]);
+        req.target_id = 7;
+        req.target_is_sun = false;
+        let mut b = facts_for(&req, false, 0, 0);
+        b.id = 42;
+        b.has_attack_auto = true;
+        b.auto_target_id = 7;
+        b.auto_target_tier = AUTO_TIER_BASE;
+        b.auto_threshold = 1_000;
+        assert_eq!(
+            action_outcome(&req, &b),
+            OUTCOME_CHANGE,
+            "a base-bound relay must never read as already pointed at a same-numbered planet",
+        );
     }
 
     #[test]
