@@ -1,7 +1,8 @@
 import { DbConnection } from "./generated";
+import type { Identity } from "spacetimedb";
 import { hexOf, hexOfOrNull } from "./identityHex";
-import { getAllianceHexes } from "./dbHelpers";
 import { computeSwarmProgress, computeSwarmHeadPosition } from "./gameLogic";
+import type { DerivedData } from "./derivedData";
 
 /**
  * How one in-flight swarm relates to the viewing player, mirroring the split the server
@@ -85,17 +86,77 @@ export interface Movement {
   probes: number;
 }
 
+/** A `swarm` row, narrowed to the fields `buildMovements` reads. Structural rather than
+ *  the generated `Swarm` type, so a test can build one by hand without the SDK. */
+export interface SwarmRow {
+  swarmId: bigint;
+  ownerId: Identity;
+  sourceX: number;
+  sourceY: number;
+  targetX: number;
+  targetY: number;
+  targetPlanetId: bigint;
+  targetSunId: bigint;
+  targetBaseId: bigint;
+  targetMeteoriteId: bigint;
+  probeCount: number;
+  launchTime: { toMillis(): bigint };
+  arrivalTime: { toMillis(): bigint };
+}
+
+/** A `sun_swarm2` row, narrowed the same way. */
+export interface SunSwarmRow {
+  swarmId: bigint;
+  ownerId: Identity;
+  sourceX: number;
+  sourceY: number;
+  targetX: number;
+  targetY: number;
+  targetSunId: bigint;
+  targetBlackHole: boolean;
+  probeCount: number;
+  launchTime: { toMillis(): bigint };
+  arrivalTime: { toMillis(): bigint };
+}
+
+/**
+ * The id -> owner lookups a swarm's target is resolved through, instead of the SDK's
+ * `table.col.find()` — a full table scan (see the SDK's `#makeReadonlyIndex`, whose own
+ * comment reads "this just scans the whole table"), run once per swarm. `DerivedData`
+ * satisfies this structurally, so `collectMovements` passes it straight through.
+ *
+ * `ReadonlyMap`, not `Map`: `Map` is invariant in its value type, so `DerivedData`'s
+ * `Map<bigint, Base>` would not be assignable to a `Map<bigint, { ownerId?: ... }>`
+ * parameter without a cast. `ReadonlyMap` is covariant and accepts it directly.
+ */
+export interface MovementOwners {
+  planetById: ReadonlyMap<bigint, { ownerHex: string | null }>;
+  sunById: ReadonlyMap<bigint, { ownerHex: string | null }>;
+  baseById: ReadonlyMap<bigint, { ownerId?: Identity | null }>;
+  meteoriteById: ReadonlyMap<bigint, { ownerId?: Identity | null }>;
+  blackHoleById: ReadonlyMap<bigint, { ownerId?: Identity | null }>;
+}
+
 /**
  * Every in-flight swarm relevant to `myIdentity`: their own launches (attack/move/support)
  * and anything landing on their own bodies (incomingSupport/incomingAttack). Requires the
  * cache to already hold both the swarm's own row and its target body's row — see
  * `setFocusSubscription` for the queries that guarantee this while the panel is open.
+ *
+ * Pure: takes the swarm rows and the owner lookups rather than a live connection, so it is
+ * unit-testable without a `DbConnection` and so a caller controls exactly where the O(1)
+ * owner maps come from (see `collectMovements` below, the one production caller).
  */
-export function collectMovements(conn: DbConnection, myIdentity: string): Movement[] {
-  const allyHexes = getAllianceHexes(conn, myIdentity);
+export function buildMovements(
+  swarms: Iterable<SwarmRow>,
+  sunSwarms: Iterable<SunSwarmRow>,
+  owners: MovementOwners,
+  myIdentity: string,
+  allyHexes: ReadonlySet<string>,
+): Movement[] {
   const out: Movement[] = [];
 
-  for (const s of conn.db.swarm.iter()) {
+  for (const s of swarms) {
     const senderHex = hexOf(s.ownerId);
     // Without `swarmTargetKind`, a base- or comet-bound swarm used to fall into the
     // planet lookup, resolve `planet_id = 0`, and be classified as if it had no target at
@@ -103,10 +164,10 @@ export function collectMovements(conn: DbConnection, myIdentity: string): Moveme
     // dropped rather than reported as incoming.
     const targetKind = swarmTargetKind(s);
     const targetOwnerHex =
-      targetKind === "sun" ? hexOfOrNull(conn.db.sun2.sunId.find(s.targetSunId)?.ownerId) :
-      targetKind === "base" ? hexOfOrNull(conn.db.base.baseId.find(s.targetBaseId)?.ownerId) :
-      targetKind === "comet" ? hexOfOrNull(conn.db.meteorite2.meteoriteId.find(s.targetMeteoriteId)?.ownerId) :
-      hexOfOrNull(conn.db.planet.planetId.find(s.targetPlanetId)?.ownerId);
+      targetKind === "sun" ? owners.sunById.get(s.targetSunId)?.ownerHex ?? null :
+      targetKind === "base" ? hexOfOrNull(owners.baseById.get(s.targetBaseId)?.ownerId) :
+      targetKind === "comet" ? hexOfOrNull(owners.meteoriteById.get(s.targetMeteoriteId)?.ownerId) :
+      owners.planetById.get(s.targetPlanetId)?.ownerHex ?? null;
     const kind = classifyMovement(senderHex, targetOwnerHex, myIdentity, allyHexes);
     if (!kind) continue;
     out.push({
@@ -124,13 +185,16 @@ export function collectMovements(conn: DbConnection, myIdentity: string): Moveme
     });
   }
 
-  for (const s of conn.db.sun_swarm2.iter()) {
+  for (const s of sunSwarms) {
     const senderHex = hexOf(s.ownerId);
     // A galaxy's black hole is keyed by its galaxy id, carried in `targetSunId` when
-    // `targetBlackHole` is set — see the `SunSwarm.target_black_hole` field comment.
+    // `targetBlackHole` is set — see the `SunSwarm.target_black_hole` field comment. This
+    // is why the black hole lookup must never fall back to `sunById`: a sun and a galaxy
+    // draw from independent auto-inc sequences, so a shared id would resolve to an
+    // unrelated real sun instead.
     const targetOwnerHex = s.targetBlackHole
-      ? hexOfOrNull(conn.db.black_hole.galaxyId.find(s.targetSunId)?.ownerId)
-      : hexOfOrNull(conn.db.sun2.sunId.find(s.targetSunId)?.ownerId);
+      ? hexOfOrNull(owners.blackHoleById.get(s.targetSunId)?.ownerId)
+      : owners.sunById.get(s.targetSunId)?.ownerHex ?? null;
     const kind = classifyMovement(senderHex, targetOwnerHex, myIdentity, allyHexes);
     if (!kind) continue;
     out.push({
@@ -149,4 +213,18 @@ export function collectMovements(conn: DbConnection, myIdentity: string): Moveme
   }
 
   return out;
+}
+
+/**
+ * `buildMovements`, wired to a live connection and the canvas's cached `DerivedData`
+ * (`GameCanvas.tsx`'s `getDerived()`, reached through `listMovements()` on the handle).
+ *
+ * `derived` must have been built for `myIdentity` — true of `getDerived()`, false of
+ * `PlanetMenus.tsx`'s `derivedFor`, which passes `""` and so has no use for `myGroup`.
+ * `derived.myGroup` (me + clanmates) is exactly what `getAllianceHexes` computes, already
+ * cached and invalidated only on `clan_member2` change, so this reads it instead of
+ * re-scanning the world's clan roster.
+ */
+export function collectMovements(conn: DbConnection, myIdentity: string, derived: DerivedData): Movement[] {
+  return buildMovements(conn.db.swarm.iter(), conn.db.sun_swarm2.iter(), derived, myIdentity, derived.myGroup);
 }

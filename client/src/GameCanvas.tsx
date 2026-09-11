@@ -18,6 +18,7 @@ import {
 import { AttackRadialMenu, BaseRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCapture } from "./combat";
+import { collectMovements, type Movement } from "./movements";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -600,6 +601,11 @@ export interface GameCanvasHandle {
    *  list. Same enumeration `focusPlayer` ranks over, just returned instead of reduced
    *  to a single winner. */
   listOwnedBodies: () => FocusCandidate[];
+  /** Every in-flight swarm relevant to this player, for the Focus panel's movement list.
+   *  Lives here rather than in the panel so a swarm's target owner resolves through the
+   *  canvas's dirty-flagged `getDerived()` cache instead of the SDK's scanning `find()` —
+   *  see `collectMovements`. */
+  listMovements: () => Movement[];
   /** Replace the map selection with these ids. This is how a Command Center query
    *  result reaches the existing selection toolbar. Planets and suns are pinned so
    *  off-screen ones stay subscribed; a base needs none, since `base` is already a
@@ -1985,6 +1991,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     conn.db.meteorite2.onInsert(markBodies);
     conn.db.meteorite2.onUpdate(markBodies);
     conn.db.meteorite2.onDelete(markBodies);
+    // `base` and `black_hole` feed `baseById`/`baseByPos`/`blackHoleById` (derivedData.ts)
+    // but were missing here — masked so far because planet churn marks the flag several
+    // times a second anyway, refreshing them incidentally. That stops being harmless once
+    // a consumer trusts these maps instead of re-scanning the table itself (movements.ts,
+    // next), and worse once the Focus panel's rebuild cadence drops.
+    conn.db.base.onInsert(markBodies);
+    conn.db.base.onUpdate(markBodies);
+    conn.db.base.onDelete(markBodies);
+    conn.db.black_hole.onInsert(markBodies);
+    conn.db.black_hole.onUpdate(markBodies);
+    conn.db.black_hole.onDelete(markBodies);
     conn.db.clan_member2.onInsert(markBoth);
     conn.db.clan_member2.onUpdate(markBoth);
     conn.db.clan_member2.onDelete(markBoth);
@@ -2001,6 +2018,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.meteorite2.removeOnInsert(markBodies);
       conn.db.meteorite2.removeOnUpdate(markBodies);
       conn.db.meteorite2.removeOnDelete(markBodies);
+      conn.db.base.removeOnInsert(markBodies);
+      conn.db.base.removeOnUpdate(markBodies);
+      conn.db.base.removeOnDelete(markBodies);
+      conn.db.black_hole.removeOnInsert(markBodies);
+      conn.db.black_hole.removeOnUpdate(markBodies);
+      conn.db.black_hole.removeOnDelete(markBodies);
       conn.db.clan_member2.removeOnInsert(markBoth);
       conn.db.clan_member2.removeOnUpdate(markBoth);
       conn.db.clan_member2.removeOnDelete(markBoth);
@@ -2134,6 +2157,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     listOwnedBodies() {
       return [...focusCandidates(myIdentity)];
     },
+    listMovements() {
+      return collectMovements(conn, myIdentity, getDerived());
+    },
     selectBodies(kind: "planet" | "sun" | "base", ids: bigint[]) {
       // Planets, suns and bases are mutually exclusive selections, so setting one
       // clears the other two — same rule the click and marquee paths follow. Black
@@ -2173,7 +2199,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         y: Math.round(cameraRef.current.y / GRID_UNIT),
       };
     },
-  }), [conn, myIdentity, syncSelCounts, focusIdentity, focusCandidates]);
+  }), [conn, myIdentity, syncSelCounts, focusIdentity, focusCandidates, getDerived]);
 
   // Render loop
   useEffect(() => {

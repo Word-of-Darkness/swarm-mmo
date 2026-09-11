@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { classifyMovement, movementPosition, swarmTargetKind } from "./movements";
+import { Identity } from "spacetimedb";
+import {
+  buildMovements,
+  classifyMovement,
+  movementPosition,
+  swarmTargetKind,
+  type MovementOwners,
+  type SunSwarmRow,
+  type SwarmRow,
+} from "./movements";
 
 describe("swarmTargetKind", () => {
   const ZERO = 0n;
@@ -89,5 +98,99 @@ describe("movementPosition", () => {
     // happens if a caller does not: the position runs backwards past the source, which is
     // the bug this file's `computeSwarmProgress` counterpart names explicitly.
     expect(movementPosition(base, 500)).toEqual({ x: -50, y: 0 });
+  });
+});
+
+describe("buildMovements", () => {
+  // `hexOf`/`hexOfOrNull` round-trip an `Identity`'s hex exactly (identityHex.test.ts), so
+  // these lowercase hex strings are exactly what `classifyMovement` sees as `myIdentity`.
+  const ME_HEX = "a".repeat(64);
+  const OTHER_HEX = "b".repeat(64);
+  const me = new Identity(ME_HEX);
+  const other = new Identity(OTHER_HEX);
+  const allyHexes = new Set([ME_HEX]);
+
+  const swarm = (overrides: Partial<SwarmRow>): SwarmRow => ({
+    swarmId: 1n,
+    ownerId: me,
+    sourceX: 0, sourceY: 0, targetX: 10, targetY: 10,
+    targetPlanetId: 0n, targetSunId: 0n, targetBaseId: 0n, targetMeteoriteId: 0n,
+    probeCount: 100,
+    launchTime: { toMillis: () => 0n },
+    arrivalTime: { toMillis: () => 1000n },
+    ...overrides,
+  });
+
+  const sunSwarm = (overrides: Partial<SunSwarmRow>): SunSwarmRow => ({
+    swarmId: 1n,
+    ownerId: me,
+    sourceX: 0, sourceY: 0, targetX: 10, targetY: 10,
+    targetSunId: 0n,
+    targetBlackHole: false,
+    probeCount: 100,
+    launchTime: { toMillis: () => 0n },
+    arrivalTime: { toMillis: () => 1000n },
+    ...overrides,
+  });
+
+  const emptyOwners = (): MovementOwners => ({
+    planetById: new Map(),
+    sunById: new Map(),
+    baseById: new Map(),
+    meteoriteById: new Map(),
+    blackHoleById: new Map(),
+  });
+
+  it("resolves a base-targeted swarm's owner through baseById, not a scan", () => {
+    const owners = { ...emptyOwners(), baseById: new Map([[7n, { ownerId: other }]]) };
+    const result = buildMovements([swarm({ targetBaseId: 7n })], [], owners, ME_HEX, allyHexes);
+    expect(result).toHaveLength(1);
+    expect(result[0].kind).toBe("attack"); // sent at someone else's base
+  });
+
+  it("treats a target missing from the map the same as the SDK's find() miss: unowned, so an attack", () => {
+    // Nothing in planetById for id 42 — the same answer `find()` gives for a row outside
+    // the cache today (`undefined` -> `hexOfOrNull` -> `null`).
+    const result = buildMovements([swarm({ targetPlanetId: 42n })], [], emptyOwners(), ME_HEX, allyHexes);
+    expect(result).toHaveLength(1);
+    expect(result[0].kind).toBe("attack");
+  });
+
+  it("resolves a black-hole-targeted sun swarm through blackHoleById, never through sunById, even when a sun shares the id", () => {
+    // `targetSunId` carries a GALAXY id when `targetBlackHole` is set (see the field's own
+    // comment), and sun ids and galaxy ids are independent auto-inc sequences — this is
+    // the collision the fix must not reintroduce. Sun #5 is rigged to read as mine; the
+    // real target, black hole #5, is someone else's. Falling back to `sunById` would
+    // silently misclassify this as a "move" onto my own sun instead of an attack on a
+    // hostile black hole.
+    const owners = {
+      ...emptyOwners(),
+      sunById: new Map([[5n, { ownerHex: ME_HEX }]]),
+      blackHoleById: new Map([[5n, { ownerId: other }]]),
+    };
+    const result = buildMovements([], [sunSwarm({ targetSunId: 5n, targetBlackHole: true })], owners, ME_HEX, allyHexes);
+    expect(result).toHaveLength(1);
+    expect(result[0].kind).toBe("attack");
+  });
+
+  it("visits each owner map at most once per swarm, independent of how many bodies it holds", () => {
+    // The property the whole refactor is for: O(swarms + bodies), not O(swarms x bodies).
+    // A `.find()`-based implementation would instead scan every row in `planetById` for
+    // every swarm.
+    class CountingMap<K, V> extends Map<K, V> {
+      gets = 0;
+      get(key: K): V | undefined {
+        this.gets++;
+        return super.get(key);
+      }
+    }
+    const planetById = new CountingMap<bigint, { ownerHex: string | null }>();
+    for (let i = 0n; i < 500n; i++) planetById.set(i, { ownerHex: null });
+
+    const owners = { ...emptyOwners(), planetById };
+    const swarms = Array.from({ length: 50 }, (_, i) => swarm({ swarmId: BigInt(i), targetPlanetId: BigInt(i) }));
+    buildMovements(swarms, [], owners, ME_HEX, allyHexes);
+
+    expect(planetById.gets).toBe(50);
   });
 });

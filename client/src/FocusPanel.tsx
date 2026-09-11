@@ -6,7 +6,7 @@ import { useDbChange } from "./useDbChange";
 import { useViewport } from "./useViewport";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { formatTravelTime, type FocusCandidate } from "./gameLogic";
-import { collectMovements, movementPosition, type MovementKind } from "./movements";
+import { movementPosition, type Movement, type MovementKind } from "./movements";
 import { serverNow } from "./serverClock";
 import {
   PanelBox,
@@ -58,13 +58,11 @@ const movementColumns = "14px 1fr 4.5rem";
 
 export default function FocusPanel({
   conn,
-  myIdentity,
   open,
   onClose,
   canvasRef,
 }: {
   conn: DbConnection;
-  myIdentity: string;
   open: boolean;
   onClose: () => void;
   canvasRef: RefObject<GameCanvasHandle | null>;
@@ -106,12 +104,16 @@ export default function FocusPanel({
   const [movementTab, setMovementTab] = useState<MovementKind>("attack");
   const [movementPage, setMovementPage] = useState(0);
 
-  // `listOwnedBodies` reads the canvas ref, which — like `Date.now` above — has to happen
-  // outside render: an effect that runs after render commits, rather than a `useMemo`
-  // computed during it.
+  // `listOwnedBodies`/`listMovements` read the canvas ref, which — like `Date.now` above —
+  // has to happen outside render: an effect that runs after render commits, rather than a
+  // `useMemo` computed during it. Both come from the same call: `listMovements` resolves a
+  // swarm's target owner through the canvas's cached `getDerived()`, and the second call
+  // is a cache hit off the same aggregates the first one just read.
   const [bodies, setBodies] = useState<FocusCandidate[]>([]);
+  const [movements, setMovements] = useState<Movement[]>([]);
   useEffect(() => {
     setBodies(open ? canvasRef.current?.listOwnedBodies() ?? [] : []);
+    setMovements(open ? canvasRef.current?.listMovements() ?? [] : []);
   }, [open, dbVersion, canvasRef]);
 
   const bodiesOfKind = useMemo(() => {
@@ -125,12 +127,6 @@ export default function FocusPanel({
   const bodyPages = Math.max(1, Math.ceil(bodiesOfKind.length / PAGE_SIZE));
   const shownBodyPage = Math.min(bodyPage, bodyPages - 1);
   const pageBodies = bodiesOfKind.slice(shownBodyPage * PAGE_SIZE, (shownBodyPage + 1) * PAGE_SIZE);
-
-  const movements = useMemo(() => {
-    void dbVersion;
-    if (!open) return [];
-    return collectMovements(conn, myIdentity);
-  }, [conn, myIdentity, open, dbVersion]);
 
   const movementsOfKind = useMemo(() => {
     // Soonest arrival first: what lands next is what the player most needs to see.
