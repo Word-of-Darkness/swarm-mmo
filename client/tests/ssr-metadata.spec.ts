@@ -332,6 +332,10 @@ test.describe("Wiki and code agree on the numbers", () => {
         b.maxPlanetLevel,
         b.upgradeCostPerLevel,
       ]);
+      // A base's radius grows with its level up to this figure; a sun's is fixed. Both
+      // pages state the base radius, so both are checked against the same constant.
+      await quotes({ kind: "wiki-article", page: "bases" }, [b.baseRadiusMax, b.sunRadius]);
+      await quotes({ kind: "wiki-article", page: "energy-and-tech" }, [b.baseRadiusMax]);
       // Prestige is a table of what a fixed holding earns per level, like the toll above.
       const prestige = await page({ kind: "wiki-article", page: "prestige" });
       for (const row of b.prestigeIncome) {

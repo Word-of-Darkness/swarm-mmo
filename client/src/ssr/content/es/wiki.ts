@@ -142,7 +142,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       description:
         "Las bases son el único cuerpo que se construye en Swarm MMO. Funcionan con supersondas, pagan energía, no pertenecen a ninguna galaxia y sobreviven a un colapso.",
       heading: "Bases",
-      lead: "Una base es el único cuerpo que se construye en vez de encontrarse. Convierte supersondas en energía, no pertenece a ninguna galaxia y sigue en pie cuando la galaxia que la rodea es destruida.",
+      lead: "Una base es el único cuerpo que se construye en vez de encontrarse. Convierte supersondas en energía, proyecta su propio radio de tecnología, no pertenece a ninguna galaxia y sigue en pie cuando la galaxia que la rodea es destruida.",
       body: `
 <h2>Alzar una</h2>
 <p>Arrastra desde uno de tus planetas hasta una casilla vacía. Eso alza una base <b>neutral</b> con ${b.baseNeutralGarrison} supersondas de guarnición. Alzarla no cuesta nada y no envía nada, y la base no es tuya: no pertenece a nadie hasta que alguien la toma.</p>
@@ -150,9 +150,12 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <p>Solo puedes tener una base sin reclamar a la vez. Toma la que alzaste, o piérdela ante otro, antes de alzar otra.</p>
 <h2>Mantenimiento y energía</h2>
 <p>Una base consume <b>tantas supersondas por minuto como su nivel</b> y paga <b>la misma cantidad en energía</b>: una supersonda entra, una energía sale. Una base de nivel 1 gasta 1 y paga 1; una de nivel ${b.maxPlanetLevel} gasta ${b.maxPlanetLevel} y paga ${b.maxPlanetLevel}.</p>
-<p>La tecnología no afecta nada de una base. Ninguna mejora cambia lo que consume, lo que paga, lo que cuesta un nivel, ni cómo pelea.</p>
+<p>La tecnología no se aplica a la propia base. Ninguna mejora cambia lo que consume, lo que paga, lo que cuesta un nivel, ni cómo pelea.</p>
+<h2>Radio de tecnología</h2>
+<p>Una base que tenga dueño otorga tecnología como lo hace un sol: un planeta o un enjambre dentro de su radio consigue todas las mejoras que su dueño o un aliado de clan haya comprado, igual que dentro de un sol amistoso. Una base neutral no otorga nada. El radio es el nivel propio de la base en unidades de rejilla, así que crece cuando la mejoras: 1 en el nivel 1, hasta <b>${b.baseRadiusMax}</b> en el nivel ${b.maxPlanetLevel}, un poco más lejos que los ${b.sunRadius} de un sol.</p>
+<p>El radio de una base puede traslapar el de un sol u otra base sin problema. Estar en más de uno nunca suma el bono; es exactamente lo mismo que estar en solo uno.</p>
 <h2>Mejorar</h2>
-<p>Un nivel cuesta <b>100 &times; nivel&sup2; supersondas</b>, sacadas de la guarnición propia de la base: ${b.baseUpgradeFirstStep} para el primero, ${b.baseUpgradeLastStep} para el último, ${b.baseUpgradeTotal} para toda la subida. Eso es poco comparado con las ${b.baseNeutralGarrison} que cuesta tomarla en primer lugar, por lo que llevar una base al nivel ${b.maxPlanetLevel} es la energía más barata que hay: la parte difícil ya está pagada.</p>
+<p>Un nivel cuesta <b>100 &times; nivel&sup2; supersondas</b>, sacadas de la guarnición propia de la base: ${b.baseUpgradeFirstStep} para el primero, ${b.baseUpgradeLastStep} para el último, ${b.baseUpgradeTotal} para toda la subida. Eso es poco comparado con las ${b.baseNeutralGarrison} que cuesta tomarla en primer lugar, por lo que llevar una base al nivel ${b.maxPlanetLevel} es la energía más barata que hay: la parte difícil ya está pagada. Es también lo que compra el radio de tecnología más ancho.</p>
 <p>En total, una base terminada cuesta unas <b>${b.baseFinishedProbes} sondas</b>.</p>
 <h2>Agotarse</h2>
 <p>Una base se vacía tenga dueño o no. Cuando sus supersondas llegan a cero, desaparece y la casilla vuelve a quedar libre, y <b>todo refuerzo que vaya de camino hacia ella se pierde con ella</b>. Una base sin reclamar también se agota, así que un sitio que nadie toma acaba despejándose solo.</p>
@@ -169,11 +172,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       description:
         "Los soles son los objetivos que generan energía en Swarm MMO. Tómalos con supersondas, defiéndelos y reparte refuerzos entre ellos.",
       heading: "Soles",
-      lead: "Los soles producen la energía que paga la tecnología. Se dibujan como un disco relleno en el color de su dueño; el círculo tenue de detrás es su radio.",
+      lead: "Los soles producen la energía que paga la tecnología. Se dibujan como un disco relleno en el color de su dueño; el círculo tenue de detrás es su radio. Una base dibuja el mismo tipo de círculo y otorga la misma tecnología.",
       body: `
 <h2>Tomar un sol</h2>
 <p>Arrastra desde uno de tus planetas hasta un sol y elige cuántas sondas envías. Al llegar, cada <b>${b.superProbeCost} sondas se convierten en 1 supersonda</b>, y el envío se recorta a un número entero de ellas, así que un ataque necesita al menos ${b.superProbeCost} sondas. Las supersondas pelean con la guarnición del sol; si ganas, el sol es tuyo junto con su renta de energía.</p>
-<p>Dos cosas mueven ese precio. Si lanzas desde dentro del radio de un sol aliado, la tecnología <a href="/es/wiki/energy-and-tech">Conversión</a> abarata la supersonda. Atacar cruzando una frontera la encarece, hasta ${b.superProbeCostFirstDayOpen} sondas justo cuando se abre la frontera (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
+<p>Dos cosas mueven ese precio. Si lanzas desde dentro del radio de un sol o una base aliada, la tecnología <a href="/es/wiki/energy-and-tech">Conversión</a> abarata la supersonda. Atacar cruzando una frontera la encarece, hasta ${b.superProbeCostFirstDayOpen} sondas justo cuando se abre la frontera (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Mantener un sol</h2>
 <p>Los soles no producen supersondas por su cuenta, así que la guarnición de un sol es solo lo que le hayas enviado. Cada ataque la desgasta, y un sol en disputa cambia de manos tras varios ataques. Tomarlo siempre exige más supersondas de las que tiene, sea cual sea tu nivel de <a href="/es/wiki/energy-and-tech">Asalto</a>: un sol pelea sin tecnología en ningún bando.</p>
 <h2>Enjambres de sol</h2>
@@ -262,24 +265,24 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Energía y tecnología",
       title: "Energía y mejoras tecnológicas" + SUFFIX,
       description:
-        "La energía es la moneda de investigación de Swarm MMO y sale de los soles. Gástala en nueve mejoras que refuerzan planetas y enjambres cerca de soles aliados.",
+        "La energía es la moneda de investigación de Swarm MMO y sale de los soles. Gástala en nueve mejoras que refuerzan planetas y enjambres cerca de un sol aliado o una base.",
       heading: "Energía y mejoras tecnológicas",
       body: `
 <h2>Energía</h2>
 <p>Los soles son la principal fuente de energía: cada sol tuyo suma <b>1 de energía por minuto</b> a tu saldo, que se ve en el panel de <b>Tecnología</b>. Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia no paga energía directamente; lo que hace es subir ese ritmo de forma permanente en uno por sol (véase <a href="/es/wiki/prestige">Prestigio</a>). La energía nunca se comparte dentro de un clan.</p>
-<p>Una <a href="/es/wiki/bases">base</a> es la otra fuente de energía: paga desde su propio mantenimiento en supersondas, no desde una tasa de prestigio. Ninguna tecnología afecta nada de una base, queda al margen de todas las mejoras de arriba.</p>
+<p>Una <a href="/es/wiki/bases">base</a> es la otra fuente de energía: paga desde su propio mantenimiento en supersondas, no desde una tasa de prestigio. Ninguna tecnología se aplica A la base misma: lo que consume, lo que paga, lo que cuesta un nivel y cómo pelea quedan al margen de todas las mejoras de arriba.</p>
 <h2>Mejoras tecnológicas</h2>
-<p>Nueve mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol tuyo o de un aliado de clan; fuera de ahí no hay bono.</p>
+<p>Nueve mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol o una base tuya o de un aliado de clan; fuera de ahí no hay bono. Una base que tenga dueño otorga el radio de la misma forma que un sol, creciendo con su nivel hasta ${b.baseRadiusMax} unidades de rejilla en el nivel ${b.maxPlanetLevel} (véase <a href="/es/wiki/bases">Bases</a>). Estar dentro de más de un radio a la vez nunca suma el bono.</p>
 <ul>
-<li><b>Velocidad (+${b.techVelocityPct}%/nivel):</b> los enjambres van más rápido cuando salen cerca de un sol aliado, ya sea desde un planeta o desde el propio sol.</li>
+<li><b>Velocidad (+${b.techVelocityPct}%/nivel):</b> los enjambres van más rápido cuando salen cerca de un sol o una base aliada, ya sea desde un planeta o desde el propio sol.</li>
 <li><b>Construcción (+${b.techConstructionPct}%/nivel):</b> los planetas reforzados producen sondas más deprisa.</li>
 <li><b>Defensa (+${b.techDefencePct}%/nivel):</b> cuando atacan a un planeta reforzado, su guarnición cuenta más. El <a href="/es/wiki/attacking">dial de envío</a> del atacante lee tu nivel y marca el requisito mayor, así que esto te compra sondas, no sorpresa.</li>
-<li><b>Asalto (+${b.techAssaultPct}%/nivel):</b> las sondas cuentan más cuando el enjambre salió cerca de un sol aliado y el objetivo es un planeta o un meteorito. El mismo <a href="/es/wiki/attacking">dial de envío</a> lee tu nivel y marca el requisito menor. Asalto y Defensa al mismo nivel se anulan exactamente. La guarnición de un sol pelea sin ninguna tecnología, ni la tuya ni la suya, así que tomarlo siempre exige más que su guarnición completa.</li>
+<li><b>Asalto (+${b.techAssaultPct}%/nivel):</b> las sondas cuentan más cuando el enjambre salió cerca de un sol o una base aliada y el objetivo es un planeta o un meteorito. El mismo <a href="/es/wiki/attacking">dial de envío</a> lee tu nivel y marca el requisito menor. Asalto y Defensa al mismo nivel se anulan exactamente. La guarnición de un sol pelea sin ninguna tecnología, ni la tuya ni la suya, así que tomarlo siempre exige más que su guarnición completa.</li>
 <li><b>Resistencia (${b.techToughnessPct}%/nivel):</b> cuando un planeta reforzado aguanta un ataque, esa parte de las sondas que habría perdido sobrevive. Contra una oleada de enjambres sueltos se acumula.</li>
-<li><b>Rescate (${b.techSalvagePct}%/nivel):</b> cuando un enjambre salido cerca de un sol aliado toma un planeta, esa parte de las sondas que gastó en romper la guarnición se suma a la nueva. Es la Resistencia del atacante, y salta en cada conquista en vez de solo cuando te atacan.</li>
-<li><b>Navegación (${b.techNavigationPct}%/nivel):</b> un enjambre salido cerca de un sol aliado pierde esa parte menos al pasar a otra galaxia. Una galaxia dentro de su periodo de gracia está cerrada, no cara, y ningún nivel la abre.</li>
+<li><b>Rescate (${b.techSalvagePct}%/nivel):</b> cuando un enjambre salido cerca de un sol o una base aliada toma un planeta, esa parte de las sondas que gastó en romper la guarnición se suma a la nueva. Es la Resistencia del atacante, y salta en cada conquista en vez de solo cuando te atacan.</li>
+<li><b>Navegación (${b.techNavigationPct}%/nivel):</b> un enjambre salido cerca de un sol o una base aliada pierde esa parte menos al pasar a otra galaxia. Una galaxia dentro de su periodo de gracia está cerrada, no cara, y ningún nivel la abre.</li>
 <li><b>Terraformación (${b.techTerraformingPct}%/nivel):</b> un planeta reforzado paga esa parte menos por su siguiente nivel, así que en el nivel ${b.maxTechLevel} un planeta de nivel 1 cuesta ${b.upgradeToLevel2AtMaxTerraforming} sondas en vez de ${b.upgradeToLevel2}. Las automatizaciones también esperan el precio rebajado.</li>
-<li><b>Conversión (${b.techConversionPct}%/nivel):</b> convertir supersondas cuesta menos cuando el enjambre salió cerca de un sol aliado, así que en el nivel ${b.maxTechLevel} una cuesta ${b.superProbeCostAtMaxConversion} sondas en vez de ${b.superProbeCost}. Las automatizaciones pagan el precio entero.</li>
+<li><b>Conversión (${b.techConversionPct}%/nivel):</b> convertir supersondas cuesta menos cuando el enjambre salió cerca de un sol o una base aliada, así que en el nivel ${b.maxTechLevel} una cuesta ${b.superProbeCostAtMaxConversion} sondas en vez de ${b.superProbeCost}. Las automatizaciones pagan el precio entero.</li>
 </ul>
 <h2>Las cuatro ramas</h2>
 <p>Las mejoras están en cuatro ramas, y cada una pone la tecnología que aprovecha una situación detrás de la que la crea. El primer paso de una rama necesita <b>nivel ${b.techGateFirst}</b> en la anterior; el segundo, <b>nivel ${b.techGateSecond}</b>.</p>
@@ -516,7 +519,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <li><b>Todos los tipos:</b> sondas por encima o por debajo de un número; a cierta distancia de un punto.</li>
 <li><b>Todos los tipos salvo bases:</b> en una galaxia dada. Una base no pertenece a ninguna galaxia, así que este filtro no se le aplica.</li>
 <li><b>Planetas y bases:</b> nivel por encima, por debajo o exactamente un número; en el nivel máximo (${b.maxPlanetLevel}); por debajo del máximo; puede pagar su mejora (sondas en un planeta, supersondas en una base, al mismo ritmo).</li>
-<li><b>Solo planetas:</b> tiene o no tiene automejora; tiene o no tiene automatización de sondas; inactivo, o sea ninguna de las dos; dentro o fuera del radio de un sol aliado (${b.sunRadius} unidades de rejilla).</li>
+<li><b>Solo planetas:</b> tiene o no tiene automejora; tiene o no tiene automatización de sondas; inactivo, o sea ninguna de las dos; dentro o fuera del radio de un sol o una base aliada (${b.sunRadius} unidades de rejilla para un sol, hasta ${b.baseRadiusMax} para una base).</li>
 <li><b>Planetas y soles:</b> bajo ataque; la automatización apunta al mismo escalón o al de arriba; su umbral está por encima o por debajo de un número.</li>
 <li><b>Soles:</b> tiene o no tiene automatización de supersondas; más de N planetas tuyos dentro del radio del sol.</li>
 <li><b>Agujeros negros y bases:</b> tuyos, sin dueño o en manos ajenas.</li>

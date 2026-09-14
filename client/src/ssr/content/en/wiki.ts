@@ -141,7 +141,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
     description:
       "Bases are the only body you build in Swarm MMO. They run on super-probes, pay energy, belong to no galaxy, and survive a collapse.",
     heading: "Bases",
-    lead: "A base is the one body you build rather than find. It refines super-probes into energy, belongs to no galaxy, and keeps standing when the galaxy around it is destroyed.",
+    lead: "A base is the one body you build rather than find. It refines super-probes into energy, projects a tech radius of its own, belongs to no galaxy, and keeps standing when the galaxy around it is destroyed.",
     body: `
 <h2>Raising one</h2>
 <p>Drag from one of your planets onto an empty cell. That raises a <b>neutral</b> base holding ${b.baseNeutralGarrison} super-probes. Raising costs nothing and sends nothing, and the base is not yours: it belongs to nobody until somebody takes it.</p>
@@ -149,9 +149,12 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <p>You can only have one unclaimed base at a time. Take the one you raised, or lose it to somebody else, before raising another.</p>
 <h2>Upkeep and energy</h2>
 <p>A base burns <b>its level in super-probes every minute</b> and pays <b>the same number in energy</b>: one super-probe in, one energy out. A level-1 base eats 1 and pays 1; a level-${b.maxPlanetLevel} base eats ${b.maxPlanetLevel} and pays ${b.maxPlanetLevel}.</p>
-<p>Nothing about a base is affected by tech. No upgrade changes what it burns, what it pays, what a level costs, or how it fights.</p>
+<p>No tech applies to a base itself. No upgrade changes what it burns, what it pays, what a level costs, or how it fights.</p>
+<h2>Tech radius</h2>
+<p>An owned base grants tech the same way a sun does: a planet or launch inside its radius gets every upgrade its owner or a clan ally has bought, exactly as it would inside a friendly sun's. A neutral base grants nothing. The radius is the base's own level in grid units, so it grows as you upgrade: 1 at level 1, up to <b>${b.baseRadiusMax}</b> at level ${b.maxPlanetLevel}, a bit further than a sun's ${b.sunRadius}.</p>
+<p>A base's radius can overlap a sun's or another base's freely. Standing in more than one never stacks the bonus; it is exactly the same as standing in just one.</p>
 <h2>Upgrading</h2>
-<p>A level costs <b>100 &times; level&sup2; super-probes</b>, taken from the base's own garrison: ${b.baseUpgradeFirstStep} for the first, ${b.baseUpgradeLastStep} for the last, ${b.baseUpgradeTotal} for the whole climb. That is small next to the ${b.baseNeutralGarrison} it costs to take one in the first place, which is why building a base to level ${b.maxPlanetLevel} is the cheapest energy there is: the hard part is already paid for.</p>
+<p>A level costs <b>100 &times; level&sup2; super-probes</b>, taken from the base's own garrison: ${b.baseUpgradeFirstStep} for the first, ${b.baseUpgradeLastStep} for the last, ${b.baseUpgradeTotal} for the whole climb. That is small next to the ${b.baseNeutralGarrison} it costs to take one in the first place, which is why building a base to level ${b.maxPlanetLevel} is the cheapest energy there is: the hard part is already paid for. It is also what buys the widest tech radius.</p>
 <p>All in, a finished base costs about <b>${b.baseFinishedProbes} probes</b>.</p>
 <h2>Running out</h2>
 <p>A base drains whether or not anyone owns it. When its super-probes reach zero it despawns and the cell is free again, and <b>every resupply in flight to it is lost with it</b>. An unclaimed base runs down too, so a site nobody takes eventually clears itself.</p>
@@ -168,11 +171,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
     description:
       "Suns are energy-generating objectives in Swarm MMO. Capture them with super-probes, defend them, and relay reinforcements between them.",
     heading: "Suns",
-    lead: "Suns produce the energy that pays for tech. They are drawn as a filled disc in their owner's colour; the faint tinted circle behind one is its radius.",
+    lead: "Suns produce the energy that pays for tech. They are drawn as a filled disc in their owner's colour; the faint tinted circle behind one is its radius. A base draws the same kind of circle and grants the same tech.",
     body: `
 <h2>Taking a sun</h2>
 <p>Drag from one of your planets to a sun and choose how many probes to send. Every <b>${b.superProbeCost} probes becomes 1 super-probe</b> on arrival, and the send is trimmed to a whole number of them, so an attack needs at least ${b.superProbeCost} probes. The super-probes fight the sun's garrison; win and the sun is yours, along with its energy income.</p>
-<p>Two things move that price. Launching from inside the radius of a friendly sun, the <a href="/wiki/energy-and-tech">Conversion</a> tech makes a super-probe cheaper. Attacking across a galaxy border makes it dearer, up to ${b.superProbeCostFirstDayOpen} probes right after the border opens (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
+<p>Two things move that price. Launching from inside the radius of a friendly sun or base, the <a href="/wiki/energy-and-tech">Conversion</a> tech makes a super-probe cheaper. Attacking across a galaxy border makes it dearer, up to ${b.superProbeCostFirstDayOpen} probes right after the border opens (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Holding one</h2>
 <p>Suns make no super-probes of their own, so a sun's garrison is only ever what you sent it. Every attack wears it down, and a contested sun changes hands after repeated attacks. Taking one always needs more super-probes than it holds, whatever your <a href="/wiki/energy-and-tech">Assault</a> level: a sun fights without tech on either side.</p>
 <h2>Sun swarms</h2>
@@ -261,24 +264,24 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     nav: "Energy & Tech",
     title: "Energy & Tech Upgrades" + SUFFIX,
     description:
-      "Energy is Swarm MMO's research currency, earned from suns. Spend it on nine tech upgrades that boost planets and swarms near friendly suns.",
+      "Energy is Swarm MMO's research currency, earned from suns. Spend it on nine tech upgrades that boost planets and swarms near a friendly sun or base.",
     heading: "Energy & Tech Upgrades",
     body: `
 <h2>Energy</h2>
 <p>Suns are the main source of energy: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly, it permanently raises that rate by one per sun instead (see <a href="/wiki/prestige">Prestige</a>). Energy is never shared inside a clan.</p>
-<p>A <a href="/wiki/bases">base</a> is the other source of energy, paying out from its own super-probe upkeep instead of a prestige rate. No tech upgrade applies to a base at all: it is unaffected by every entry below.</p>
+<p>A <a href="/wiki/bases">base</a> is the other source of energy, paying out from its own super-probe upkeep instead of a prestige rate. No tech upgrade applies TO a base itself: what it burns, what it pays, what a level costs and how it fights are all unaffected by every entry below.</p>
 <h2>Tech upgrades</h2>
-<p>Nine upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun owned by you or a clan ally; outside one, nothing is boosted.</p>
+<p>Nine upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun or base owned by you or a clan ally; outside one, nothing is boosted. An owned base grants the radius the same way a sun does, growing with its level up to ${b.baseRadiusMax} grid units at level ${b.maxPlanetLevel} (see <a href="/wiki/bases">Bases</a>). Standing inside more than one radius at once never stacks the bonus.</p>
 <ul>
-<li><b>Velocity (+${b.techVelocityPct}%/lvl):</b> swarms travel faster when launched from near a friendly sun, whether from a planet or the sun itself.</li>
+<li><b>Velocity (+${b.techVelocityPct}%/lvl):</b> swarms travel faster when launched from near a friendly sun or base, whether from a planet or the sun itself.</li>
 <li><b>Construction (+${b.techConstructionPct}%/lvl):</b> boosted planets produce probes faster.</li>
 <li><b>Defense (+${b.techDefencePct}%/lvl):</b> when a boosted planet is attacked, its garrison counts for more. An attacker's <a href="/wiki/attacking">send dial</a> reads your level and marks the higher requirement, so this buys you probes rather than surprise.</li>
-<li><b>Assault (+${b.techAssaultPct}%/lvl):</b> probes count for more when the swarm launched from near a friendly sun and the target is a planet or a meteorite. The same <a href="/wiki/attacking">send dial</a> reads your level and marks the lower requirement. Assault and Defense at the same level cancel exactly. A sun's garrison fights without tech on either side, so taking one always needs more than its full garrison.</li>
+<li><b>Assault (+${b.techAssaultPct}%/lvl):</b> probes count for more when the swarm launched from near a friendly sun or base and the target is a planet or a meteorite. The same <a href="/wiki/attacking">send dial</a> reads your level and marks the lower requirement. Assault and Defense at the same level cancel exactly. A sun's garrison fights without tech on either side, so taking one always needs more than its full garrison.</li>
 <li><b>Toughness (${b.techToughnessPct}%/lvl):</b> when a boosted planet holds off an attack, that share of the probes it would have lost survive. Against a wave of separate swarms it compounds.</li>
-<li><b>Salvage (${b.techSalvagePct}%/lvl):</b> when a swarm launched near a friendly sun takes a planet, that share of the probes it spent breaking the garrison joins the new one. Toughness for the attacker, and it fires on every capture rather than only when you are attacked.</li>
-<li><b>Navigation (${b.techNavigationPct}%/lvl):</b> a swarm launched near a friendly sun loses that much less crossing into another galaxy. A galaxy still inside its grace period is closed rather than expensive, and no level opens it.</li>
+<li><b>Salvage (${b.techSalvagePct}%/lvl):</b> when a swarm launched near a friendly sun or base takes a planet, that share of the probes it spent breaking the garrison joins the new one. Toughness for the attacker, and it fires on every capture rather than only when you are attacked.</li>
+<li><b>Navigation (${b.techNavigationPct}%/lvl):</b> a swarm launched near a friendly sun or base loses that much less crossing into another galaxy. A galaxy still inside its grace period is closed rather than expensive, and no level opens it.</li>
 <li><b>Terraforming (${b.techTerraformingPct}%/lvl):</b> a boosted planet pays that much less for its next level, so at level ${b.maxTechLevel} a level-1 planet costs ${b.upgradeToLevel2AtMaxTerraforming} probes instead of ${b.upgradeToLevel2}. Automations wait for the discounted price too.</li>
-<li><b>Conversion (${b.techConversionPct}%/lvl):</b> super-probes cost less to convert when the swarm launched from near a friendly sun, so at level ${b.maxTechLevel} one costs ${b.superProbeCostAtMaxConversion} probes instead of ${b.superProbeCost}. Automations keep the full price.</li>
+<li><b>Conversion (${b.techConversionPct}%/lvl):</b> super-probes cost less to convert when the swarm launched from near a friendly sun or base, so at level ${b.maxTechLevel} one costs ${b.superProbeCostAtMaxConversion} probes instead of ${b.superProbeCost}. Automations keep the full price.</li>
 </ul>
 <h2>The four branches</h2>
 <p>The upgrades sit in four branches, and each one gates the tech that exploits a situation behind the tech that creates it. The first step in a branch needs <b>level ${b.techGateFirst}</b> in the one above it; the second needs <b>level ${b.techGateSecond}</b>.</p>
@@ -515,7 +518,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li><b>All subjects:</b> probes above or below a number; within a distance of a point.</li>
 <li><b>All subjects but bases:</b> in a given galaxy. A base belongs to no galaxy, so this one does not apply to it.</li>
 <li><b>Planets and bases:</b> level above, below or exactly a number; at max level (${b.maxPlanetLevel}); below max level; can afford its upgrade (probes for a planet, super-probes for a base, both ${b.upgradeCostPerLevel} &times; level&sup2;).</li>
-<li><b>Planets only:</b> has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's radius (${b.sunRadius} grid units).</li>
+<li><b>Planets only:</b> has or has no auto-upgrade; has or has no probe automation; idle, meaning neither kind; inside or outside a friendly sun's or base's radius (${b.sunRadius} grid units for a sun, up to ${b.baseRadiusMax} for a base).</li>
 <li><b>Planets and suns:</b> under attack; the automation aims at the same tier or the tier above; its threshold is above or below a number.</li>
 <li><b>Suns:</b> has or has no super-probe automation; more than N of your planets within the sun's radius.</li>
 <li><b>Black holes and bases:</b> yours, unclaimed, or held by someone else.</li>

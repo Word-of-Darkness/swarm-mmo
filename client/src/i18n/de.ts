@@ -128,8 +128,8 @@ export const de: Catalog = {
   "cc.filter.auto_threshold_lt": "Automatikschwelle <",
   "cc.filter.auto_threshold_lt.operand0": "unter",
   "cc.filter.no_automation": "untätig (gar keine Automatik)",
-  "cc.filter.near_friendly_sun": "im Radius einer befreundeten Sonne",
-  "cc.filter.not_near_friendly_sun": "ausserhalb des Radius einer befreundeten Sonne",
+  "cc.filter.near_friendly_sun": "im Radius einer befreundeten Sonne oder Basis",
+  "cc.filter.not_near_friendly_sun": "ausserhalb des Radius einer befreundeten Sonne oder Basis",
   "cc.filter.under_attack": "unter Angriff",
   "cc.filter.planets_in_radius_gt": "eigene Planeten im Radius >",
   "cc.filter.planets_in_radius_gt.operand0": "mehr als",
@@ -355,10 +355,10 @@ export const de: Catalog = {
   "tech.terraforming": "Terraforming",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}× Schwarmgeschwindigkeit`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}× Produktionsrate`,
-  "tech.defense.desc": (_f: Fmt, x: string) => `${x}× Verteidigung nahe Sonnen`,
+  "tech.defense.desc": (_f: Fmt, x: string) => `${x}× Verteidigung nahe Sonnen oder Basen`,
   "tech.toughness.desc": (_f: Fmt, pct: string) => `${pct}% der Verluste zurückgewinnen`,
   "tech.conversion.desc": (_f: Fmt, pct: string) => `Supersonden ${pct}% günstiger`,
-  "tech.assault.desc": (_f: Fmt, x: string) => `${x}× Angriff nahe Sonnen`,
+  "tech.assault.desc": (_f: Fmt, x: string) => `${x}× Angriff nahe Sonnen oder Basen`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `${pct}% der Angriffsverluste zurück`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% weniger Verlust zwischen Galaxien`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `Planetenstufen ${pct}% günstiger`,
@@ -653,7 +653,7 @@ export const de: Catalog = {
   // Technik-Panel.
   "tech.max": "MAX",
   "tech.energyBlurb":
-    "Energie kommt aus Sonnen. Upgrades wirken nur im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört.",
+    "Energie kommt aus Sonnen. Upgrades wirken nur im Radius einer Sonne oder Basis, die dir oder einem Clan-Verbündeten gehört.",
 
   // Kommandozentrale, der Rest.
   "cc.apply": "Anwenden",

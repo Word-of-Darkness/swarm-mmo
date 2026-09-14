@@ -147,8 +147,8 @@ export const en = {
   "cc.filter.auto_threshold_lt": "automation threshold <",
   "cc.filter.auto_threshold_lt.operand0": "below",
   "cc.filter.no_automation": "idle (no automation at all)",
-  "cc.filter.near_friendly_sun": "inside a friendly sun's radius",
-  "cc.filter.not_near_friendly_sun": "outside a friendly sun's radius",
+  "cc.filter.near_friendly_sun": "inside a friendly sun's or base's radius",
+  "cc.filter.not_near_friendly_sun": "outside a friendly sun's or base's radius",
   "cc.filter.under_attack": "under attack",
   "cc.filter.planets_in_radius_gt": "your planets in radius >",
   "cc.filter.planets_in_radius_gt.operand0": "more than",
@@ -382,10 +382,10 @@ export const en = {
   "tech.terraforming": "Terraforming",
   "tech.velocity.desc": (_f: Fmt, x: string) => `${x}x swarm speed`,
   "tech.construction.desc": (_f: Fmt, x: string) => `${x}x production rate`,
-  "tech.defense.desc": (_f: Fmt, x: string) => `${x}x defense near suns`,
+  "tech.defense.desc": (_f: Fmt, x: string) => `${x}x defense near suns or bases`,
   "tech.toughness.desc": (_f: Fmt, pct: string) => `recover ${pct}% of losses`,
   "tech.conversion.desc": (_f: Fmt, pct: string) => `super-probes ${pct}% cheaper`,
-  "tech.assault.desc": (_f: Fmt, x: string) => `${x}x attack near suns`,
+  "tech.assault.desc": (_f: Fmt, x: string) => `${x}x attack near suns or bases`,
   "tech.salvage.desc": (_f: Fmt, pct: string) => `recover ${pct}% of attack losses`,
   "tech.navigation.desc": (_f: Fmt, pct: string) => `${pct}% less lost crossing galaxies`,
   "tech.terraforming.desc": (_f: Fmt, pct: string) => `planet levels ${pct}% cheaper`,
@@ -712,7 +712,7 @@ export const en = {
   // Tech panel.
   "tech.max": "MAX",
   "tech.energyBlurb":
-    "Earn energy from suns. Upgrades only apply within the radius of a sun owned by you or a clan ally.",
+    "Earn energy from suns. Upgrades only apply within the radius of a sun or base owned by you or a clan ally.",
 
   // Command Center, the rest of it.
   "cc.apply": "Apply",

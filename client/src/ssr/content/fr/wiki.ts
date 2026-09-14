@@ -145,7 +145,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
       description:
         "Les bases sont le seul corps que vous construisez dans Swarm MMO. Elles fonctionnent aux supersondes, paient de l'énergie, n'appartiennent à aucune galaxie, et survivent à un effondrement.",
       heading: "Bases",
-      lead: "Une base est le seul corps que vous construisez plutôt que vous ne trouvez. Elle raffine des supersondes en énergie, n'appartient à aucune galaxie, et reste debout quand la galaxie qui l'entoure est détruite.",
+      lead: "Une base est le seul corps que vous construisez plutôt que vous ne trouvez. Elle raffine des supersondes en énergie, projette un rayon technologique qui lui est propre, n'appartient à aucune galaxie, et reste debout quand la galaxie qui l'entoure est détruite.",
       body: `
 <h2>Ériger une base</h2>
 <p>Faites glisser depuis une de vos planètes jusqu'à une case vide. Cela érige une base <b>neutre</b> tenant ${b.baseNeutralGarrison} supersondes. Ériger une base ne coûte rien et n'envoie rien, et la base n'est pas à vous : elle n'appartient à personne tant que personne ne l'a prise.</p>
@@ -153,9 +153,12 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
 <p>Vous ne pouvez avoir qu'une seule base non revendiquée à la fois. Prenez celle que vous avez érigée, ou perdez-la au profit de quelqu'un d'autre, avant d'en ériger une autre.</p>
 <h2>Entretien et énergie</h2>
 <p>Une base consomme <b>son niveau en supersondes chaque minute</b> et paie <b>le même nombre en énergie</b> : une supersonde qui entre, une énergie qui sort. Une base de niveau 1 en consomme 1 et en paie 1 ; une base de niveau ${b.maxPlanetLevel} en consomme ${b.maxPlanetLevel} et en paie ${b.maxPlanetLevel}.</p>
-<p>Rien dans une base n'est affecté par la technologie. Aucune amélioration ne change ce qu'elle consomme, ce qu'elle paie, ce que coûte un niveau, ou comment elle combat.</p>
+<p>Aucune technologie n'affecte une base. Aucune amélioration ne change ce qu'elle consomme, ce qu'elle paie, ce que coûte un niveau, ou comment elle combat.</p>
+<h2>Rayon technologique</h2>
+<p>Une base possédée accorde la technologie de la même manière qu'un soleil : une planète ou un essaim situé dans son rayon obtient chaque amélioration que son propriétaire ou un allié de clan a achetée, exactement comme à l'intérieur d'un soleil allié. Une base neutre n'accorde rien. Le rayon est le niveau propre de la base en unités de grille, donc il grandit avec l'amélioration : 1 au niveau 1, jusqu'à <b>${b.baseRadiusMax}</b> au niveau ${b.maxPlanetLevel}, un peu plus loin que celui d'un soleil ${b.sunRadius}.</p>
+<p>Le rayon d'une base peut chevaucher celui d'un soleil ou d'une autre base librement. Rester à l'intérieur de plusieurs rayons à la fois ne cumule jamais le bonus ; c'est exactement la même chose que de rester à l'intérieur d'un seul.</p>
 <h2>Améliorer</h2>
-<p>Un niveau coûte <b>100 &times; niveau&sup2; supersondes</b>, prélevées sur la propre garnison de la base : ${b.baseUpgradeFirstStep} pour le premier, ${b.baseUpgradeLastStep} pour le dernier, ${b.baseUpgradeTotal} pour toute la montée. C'est peu à côté des ${b.baseNeutralGarrison} qu'il coûte de la prendre en premier lieu, ce qui fait de monter une base au niveau ${b.maxPlanetLevel} l'énergie la moins chère qui soit : la partie difficile est déjà payée.</p>
+<p>Un niveau coûte <b>100 &times; niveau&sup2; supersondes</b>, prélevées sur la propre garnison de la base : ${b.baseUpgradeFirstStep} pour le premier, ${b.baseUpgradeLastStep} pour le dernier, ${b.baseUpgradeTotal} pour toute la montée. C'est peu à côté des ${b.baseNeutralGarrison} qu'il coûte de la prendre en premier lieu, ce qui fait de monter une base au niveau ${b.maxPlanetLevel} l'énergie la moins chère qui soit : la partie difficile est déjà payée. C'est aussi ce qui achète le rayon technologique le plus large.</p>
 <p>Au total, une base achevée coûte environ <b>${b.baseFinishedProbes} sondes</b>.</p>
 <h2>S'épuiser</h2>
 <p>Une base se vide que quelqu'un la possède ou non. Quand ses supersondes tombent à zéro, elle disparaît et la case redevient libre, et <b>tout ravitaillement encore en vol vers elle est perdu avec elle</b>. Une base non revendiquée se vide aussi, si bien qu'un site que personne ne prend finit par se nettoyer de lui-même.</p>
@@ -172,11 +175,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
       description:
         "Les soleils sont les objectifs générateurs d'énergie de Swarm MMO. Capturez-les avec des supersondes, défendez-les, et relayez des renforts entre eux.",
       heading: "Soleils",
-      lead: "Les soleils produisent l'énergie qui paie la technologie. Ils se dessinent comme un disque plein dans la couleur de leur propriétaire ; le cercle teinté et diffus derrière est son rayon.",
+      lead: "Les soleils produisent l'énergie qui paie la technologie. Ils se dessinent comme un disque plein dans la couleur de leur propriétaire ; le cercle teinté et diffus derrière est son rayon. Une base trace le même genre de cercle et accorde la même technologie.",
       body: `
 <h2>Prendre un soleil</h2>
 <p>Faites glisser depuis une de vos planètes jusqu'à un soleil et choisissez combien de sondes envoyer. Chaque groupe de <b>${b.superProbeCost} sondes devient 1 supersonde</b> à l'arrivée, et l'envoi est ramené à un nombre entier d'entre elles, donc une attaque demande au moins ${b.superProbeCost} sondes. Les supersondes affrontent la garnison du soleil ; en cas de victoire, le soleil est à vous, avec les revenus d'énergie qui vont avec.</p>
-<p>Deux choses font varier ce prix. En lançant depuis l'intérieur du rayon d'un soleil allié, la technologie <a href="/fr/wiki/energy-and-tech">Conversion</a> rend une supersonde moins chère. Attaquer en franchissant une frontière la rend plus chère, jusqu'à ${b.superProbeCostFirstDayOpen} sondes juste après l'ouverture de la frontière (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
+<p>Deux choses font varier ce prix. En lançant depuis l'intérieur du rayon d'un soleil ou d'une base allié, la technologie <a href="/fr/wiki/energy-and-tech">Conversion</a> rend une supersonde moins chère. Attaquer en franchissant une frontière la rend plus chère, jusqu'à ${b.superProbeCostFirstDayOpen} sondes juste après l'ouverture de la frontière (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
 <h2>Tenir un soleil</h2>
 <p>Les soleils ne produisent aucune supersonde d'eux-mêmes, donc la garnison d'un soleil n'est jamais que ce que vous lui avez envoyé. Chaque attaque l'use, et un soleil contesté change de mains après plusieurs attaques. Le prendre exige toujours plus de supersondes qu'il n'en tient, quel que soit votre niveau d'<a href="/fr/wiki/energy-and-tech">Assaut</a> : un soleil combat sans technologie d'aucun côté.</p>
 <h2>Essaims de soleil</h2>
@@ -265,24 +268,24 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Énergie et technologie",
       title: "Énergie et améliorations technologiques" + SUFFIX,
       description:
-        "L'énergie est la monnaie de recherche de Swarm MMO, produite par les soleils. Dépensez-la dans neuf améliorations qui renforcent planètes et essaims près des soleils alliés.",
+        "L'énergie est la monnaie de recherche de Swarm MMO, produite par les soleils. Dépensez-la dans neuf améliorations qui renforcent planètes et essaims près d'un soleil ou d'une base allié.",
       heading: "Énergie et améliorations technologiques",
       body: `
 <h2>Énergie</h2>
 <p>Les soleils sont la principale source d'énergie : chaque soleil que vous possédez ajoute <b>1 énergie par minute</b> à votre solde, affiché dans le panneau <b>Technologie</b>. Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie ne rapporte pas d'énergie directement, il augmente ce taux de façon permanente d'une unité par soleil (voir <a href="/fr/wiki/prestige">Prestige</a>). L'énergie n'est jamais partagée au sein d'un clan.</p>
-<p>Une <a href="/fr/wiki/bases">base</a> est l'autre source d'énergie : elle paie sur son propre entretien en supersondes, pas sur un taux de prestige. Aucune technologie n'affecte une base : elle reste à l'écart de toutes les améliorations ci-dessus.</p>
+<p>Une <a href="/fr/wiki/bases">base</a> est l'autre source d'énergie : elle paie sur son propre entretien en supersondes, pas sur un taux de prestige. Aucune amélioration technologique n'affecte à une base elle-même : ce qu'elle consomme, ce qu'elle paie, ce qu'un niveau coûte et comment elle combat sont tous à l'écart de chaque amélioration ci-dessous.</p>
 <h2>Améliorations technologiques</h2>
-<p>Neuf améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé.</p>
+<p>Neuf améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé. Une base possédée accorde le rayon de la même manière qu'un soleil, croissant avec son niveau jusqu'à ${b.baseRadiusMax} unités de grille au niveau ${b.maxPlanetLevel} (voir <a href="/fr/wiki/bases">Bases</a>). Rester à l'intérieur de plus d'un rayon à la fois ne cumule jamais le bonus.</p>
 <ul>
-<li><b>Vélocité (+${b.techVelocityPct}%/niv) :</b> les essaims voyagent plus vite lancés depuis près d'un soleil allié, que ce soit depuis une planète ou depuis le soleil lui-même.</li>
+<li><b>Vélocité (+${b.techVelocityPct}%/niv) :</b> les essaims voyagent plus vite lancés depuis près d'un soleil ou d'une base allié, que ce soit depuis une planète ou depuis le soleil lui-même.</li>
 <li><b>Construction (+${b.techConstructionPct}%/niv) :</b> les planètes renforcées produisent des sondes plus vite.</li>
 <li><b>Défense (+${b.techDefencePct}%/niv) :</b> quand une planète renforcée est attaquée, sa garnison compte pour plus. Le <a href="/fr/wiki/attacking">cadran d'envoi</a> de l'attaquant lit votre niveau et marque l'exigence relevée, donc ceci vous achète des sondes, pas la surprise.</li>
-<li><b>Assaut (+${b.techAssaultPct}%/niv) :</b> les sondes comptent pour plus quand l'essaim est lancé depuis près d'un soleil allié et que la cible est une planète ou une météorite. Le même <a href="/fr/wiki/attacking">cadran d'envoi</a> lit votre niveau et marque l'exigence abaissée. Assaut et Défense au même niveau s'annulent exactement. La garnison d'un soleil combat sans aucune technologie, ni la vôtre ni la sienne, donc le prendre exige toujours plus que sa garnison complète.</li>
+<li><b>Assaut (+${b.techAssaultPct}%/niv) :</b> les sondes comptent pour plus quand l'essaim est lancé depuis près d'un soleil ou d'une base allié et que la cible est une planète ou une météorite. Le même <a href="/fr/wiki/attacking">cadran d'envoi</a> lit votre niveau et marque l'exigence abaissée. Assaut et Défense au même niveau s'annulent exactement. La garnison d'un soleil combat sans aucune technologie, ni la vôtre ni la sienne, donc le prendre exige toujours plus que sa garnison complète.</li>
 <li><b>Endurance (${b.techToughnessPct}%/niv) :</b> quand une planète renforcée résiste à une attaque, cette part des sondes qu'elle aurait perdues survit. Contre une vague d'essaims séparés, l'effet se cumule.</li>
-<li><b>Récupération (${b.techSalvagePct}%/niv) :</b> quand un essaim lancé près d'un soleil allié prend une planète, cette part des sondes dépensées à percer la garnison rejoint la nouvelle. C'est l'Endurance de l'attaquant, et elle joue à chaque prise plutôt qu'uniquement quand on vous attaque.</li>
-<li><b>Navigation (${b.techNavigationPct}%/niv) :</b> un essaim lancé près d'un soleil allié perd d'autant moins en passant dans une autre galaxie. Une galaxie encore dans sa période de grâce est fermée et non pas chère, et aucun niveau ne l'ouvre.</li>
+<li><b>Récupération (${b.techSalvagePct}%/niv) :</b> quand un essaim lancé près d'un soleil ou d'une base allié prend une planète, cette part des sondes dépensées à percer la garnison rejoint la nouvelle. C'est l'Endurance de l'attaquant, et elle joue à chaque prise plutôt qu'uniquement quand on vous attaque.</li>
+<li><b>Navigation (${b.techNavigationPct}%/niv) :</b> un essaim lancé près d'un soleil ou d'une base allié perd d'autant moins en passant dans une autre galaxie. Une galaxie encore dans sa période de grâce est fermée et non pas chère, et aucun niveau ne l'ouvre.</li>
 <li><b>Terraformation (${b.techTerraformingPct}%/niv) :</b> une planète renforcée paie d'autant moins son niveau suivant, si bien qu'au niveau ${b.maxTechLevel} une planète de niveau 1 coûte ${b.upgradeToLevel2AtMaxTerraforming} sondes au lieu de ${b.upgradeToLevel2}. Les automatisations attendent aussi le prix réduit.</li>
-<li><b>Conversion (${b.techConversionPct}%/niv) :</b> convertir des supersondes coûte moins cher quand l'essaim est lancé depuis près d'un soleil allié, si bien qu'au niveau ${b.maxTechLevel} une supersonde coûte ${b.superProbeCostAtMaxConversion} sondes au lieu de ${b.superProbeCost}. Les automatisations paient le prix plein.</li>
+<li><b>Conversion (${b.techConversionPct}%/niv) :</b> convertir des supersondes coûte moins cher quand l'essaim est lancé depuis près d'un soleil ou d'une base allié, si bien qu'au niveau ${b.maxTechLevel} une supersonde coûte ${b.superProbeCostAtMaxConversion} sondes au lieu de ${b.superProbeCost}. Les automatisations paient le prix plein.</li>
 </ul>
 <h2>Les quatre branches</h2>
 <p>Les améliorations tiennent en quatre branches, et chacune place la technologie qui exploite une situation derrière celle qui la crée. Le premier palier d'une branche demande le <b>niveau ${b.techGateFirst}</b> dans la précédente, le second le <b>niveau ${b.techGateSecond}</b>.</p>
@@ -520,7 +523,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <li><b>Tous les sujets :</b> sondes au-dessus ou en dessous d'un nombre ; à une distance donnée d'un point.</li>
 <li><b>Tous les sujets sauf les bases :</b> dans une galaxie donnée. Une base n'appartient à aucune galaxie, donc ce filtre ne s'applique pas à elle.</li>
 <li><b>Planètes et bases :</b> niveau au-dessus, en dessous ou exactement égal à un nombre ; au niveau maximal (${b.maxPlanetLevel}) ; en dessous du niveau maximal ; peut se permettre son amélioration (${b.upgradeCostPerLevel} &times; niveau&sup2; sondes pour une planète, supersondes pour une base, au même taux).</li>
-<li><b>Planètes seulement :</b> a ou n'a pas l'auto-amélioration ; a ou n'a pas d'automatisation de sondes ; inactive, c'est-à-dire ni l'une ni l'autre ; à l'intérieur ou à l'extérieur du rayon d'un soleil allié (${b.sunRadius} unités de grille).</li>
+<li><b>Planètes seulement :</b> a ou n'a pas l'auto-amélioration ; a ou n'a pas d'automatisation de sondes ; inactive, c'est-à-dire ni l'une ni l'autre ; à l'intérieur ou à l'extérieur du rayon d'un soleil ou d'une base allié (${b.sunRadius} unités de grille pour un soleil, jusqu'à ${b.baseRadiusMax} pour une base).</li>
 <li><b>Planètes et soleils :</b> sous attaque ; l'automatisation vise le même palier ou le palier supérieur ; son seuil est au-dessus ou en dessous d'un nombre.</li>
 <li><b>Soleils :</b> a ou n'a pas d'automatisation de supersondes ; plus de N de vos planètes dans le rayon du soleil.</li>
 <li><b>Trous noirs et bases :</b> les vôtres, non conquis, ou détenus par quelqu'un d'autre.</li>

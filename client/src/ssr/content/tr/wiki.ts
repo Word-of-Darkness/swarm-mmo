@@ -143,7 +143,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
       description:
         "Üsler, Swarm MMO'da inşa ettiğin tek gök cismidir. Süper sondayla çalışır, enerji öder, hiçbir galaksiye ait değildir ve bir çöküşten sağ çıkar.",
       heading: "Üsler",
-      lead: "Üs, bulmak yerine inşa ettiğin tek gök cismidir. Süper sondaları enerjiye dönüştürür, hiçbir galaksiye ait değildir ve çevresindeki galaksi yok edildiğinde ayakta kalmaya devam eder.",
+      lead: "Üs, bulmak yerine inşa ettiğin tek gök cismidir. Süper sondaları enerjiye dönüştürür, kendi bir teknoloji yarıçapı projeler, hiçbir galaksiye ait değildir ve çevresindeki galaksi yok edildiğinde ayakta kalmaya devam eder.",
       body: `
 <h2>Kurmak</h2>
 <p>Gezegenlerinden birinden boş bir kareye sürükle. Bu, ${b.baseNeutralGarrison} süper sonda tutan <b>sahipsiz</b> bir üs kurar. Kurmak hiçbir şeye mal olmaz ve hiçbir şey yollamaz; üs de senin değildir, birisi onu alana kadar kimsenin değildir.</p>
@@ -151,9 +151,12 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
 <p>Aynı anda yalnızca bir sahipsiz üsün olabilir. Bir başkasını kurmadan önce kurduğunu al, ya da başkasına kaptır.</p>
 <h2>Bakım ve enerji</h2>
 <p>Bir üs her dakika <b>seviyesi kadar süper sonda yakar</b> ve <b>aynı sayıda enerji öder</b>: bir süper sonda girer, bir enerji çıkar. 1. seviye bir üs 1 yer ve 1 öder; ${b.maxPlanetLevel}. seviye bir üs ${b.maxPlanetLevel} yer ve ${b.maxPlanetLevel} öder.</p>
-<p>Bir üsü hiçbir teknoloji etkilemez. Hiçbir yükseltme onun ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ya da nasıl savaştığını değiştirmez.</p>
+<p>Hiçbir teknoloji bir üsü etkilemez. Hiçbir yükseltme onun ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ya da nasıl savaştığını değiştirmez.</p>
+<h2>Teknoloji yarıçapı</h2>
+<p>Sahip olunan bir üs, tıpkı bir güneş gibi teknoloji verir: yarıçapı içindeki bir gezegen ya da bir sürü sahibinin ya da klan müttefikinin satın aldığı her yükseltmeyi, tıpkı dostça bir güneşin içindeymiş gibi alır. Sahipsiz bir üs hiçbir şey vermez. Yarıçap, üsün seviyesinin ızgara birimindeki karşılığıdır, yani yükseltmeyle büyür: 1. seviyede 1, ${b.maxPlanetLevel}. seviyede <b>${b.baseRadiusMax}</b>, bir güneşin ${b.sunRadius}'ının biraz ötesinde.</p>
+<p>Bir üsün yarıçapı bir güneşin ya da başka bir üsün yarıçapıyla özgürce örtüşebilir. Birden fazla yarıçapın içinde durmak bonusu asla istiflenmez; tam olarak birinin içinde durmakla aynıdır.</p>
 <h2>Yükseltme</h2>
-<p>Bir seviye <b>100 &times; seviye&sup2; süper sonda</b> tutar, üsün kendi garnizonundan alınır: ilki için ${b.baseUpgradeFirstStep}, sonuncusu için ${b.baseUpgradeLastStep}, tüm tırmanış için ${b.baseUpgradeTotal}. Bu, bir tanesini ele geçirmenin baştan mal olduğu ${b.baseNeutralGarrison}'ın yanında küçük kalır, bu yüzden bir üsü ${b.maxPlanetLevel}. seviyeye çıkarmak var olan en ucuz enerjidir: zor kısmı zaten ödenmiştir.</p>
+<p>Bir seviye <b>100 &times; seviye&sup2; süper sonda</b> tutar, üsün kendi garnizonundan alınır: ilki için ${b.baseUpgradeFirstStep}, sonuncusu için ${b.baseUpgradeLastStep}, tüm tırmanış için ${b.baseUpgradeTotal}. Bu, bir tanesini ele geçirmenin baştan mal olduğu ${b.baseNeutralGarrison}'ın yanında küçük kalır, bu yüzden bir üsü ${b.maxPlanetLevel}. seviyeye çıkarmak var olan en ucuz enerjidir: zor kısmı zaten ödenmiştir. Bu aynı zamanda en geniş teknoloji yarıçapını satın alandır.</p>
 <p>Toptan, tamamlanmış bir üs yaklaşık <b>${b.baseFinishedProbes} sondaya</b> mal olur.</p>
 <h2>Tükenme</h2>
 <p>Bir üs, kimsenin elinde olsun olmasın azalır. Süper sondaları sıfıra indiğinde yok olur ve kare yeniden boşalır, <b>yolda olan her takviye de onunla birlikte kaybolur</b>. Sahipsiz bir üs de azalır, yani kimsenin almadığı bir yer sonunda kendiliğinden temizlenir.</p>
@@ -170,11 +173,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
       description:
         "Güneşler Swarm MMO'da enerji üreten hedeflerdir. Süper sondalarla ele geçir, savun ve aralarında takviye aktar.",
       heading: "Güneşler",
-      lead: "Güneşler teknolojiyi ödeyen enerjiyi üretir. Sahibinin renginde dolu bir disk olarak çizilir; arkasındaki soluk renkli çember onun yarıçapıdır.",
+      lead: "Güneşler teknolojiyi ödeyen enerjiyi üretir. Sahibinin renginde dolu bir disk olarak çizilir; arkasındaki soluk renkli çember onun yarıçapıdır. Bir üs de aynı türde bir çember çizer ve aynı teknolojiyi verir.",
       body: `
 <h2>Bir güneşi almak</h2>
 <p>Gezegenlerinden birinden bir güneşe sürükle ve kaç sonda yollayacağını seç. Varışta her <b>${b.superProbeCost} sonda 1 süper sondaya dönüşür</b> ve yollama bunların tam sayısına kırpılır, yani bir saldırı en az ${b.superProbeCost} sonda ister. Süper sondalar güneşin garnizonuyla çarpışır; kazanırsan güneş, enerji geliriyle birlikte senindir.</p>
-<p>Bu fiyatı iki şey değiştirir. Dost bir güneşin yarıçapı içinden fırlatırsan <a href="/tr/wiki/energy-and-tech">Dönüşüm</a> teknolojisi süper sondayı ucuzlatır. Galaksi sınırını aşarak saldırmak ise pahalılaştırır, sınırın açıldığı ilk günde ${b.superProbeCostFirstDayOpen} sondaya kadar (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
+<p>Bu fiyatı iki şey değiştirir. Dost bir güneşin ya da üsün yarıçapı içinden fırlatırsan <a href="/tr/wiki/energy-and-tech">Dönüşüm</a> teknolojisi süper sondayı ucuzlatır. Galaksi sınırını aşarak saldırmak ise pahalılaştırır, sınırın açıldığı ilk günde ${b.superProbeCostFirstDayOpen} sondaya kadar (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Bir güneşi elde tutmak</h2>
 <p>Güneşler kendi başlarına süper sonda üretmez, yani bir güneşin garnizonu yalnızca ona yolladığın kadardır. Her saldırı onu aşındırır ve çekişmeli bir güneş tekrarlanan saldırılardan sonra el değiştirir. Onu almak, <a href="/tr/wiki/energy-and-tech">Saldırı</a> seviyen ne olursa olsun, her zaman tuttuğundan daha fazla süper sonda ister: bir güneş hiçbir tarafta teknoloji olmadan çarpışır.</p>
 <h2>Güneş sürüleri</h2>
@@ -263,24 +266,24 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Enerji & Teknoloji",
       title: "Enerji & Teknoloji Yükseltmeleri" + SUFFIX,
       description:
-        "Enerji, Swarm MMO'nun güneşlerden kazanılan araştırma parasıdır. Dost güneşlerin yakınındaki gezegenleri ve sürüleri güçlendiren dokuz yükseltmeye harca.",
+        "Enerji, Swarm MMO'nun güneşlerden kazanılan araştırma parasıdır. Dost bir güneş ya da üsün yakınındaki gezegenleri ve sürüleri güçlendiren dokuz yükseltmeye harca.",
       heading: "Enerji & Teknoloji Yükseltmeleri",
       body: `
 <h2>Enerji</h2>
 <p>Enerjinin başlıca kaynağı güneşlerdir: sahip olduğun her güneş bakiyene <b>dakikada 1 enerji</b> ekler, bakiye <b>Teknoloji</b> panelinde görünür. Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek doğrudan enerji ödemez; bunun yerine o hızı güneş başına kalıcı olarak bir artırır (bkz. <a href="/tr/wiki/prestige">Prestij</a>). Enerji klan içinde hiç paylaşılmaz.</p>
-<p>Bir <a href="/tr/wiki/bases">üs</a> enerjinin diğer kaynağıdır: bir prestij oranından değil, kendi süper sonda bakımından öder. Hiçbir teknoloji bir üsü etkilemez; yukarıdaki yükseltmelerin hiçbirinden etkilenmez.</p>
+<p>Bir <a href="/tr/wiki/bases">üs</a> enerjinin diğer kaynağıdır: bir prestij oranından değil, kendi süper sonda bakımından öder. Hiçbir teknoloji bir üsü etkilemez: ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ve nasıl savaştığını yukarıdaki yükseltmelerin hiçbirinden etkilenmez.</p>
 <h2>Teknoloji yükseltmeleri</h2>
-<p>Dokuz yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneşin yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez.</p>
+<p>Dokuz yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneş ya da üsün yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez. Sahip olunan bir üs bir güneş gibi yarıçap verir, seviyesiyle birlikte büyür, ${b.maxPlanetLevel}. seviyede ${b.baseRadiusMax} ızgara birimine (bkz. <a href="/tr/wiki/bases">Üsler</a>) kadar. Birden fazla yarıçapın içinde durmak bonusu asla istiflenmez.</p>
 <ul>
-<li><b>Hız (+%${b.techVelocityPct}/sv):</b> dost bir güneşin yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
+<li><b>Hız (+%${b.techVelocityPct}/sv):</b> dost bir güneş ya da üsün yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
 <li><b>İnşa (+%${b.techConstructionPct}/sv):</b> güçlendirilmiş gezegenler daha hızlı sonda üretir.</li>
 <li><b>Savunma (+%${b.techDefencePct}/sv):</b> güçlendirilmiş bir gezegen saldırıya uğradığında garnizonu daha fazla sayılır. Saldıranın <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup yükselen eşiği işaretler, yani bu sana sürpriz değil sonda kazandırır.</li>
-<li><b>Saldırı (+%${b.techAssaultPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldığında ve hedef bir gezegen ya da göktaşıysa sondalar daha fazla sayılır. Aynı <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup düşen eşiği işaretler. Aynı seviyedeki Saldırı ve Savunma birbirini tam olarak götürür. Bir güneşin garnizonu hiçbir teknoloji okumadan çarpışır, ne seninki ne onunki, bu yüzden onu almak her zaman tam garnizonundan daha fazlasını ister.</li>
+<li><b>Saldırı (+%${b.techAssaultPct}/sv):</b> sürü dost bir güneş ya da üsün yakınından fırlatıldığında ve hedef bir gezegen ya da göktaşıysa sondalar daha fazla sayılır. Aynı <a href="/tr/wiki/attacking">yollama kadranı</a> senin seviyeni okuyup düşen eşiği işaretler. Aynı seviyedeki Saldırı ve Savunma birbirini tam olarak götürür. Bir güneşin garnizonu hiçbir teknoloji okumadan çarpışır, ne seninki ne onunki, bu yüzden onu almak her zaman tam garnizonundan daha fazlasını ister.</li>
 <li><b>Dayanıklılık (%${b.techToughnessPct}/sv):</b> güçlendirilmiş bir gezegen bir saldırıyı püskürttüğünde kaybedeceği sondaların o kadarı sağ kalır. Ayrı ayrı gelen bir sürü dalgasına karşı bu birikir.</li>
-<li><b>Kurtarma (%${b.techSalvagePct}/sv):</b> dost bir güneşin yakınından fırlatılan bir sürü bir gezegeni aldığında, garnizonu kırmak için harcadığı sondaların o kadarı yeni garnizona katılır. Saldıranın Dayanıklılığı; sen saldırıya uğradığında değil, her ele geçirmede işler.</li>
-<li><b>Seyrüsefer (%${b.techNavigationPct}/sv):</b> dost bir güneşin yakınından fırlatılan bir sürü başka bir galaksiye geçerken o kadar az kaybeder. Hoşgörü süresindeki bir galaksi pahalı değil kapalıdır, hiçbir seviye onu açmaz.</li>
+<li><b>Kurtarma (%${b.techSalvagePct}/sv):</b> dost bir güneş ya da üsün yakınından fırlatılan bir sürü bir gezegeni aldığında, garnizonu kırmak için harcadığı sondaların o kadarı yeni garnizona katılır. Saldıranın Dayanıklılığı; sen saldırıya uğradığında değil, her ele geçirmede işler.</li>
+<li><b>Seyrüsefer (%${b.techNavigationPct}/sv):</b> dost bir güneş ya da üsün yakınından fırlatılan bir sürü başka bir galaksiye geçerken o kadar az kaybeder. Hoşgörü süresindeki bir galaksi pahalı değil kapalıdır, hiçbir seviye onu açmaz.</li>
 <li><b>Terraform (%${b.techTerraformingPct}/sv):</b> güçlendirilmiş bir gezegen bir sonraki seviyesi için o kadar az öder, yani ${b.maxTechLevel}. seviyede 1. seviye bir gezegen ${b.upgradeToLevel2} yerine ${b.upgradeToLevel2AtMaxTerraforming} sondaya gelir. Otomasyonlar da indirimli fiyatı bekler.</li>
-<li><b>Dönüşüm (%${b.techConversionPct}/sv):</b> sürü dost bir güneşin yakınından fırlatıldıysa süper sondaların dönüşüm maliyeti düşer, yani ${b.maxTechLevel}. seviyede bir tanesi ${b.superProbeCost} yerine ${b.superProbeCostAtMaxConversion} sondaya gelir. Otomasyonlar tam fiyatı öder.</li>
+<li><b>Dönüşüm (%${b.techConversionPct}/sv):</b> sürü dost bir güneş ya da üsün yakınından fırlatıldıysa süper sondaların dönüşüm maliyeti düşer, yani ${b.maxTechLevel}. seviyede bir tanesi ${b.superProbeCost} yerine ${b.superProbeCostAtMaxConversion} sondaya gelir. Otomasyonlar tam fiyatı öder.</li>
 </ul>
 <h2>Dört dal</h2>
 <p>Yükseltmeler dört dala ayrılır ve her dal, bir durumu değerlendiren teknolojiyi o durumu yaratanın arkasına koyar. Bir dalın ilk adımı bir öncekinde <b>${b.techGateFirst}. seviye</b>, ikinci adımı <b>${b.techGateSecond}. seviye</b> ister.</p>
@@ -516,7 +519,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <li><b>Bütün özneler:</b> bir sayının üstünde ya da altında sonda; bir noktaya belirli bir uzaklıkta.</li>
 <li><b>Üsler dışında bütün özneler:</b> belirli bir galakside. Bir üs hiçbir galaksiye ait değildir, bu yüzden bu filtre ona uygulanmaz.</li>
 <li><b>Gezegenler ve üsler:</b> seviyesi bir sayının üstünde, altında ya da tam olarak o; en yüksek seviyede (${b.maxPlanetLevel}); en yüksek seviyenin altında; yükseltmesini karşılayabiliyor (bir gezegen için sonda, bir üs için süper sonda, ikisi de ${b.upgradeCostPerLevel} &times; seviye&sup2;).</li>
-<li><b>Yalnızca gezegenler:</b> otomatik yükseltmesi var ya da yok; sonda otomasyonu var ya da yok; boşta, yani ikisi de yok; dost bir güneşin yarıçapının içinde ya da dışında (${b.sunRadius} ızgara birimi).</li>
+<li><b>Yalnızca gezegenler:</b> otomatik yükseltmesi var ya da yok; sonda otomasyonu var ya da yok; boşta, yani ikisi de yok; dost bir güneşin ya da üsün yarıçapının içinde ya da dışında (${b.sunRadius} ızgara birimi bir güneş için, bir üs için ${b.baseRadiusMax} kadar).</li>
 <li><b>Gezegenler ve güneşler:</b> saldırı altında; otomasyon aynı kademeyi ya da bir üst kademeyi hedefliyor; eşiği bir sayının üstünde ya da altında.</li>
 <li><b>Güneşler:</b> süper sonda otomasyonu var ya da yok; güneşin yarıçapı içinde N'den fazla gezegenin var.</li>
 <li><b>Kara delikler ve üsler:</b> senin, sahipsiz ya da başkasının elinde.</li>

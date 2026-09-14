@@ -61,6 +61,7 @@ import {
   sunEnergyPerTick,
   SUPERPROBE_COST,
   superProbeCostAtConversion,
+  baseRadius,
   baseUpgradeCost,
   BASE_NEUTRAL_GARRISON,
   TIERED_THRESHOLD_MAX,
@@ -215,6 +216,9 @@ export function balance(locale: Locale) {
 
     /** How far a sun's bonus reaches, in grid units. */
     sunRadius: n(SUN_RADIUS),
+    /** How far a fully upgraded base's bonus reaches, in grid units — a base's radius is
+     *  its level, so this is the top of that climb, against a sun's fixed `sunRadius`. */
+    baseRadiusMax: n(baseRadius(MAX_LEVEL)),
 
     /** Automation threshold slider bounds, and the raised floor across a border. */
     thresholdMin: n(TIERED_THRESHOLD_MIN),

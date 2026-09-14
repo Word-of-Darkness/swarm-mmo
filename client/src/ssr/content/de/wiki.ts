@@ -142,7 +142,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       description:
         "Basen sind der einzige Körper, den du in Swarm MMO baust. Sie laufen mit Supersonden, zahlen Energie, gehören zu keiner Galaxie und überstehen einen Kollaps.",
       heading: "Basen",
-      lead: "Eine Basis ist der einzige Körper, den du baust statt findest. Sie verarbeitet Supersonden zu Energie, gehört zu keiner Galaxie und bleibt stehen, wenn die Galaxie um sie herum zerstört wird.",
+      lead: "Eine Basis ist der einzige Körper, den du baust statt findest. Sie verarbeitet Supersonden zu Energie, projiziert einen eigenen Techraum, gehört zu keiner Galaxie und bleibt stehen, wenn die Galaxie um sie herum zerstört wird.",
       body: `
 <h2>Errichten</h2>
 <p>Zieh von einem deiner Planeten auf eine leere Zelle. Damit entsteht eine <b>neutrale</b> Basis mit ${b.baseNeutralGarrison} Supersonden. Das Errichten kostet nichts und schickt nichts, und die Basis gehört dir nicht: Sie gehört niemandem, bis sie jemand einnimmt.</p>
@@ -150,9 +150,12 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <p>Du kannst immer nur eine herrenlose Basis gleichzeitig haben. Nimm die ein, die du errichtet hast, oder verlier sie an jemand anderen, bevor du eine weitere errichtest.</p>
 <h2>Unterhalt und Energie</h2>
 <p>Eine Basis verzehrt <b>pro Minute so viele Supersonden, wie sie Stufen hat</b>, und zahlt <b>dieselbe Zahl in Energie</b>: eine Supersonde rein, eine Energie raus. Eine Basis auf Stufe 1 verbraucht 1 und zahlt 1, eine auf Stufe ${b.maxPlanetLevel} verbraucht ${b.maxPlanetLevel} und zahlt ${b.maxPlanetLevel}.</p>
-<p>Technologie hat auf eine Basis keinen Einfluss. Kein Upgrade ändert, was sie verzehrt, was sie zahlt, was eine Stufe kostet, oder wie sie kämpft.</p>
+<p>Keine Technologie gilt für eine Basis selbst. Kein Upgrade ändert, was sie verzehrt, was sie zahlt, was eine Stufe kostet, oder wie sie kämpft.</p>
+<h2>Techraum</h2>
+<p>Eine befreundete Basis gewährt Technologie genauso wie eine Sonne: ein Planet oder Schwarm in ihrem Radius bekommt jeden Ausbau, den ihr Besitzer oder ein Clan-Verbündeter gekauft hat, exakt wie in einem befreundeten Sonnenradius. Eine neutrale Basis gewährt nichts. Der Radius ist die Stufe der Basis selbst in Rastereinheiten, wächst also bei Aufwertungen: 1 auf Stufe 1, bis zu <b>${b.baseRadiusMax}</b> auf Stufe ${b.maxPlanetLevel}, etwas weiter als einer Sonne ihren ${b.sunRadius}.</p>
+<p>Der Radius einer Basis kann den einer Sonne oder einer anderen Basis frei überlagern. Im Feld mehr als einen Radius zu stehen stellt sich nicht auf, es ist genau dasselbe wie in einem zu stehen.</p>
 <h2>Aufwerten</h2>
-<p>Eine Stufe kostet <b>100 &times; Stufe&sup2; Supersonden</b>, aus der eigenen Garnison der Basis: ${b.baseUpgradeFirstStep} für die erste, ${b.baseUpgradeLastStep} für die letzte, ${b.baseUpgradeTotal} für den ganzen Aufstieg. Das ist wenig neben den ${b.baseNeutralGarrison}, die es überhaupt erst kostet, eine einzunehmen, weshalb eine Basis auf Stufe ${b.maxPlanetLevel} zu bringen die günstigste Energie überhaupt ist: Der schwierige Teil ist schon bezahlt.</p>
+<p>Eine Stufe kostet <b>100 &times; Stufe&sup2; Supersonden</b>, aus der eigenen Garnison der Basis: ${b.baseUpgradeFirstStep} für die erste, ${b.baseUpgradeLastStep} für die letzte, ${b.baseUpgradeTotal} für den ganzen Aufstieg. Das ist wenig neben den ${b.baseNeutralGarrison}, die es überhaupt erst kostet, eine einzunehmen, weshalb eine Basis auf Stufe ${b.maxPlanetLevel} zu bringen die günstigste Energie überhaupt ist: Der schwierige Teil ist schon bezahlt. Das kauft auch den breitesten Techraum.</p>
 <p>Insgesamt kostet eine fertige Basis etwa <b>${b.baseFinishedProbes} Sonden</b>.</p>
 <h2>Ausgehen</h2>
 <p>Eine Basis leert sich, ob sie jemandem gehört oder nicht. Erreichen ihre Supersonden null, verschwindet sie und die Zelle wird wieder frei, und <b>jeder Nachschub, der noch zu ihr unterwegs ist, geht mit ihr verloren</b>. Auch eine herrenlose Basis leert sich, ein Feld, das niemand einnimmt, räumt sich also irgendwann von selbst.</p>
@@ -169,11 +172,11 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       description:
         "Sonnen sind die energieerzeugenden Ziele in Swarm MMO. Nimm sie mit Supersonden ein, verteidige sie und leite Verstärkung zwischen ihnen weiter.",
       heading: "Sonnen",
-      lead: "Sonnen produzieren die Energie, die Technologie bezahlt. Sie werden als gefüllte Scheibe in der Farbe ihres Besitzers gezeichnet; der schwach getönte Kreis dahinter ist ihr Radius.",
+      lead: "Sonnen produzieren die Energie, die Technologie bezahlt. Sie werden als gefüllte Scheibe in der Farbe ihres Besitzers gezeichnet; der schwach getönte Kreis dahinter ist ihr Radius. Eine Basis zeichnet denselben Kreis und gewährt dieselbe Technologie.",
       body: `
 <h2>Eine Sonne nehmen</h2>
 <p>Zieh von einem deiner Planeten auf eine Sonne und wähle, wie viele Sonden mitfliegen. Bei der Ankunft werden je <b>${b.superProbeCost} Sonden zu 1 Supersonde</b>, und ein Versand wird auf eine ganze Zahl davon gekürzt, ein Angriff braucht also mindestens ${b.superProbeCost} Sonden. Die Supersonden kämpfen gegen die Garnison der Sonne; gewinnst du, gehört die Sonne dir, samt ihren Energieeinkünften.</p>
-<p>Zwei Dinge verschieben diesen Preis. Startest du aus dem Radius einer befreundeten Sonne, macht die Technologie <a href="/de/wiki/energy-and-tech">Umwandlung</a> eine Supersonde billiger. Ein Angriff über eine Galaxiengrenze macht sie teurer, bis zu ${b.superProbeCostFirstDayOpen} Sonden direkt nachdem die Grenze öffnet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
+<p>Zwei Dinge verschieben diesen Preis. Startest du aus dem Radius einer befreundeten Sonne oder Basis, macht die Technologie <a href="/de/wiki/energy-and-tech">Umwandlung</a> eine Supersonde billiger. Ein Angriff über eine Galaxiengrenze macht sie teurer, bis zu ${b.superProbeCostFirstDayOpen} Sonden direkt nachdem die Grenze öffnet (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Eine Sonne halten</h2>
 <p>Sonnen produzieren selbst keine Supersonden, die Garnison einer Sonne ist also immer nur das, was du ihr geschickt hast. Jeder Angriff zehrt daran, und eine umkämpfte Sonne wechselt nach wiederholten Angriffen den Besitzer. Ihre Einnahme braucht immer mehr Supersonden, als sie hält, ganz gleich, wie hoch deine <a href="/de/wiki/energy-and-tech">Angriff</a>-Stufe ist: Eine Sonne kämpft ohne Technologie auf beiden Seiten.</p>
 <h2>Sonnenschwärme</h2>
@@ -262,24 +265,24 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       nav: "Energie & Technologie",
       title: "Energie & Technologie-Upgrades" + SUFFIX,
       description:
-        "Energie ist die Forschungswährung von Swarm MMO und kommt aus Sonnen. Gib sie für neun Technologie-Upgrades aus, die Planeten und Schwärme nahe befreundeten Sonnen stärken.",
+        "Energie ist die Forschungswährung von Swarm MMO und kommt aus Sonnen. Gib sie für neun Technologie-Upgrades aus, die Planeten und Schwärme nahe befreundeten Sonnen oder Basen stärken.",
       heading: "Energie & Technologie-Upgrades",
       body: `
 <h2>Energie</h2>
 <p>Sonnen sind die wichtigste Energiequelle: jede Sonne in deinem Besitz bringt <b>1 Energie pro Minute</b> auf dein Guthaben, zu sehen im <b>Technik</b>-Panel. Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen zahlt keine Energie direkt, es erhöht stattdessen diese Rate dauerhaft um eins pro Sonne (siehe <a href="/de/wiki/prestige">Prestige</a>). Energie wird im Clan nie geteilt.</p>
-<p>Eine <a href="/de/wiki/bases">Basis</a> ist die andere Energiequelle: Sie zahlt aus ihrem eigenen Supersonden-Unterhalt statt aus einer Prestige-Rate. Technologie hat auf eine Basis keinen Einfluss, sie bleibt von jedem Upgrade oben unberührt.</p>
+<p>Eine <a href="/de/wiki/bases">Basis</a> ist die andere Energiequelle: Sie zahlt aus ihrem eigenen Supersonden-Unterhalt statt aus einer Prestige-Rate. Keine Technologie gilt FÜR eine Basis selbst: was sie verzehrt, was sie zahlt, was eine Stufe kostet und wie sie kämpft, bleibt von jedem Upgrade oben unberührt.</p>
 <h2>Technologie-Upgrades</h2>
-<p>Neun Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt.</p>
+<p>Neun Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne oder Basis, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt. Eine befreundete Basis gewährt den Radius genauso wie eine Sonne, mit ihrer Stufe wachsend bis auf ${b.baseRadiusMax} Rastereinheiten auf Stufe ${b.maxPlanetLevel} (siehe <a href="/de/wiki/bases">Basen</a>). Im Feld mehr als einen Radius zu stehen stellt sich nicht auf, es ist genau dasselbe wie in einem zu stehen.</p>
 <ul>
-<li><b>Geschwindigkeit (+${b.techVelocityPct}%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
+<li><b>Geschwindigkeit (+${b.techVelocityPct}%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne oder Basis starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
 <li><b>Konstruktion (+${b.techConstructionPct}%/Stufe):</b> verstärkte Planeten produzieren Sonden schneller.</li>
 <li><b>Verteidigung (+${b.techDefencePct}%/Stufe):</b> wird ein verstärkter Planet angegriffen, zählt seine Garnison mehr. Das <a href="/de/wiki/attacking">Senderad</a> eines Angreifers liest deine Stufe und markiert die höhere Schwelle, das hier kauft dir also Sonden und keine Überraschung.</li>
-<li><b>Angriff (+${b.techAssaultPct}%/Stufe):</b> Sonden zählen mehr, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist und das Ziel ein Planet oder ein Meteorit ist. Dasselbe <a href="/de/wiki/attacking">Senderad</a> liest deine Stufe und markiert die niedrigere Schwelle. Angriff und Verteidigung auf gleicher Stufe heben sich genau auf. Die Garnison einer Sonne kämpft ohne jede Technologie, weder auf deiner noch auf ihrer Seite, darum braucht ihre Einnahme immer mehr als ihre volle Garnison.</li>
+<li><b>Angriff (+${b.techAssaultPct}%/Stufe):</b> Sonden zählen mehr, wenn der Schwarm nahe einer befreundeten Sonne oder Basis gestartet ist und das Ziel ein Planet oder ein Meteorit ist. Dasselbe <a href="/de/wiki/attacking">Senderad</a> liest deine Stufe und markiert die niedrigere Schwelle. Angriff und Verteidigung auf gleicher Stufe heben sich genau auf. Die Garnison einer Sonne kämpft ohne jede Technologie, weder auf deiner noch auf ihrer Seite, darum braucht ihre Einnahme immer mehr als ihre volle Garnison.</li>
 <li><b>Zähigkeit (${b.techToughnessPct}%/Stufe):</b> wehrt ein verstärkter Planet einen Angriff ab, überlebt dieser Anteil der Sonden, die er sonst verloren hätte. Gegen eine Welle einzelner Schwärme summiert sich das.</li>
-<li><b>Bergung (${b.techSalvagePct}%/Stufe):</b> nimmt ein nahe einer befreundeten Sonne gestarteter Schwarm einen Planeten ein, kommt dieser Anteil der beim Durchbrechen verbrauchten Sonden der neuen Garnison zugute. Zähigkeit für den Angreifer, und sie greift bei jeder Einnahme statt nur dann, wenn du angegriffen wirst.</li>
-<li><b>Navigation (${b.techNavigationPct}%/Stufe):</b> ein nahe einer befreundeten Sonne gestarteter Schwarm verliert beim Wechsel in eine andere Galaxie so viel weniger. Eine Galaxie in ihrer Schonfrist ist geschlossen und nicht bloss teuer, keine Stufe öffnet sie.</li>
+<li><b>Bergung (${b.techSalvagePct}%/Stufe):</b> nimmt ein nahe einer befreundeten Sonne oder Basis gestarteter Schwarm einen Planeten ein, kommt dieser Anteil der beim Durchbrechen verbrauchten Sonden der neuen Garnison zugute. Zähigkeit für den Angreifer, und sie greift bei jeder Einnahme statt nur dann, wenn du angegriffen wirst.</li>
+<li><b>Navigation (${b.techNavigationPct}%/Stufe):</b> ein nahe einer befreundeten Sonne oder Basis gestarteter Schwarm verliert beim Wechsel in eine andere Galaxie so viel weniger. Eine Galaxie in ihrer Schonfrist ist geschlossen und nicht bloss teuer, keine Stufe öffnet sie.</li>
 <li><b>Terraforming (${b.techTerraformingPct}%/Stufe):</b> ein verstärkter Planet zahlt so viel weniger für seine nächste Stufe, auf Stufe ${b.maxTechLevel} kostet ein Planet der Stufe 1 also ${b.upgradeToLevel2AtMaxTerraforming} statt ${b.upgradeToLevel2} Sonden. Automatiken warten ebenfalls auf den ermässigten Preis.</li>
-<li><b>Umwandlung (${b.techConversionPct}%/Stufe):</b> Supersonden kosten weniger in der Umwandlung, wenn der Schwarm nahe einer befreundeten Sonne gestartet ist, auf Stufe ${b.maxTechLevel} also ${b.superProbeCostAtMaxConversion} statt ${b.superProbeCost} Sonden. Automatiken zahlen den vollen Preis.</li>
+<li><b>Umwandlung (${b.techConversionPct}%/Stufe):</b> Supersonden kosten weniger in der Umwandlung, wenn der Schwarm nahe einer befreundeten Sonne oder Basis gestartet ist, auf Stufe ${b.maxTechLevel} also ${b.superProbeCostAtMaxConversion} statt ${b.superProbeCost} Sonden. Automatiken zahlen den vollen Preis.</li>
 </ul>
 <h2>Die vier Zweige</h2>
 <p>Die Upgrades liegen in vier Zweigen, und jeder setzt die Technologie, die eine Lage ausnutzt, hinter die, die sie herstellt. Der erste Schritt in einem Zweig braucht <b>Stufe ${b.techGateFirst}</b> im Vorgänger, der zweite <b>Stufe ${b.techGateSecond}</b>.</p>
@@ -517,7 +520,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <li><b>Alle Arten:</b> Sonden über oder unter einer Zahl; innerhalb eines Abstands zu einem Punkt.</li>
 <li><b>Alle Arten ausser Basen:</b> in einer bestimmten Galaxie. Eine Basis gehört zu keiner Galaxie, dieser Filter gilt also nicht für sie.</li>
 <li><b>Planeten und Basen:</b> Stufe über, unter oder genau einer Zahl; auf Höchststufe (${b.maxPlanetLevel}); unter der Höchststufe; kann sein Upgrade bezahlen (Sonden bei einem Planeten, Supersonden bei einer Basis, beide zu ${b.upgradeCostPerLevel} &times; Stufe&sup2;).</li>
-<li><b>Nur Planeten:</b> hat oder hat kein Auto-Upgrade; hat oder hat keine Sonden-Automatik; untätig, also weder noch; innerhalb oder ausserhalb des Radius einer befreundeten Sonne (${b.sunRadius} Rastereinheiten).</li>
+<li><b>Nur Planeten:</b> hat oder hat kein Auto-Upgrade; hat oder hat keine Sonden-Automatik; untätig, also weder noch; innerhalb oder ausserhalb des Radius einer befreundeten Sonne oder Basis (${b.sunRadius} Rastereinheiten bei einer Sonne, bis ${b.baseRadiusMax} bei einer Basis).</li>
 <li><b>Planeten und Sonnen:</b> unter Angriff; die Automatik zielt auf dieselbe oder die nächsthöhere Stufe; ihre Schwelle liegt über oder unter einer Zahl.</li>
 <li><b>Sonnen:</b> hat oder hat keine Supersonden-Automatik; mehr als N eigene Planeten im Radius der Sonne.</li>
 <li><b>Schwarze Löcher und Basen:</b> eigene, neutrale oder in fremder Hand.</li>
