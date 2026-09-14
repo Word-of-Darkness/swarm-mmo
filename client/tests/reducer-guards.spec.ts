@@ -190,6 +190,22 @@ test.describe("Automation guards", () => {
     expect(err).toContain(`Threshold must be between ${ATTACK_AUTOMATION_THRESHOLD_MIN} and`);
   });
 
+  test("a planet's own level raises the floor past the flat minimum", async ({ page }) => {
+    await enterGame(page);
+    const { home, neutral } = await bodies(page);
+
+    // The flat minimum alone would accept this; a max-level source is held to MAX_LEVEL
+    // times it, so a level-1 planet's floor no longer applies once it has grown.
+    expect(await execSql(`UPDATE planet SET level = ${MAX_LEVEL} WHERE planet_id = ${home.id}`)).toBe(true);
+    const levelFloor = ATTACK_AUTOMATION_THRESHOLD_MIN * MAX_LEVEL;
+    const stillRefused = await callAsPlayer(page, "set_attack_automation", [
+      home.id, neutral.id, ATTACK_AUTOMATION_THRESHOLD_MIN,
+    ]);
+    expect(stillRefused).toContain(`Threshold must be between ${levelFloor} and`);
+    expect(await callAsPlayer(page, "set_attack_automation", [home.id, neutral.id, levelFloor])).toBe("");
+    await callAsPlayer(page, "clear_attack_automation", [home.id]);
+  });
+
   test("clearing automation that was never set is refused", async ({ page }) => {
     await enterGame(page);
     const { home } = await bodies(page);

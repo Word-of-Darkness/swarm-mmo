@@ -355,7 +355,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Automations run on the server, so they keep working while the game is closed.</p>
 <p>A saved <a href="/wiki/command-center">Command Center</a> query can also run on its own on a timer.</p>
 <h2>Attack automation</h2>
-<p>A planet keeps sending its stockpile to a target whenever it builds up to a threshold you choose, anywhere from <b>${b.thresholdMin} to ${b.thresholdMax} probes</b>. Set one up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold.</p>
+<p>A planet keeps sending its stockpile to a target whenever it builds up to a threshold you choose, anywhere from <b>${b.thresholdMin} to ${b.thresholdMax} probes</b>. The lowest you can set rises with the planet's own level, up to <b>${b.thresholdMinAtMaxLevel}</b> at level ${b.maxPlanetLevel}. Set one up by holding SPACE while dragging, or from the radial menu: toggle <b>Auto</b>, then drag the dial to pick the threshold.</p>
 <p>Pointed at a sun, the probes convert to super-probes on arrival like any other send. Pointed across a galaxy border, the relay pays the toll every time it fires, which raises its floor to up to <b>${b.thresholdMinFirstDayOpen}</b> right after the border opens.</p>
 <p>A <a href="/wiki/meteorites">meteorite</a> cannot be an automation target, since it expires within the hour.</p>
 <p>A <a href="/wiki/bases">base</a> carries no automation of its own, but it is a valid relay target, which is how you keep one supplied.</p>
@@ -529,7 +529,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <h2>Action</h2>
 <p>One action per run.</p>
 <ul>
-<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a target picked on the map; send a percentage of probes to the nearest friendly sun, a picked target, the nearest unclaimed planet, the nearest unclaimed sun, or the nearest planet of a player you choose.</li>
+<li><b>Planets:</b> set or unset auto-upgrade; upgrade one level; upgrade as far as affordable; remove probe automation; automate to the nearest friendly sun at a threshold of ${b.thresholdMin} to ${b.thresholdMax} (the low end rises with the planet's own level); automate at a target picked on the map; send a percentage of probes to the nearest friendly sun, a picked target, the nearest unclaimed planet, the nearest unclaimed sun, or the nearest planet of a player you choose.</li>
 <li><b>Suns:</b> automate to the galaxy black hole at a threshold of ${b.thresholdMin} to ${b.thresholdMax}; automate at a picked sun; remove super-probe automation; send a percentage of the garrison to the galaxy black hole, a picked sun, or the nearest unclaimed sun.</li>
 <li><b>Bases:</b> upgrade one level, or as far as its garrison affords. A base cannot launch and carries no automation of its own, so upgrading is all there is.</li>
 <li><b>Every subject:</b> select the matches on the map, which hands them to the ordinary selection toolbar.</li>

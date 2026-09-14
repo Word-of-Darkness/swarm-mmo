@@ -1049,6 +1049,9 @@
             request_relay_kind(req),
             near_friendly_sun,
             conversion_level,
+            // Matches this fixture's own `level: 3` below, so a planet-sourced relay row
+            // is floored exactly as `SliceContext::floors` would floor this same body.
+            3,
             // Navigation 0: the fixture pins the pairing rules, and a discount on top would
             // make every row a statement about two techs at once.
             BorderTolls::of(loss_pct, near_friendly_sun, 0),
@@ -1771,6 +1774,48 @@
     }
 
     #[test]
+    fn the_source_level_floor_scales_linearly_and_never_drops_below_the_flat_minimum() {
+        use crate::launch_spec::source_level_floor;
+        // Level 1 is exactly today's flat floor — a new player must see no change at all.
+        assert_eq!(source_level_floor(1), ATTACK_AUTOMATION_THRESHOLD_MIN);
+        assert_eq!(source_level_floor(MAX_LEVEL), ATTACK_AUTOMATION_THRESHOLD_MIN * MAX_LEVEL);
+        // A level-0 (freshly neutral) planet keeps the level-1 floor rather than losing its
+        // minimum outright.
+        assert_eq!(source_level_floor(0), ATTACK_AUTOMATION_THRESHOLD_MIN);
+    }
+
+    #[test]
+    fn the_planet_relay_range_is_raised_to_the_level_floor_but_never_past_the_ceiling() {
+        use crate::launch_spec::{planet_relay_firing_threshold, planet_relay_threshold_range};
+        for kind in [LaunchKind::PlanetPlanet, LaunchKind::PlanetSun] {
+            // At level 1 the level floor is the flat minimum, so the range is unchanged
+            // from `relay_threshold_range` at every toll.
+            assert_eq!(
+                planet_relay_threshold_range(kind, 0, 1),
+                relay_threshold_range(kind, 0),
+                "{}", kind.name(),
+            );
+            // At MAX_LEVEL, in-galaxy, the level floor (100 * MAX_LEVEL = 1,000) dominates
+            // the flat minimum.
+            let (floor, ceiling) = planet_relay_threshold_range(kind, 0, MAX_LEVEL).unwrap();
+            assert_eq!(floor, ATTACK_AUTOMATION_THRESHOLD_MIN * MAX_LEVEL, "{}", kind.name());
+            assert_eq!(ceiling, relay_threshold_range(kind, 0).unwrap().1, "{}", kind.name());
+            // A level so high its floor would exceed the ceiling is clamped down to it
+            // rather than returning an empty (floor > ceiling) range.
+            let huge_level = ceiling / ATTACK_AUTOMATION_THRESHOLD_MIN + 1;
+            let (floor, ceiling) = planet_relay_threshold_range(kind, 0, huge_level).unwrap();
+            assert_eq!(floor, ceiling, "{}", kind.name());
+            // An unreachable target stays `None` regardless of level, exactly as the
+            // level-independent range already refuses it.
+            assert_eq!(planet_relay_threshold_range(kind, 100, MAX_LEVEL), None, "{}", kind.name());
+        }
+        // The firing-side wrapper composes the same way: a stored threshold below the level
+        // floor is raised to it.
+        let raised = planet_relay_firing_threshold(LaunchKind::PlanetPlanet, 1, 0, MAX_LEVEL);
+        assert_eq!(raised, Some(ATTACK_AUTOMATION_THRESHOLD_MIN * MAX_LEVEL));
+    }
+
+    #[test]
     fn a_cross_border_send_the_launcher_would_refuse_is_reported_as_skipped() {
         let mut req = planet_req(A_SEND_PICKED_TARGET, 100, vec![]);
         req.target_id = 42;
@@ -1786,11 +1831,18 @@
 
     #[test]
     fn a_cross_border_relay_under_the_threshold_floor_is_reported_as_skipped() {
-        let mut req = planet_req(A_RELAY_PICKED_TARGET, TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN, vec![]);
+        // `facts_for` fixes the source's level at 3, so the in-galaxy floor here is the
+        // level floor (300), not the bare `TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN` (100) a
+        // level-1 planet would be held to.
+        let level_floor = crate::launch_spec::source_level_floor(3);
+        let mut req = planet_req(A_RELAY_PICKED_TARGET, level_floor - 1, vec![]);
         req.target_id = 42;
         req.target_is_sun = true;
+        assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_UNDER_FLOOR);
+        req.action_value = level_floor;
         assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, 0)), OUTCOME_CHANGE);
-        // `set_planet_sun_attack_automation` refuses 100 across a border; the floor is 1,000.
+        // `set_planet_sun_attack_automation` refuses the level floor across a border where
+        // the border's own tiered floor is higher still — 1,000 at `TEST_BORDER_TOLL_PCT`.
         assert_eq!(action_outcome(&req, &facts_for(&req, false, 0, TEST_BORDER_TOLL_PCT)), OUTCOME_UNDER_FLOOR);
         req.action_value =
             tiered_threshold_floor(SUPERPROBE_COST, TEST_BORDER_TOLL_PCT).unwrap();

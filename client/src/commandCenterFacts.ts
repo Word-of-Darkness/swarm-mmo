@@ -22,7 +22,7 @@ import {
   type FactNeeds,
   type Query,
 } from "./commandCenter";
-import { payloadFloor, relayThresholdRange } from "./launchSpec";
+import { payloadFloor, planetRelayThresholdRange, relayThresholdRange } from "./launchSpec";
 
 /**
  * The two floors a body's action is gated on, from the query's pairings and the body's own
@@ -33,6 +33,11 @@ import { payloadFloor, relayThresholdRange } from "./launchSpec";
  * owner's Navigation; a standing relay is held to the undiscounted one, because the order
  * goes on firing after the sun that granted the discount changes hands. Mirror of the
  * server's `BorderTolls`.
+ *
+ * `level` is the source's own level — 0 for a sun, which has none and whose relay kinds
+ * ("sun->sun", "sun->blackhole") ignore it. Only a planet-sourced relay ("planet->planet",
+ * "planet->sun") is additionally held to `sourceLevelFloor(level)`, mirroring the server's
+ * `planet_relay_threshold_range`.
  */
 function bodyFloors(
   q: Query,
@@ -40,11 +45,17 @@ function bodyFloors(
   conversionLevel: number,
   navigationLevel: number,
   lossPct: number,
+  level: number,
 ): { payloadFloor: number; thresholdFloor: number } {
   const launch = queryLaunchKind(q);
   const relay = queryRelayKind(q);
   const launchToll = nearFriendlySun ? tollAtNavigation(lossPct, navigationLevel) : lossPct;
-  const relayRange = relay ? relayThresholdRange(relay, lossPct) : null;
+  const relayRange =
+    relay === "planet->planet" || relay === "planet->sun"
+      ? planetRelayThresholdRange(relay, lossPct, level)
+      : relay
+        ? relayThresholdRange(relay, lossPct)
+        : null;
   return {
     payloadFloor: launch
       ? payloadFloor(launch, nearFriendlySun, conversionLevel, launchToll) ?? FLOOR_UNREACHABLE
@@ -329,7 +340,7 @@ function collectPlanets(
         : 0n,
       // `nearSun` is already resolved above for the production interval, so pricing the
       // floor from it costs nothing — the same argument the server makes in `planet_facts`.
-      ...bodyFloors(query, nearSun, conversion, navigation, tollForBody(picked, p.galaxyId)),
+      ...bodyFloors(query, nearSun, conversion, navigation, tollForBody(picked, p.galaxyId), p.level),
     });
   }
   return out;
@@ -415,7 +426,8 @@ function collectSuns(
       nearestTarget: galaxiesWithBlackHole.has(s.galaxyId) ? s.galaxyId : 0n,
       // A sun launches super-probes it already holds, so nothing converts on the way out
       // and no Conversion level applies.
-      ...bodyFloors(query, false, 0, 0, tollForBody(picked, s.galaxyId)),
+      // A sun has no level; its own relay kinds ("sun->sun", "sun->blackhole") ignore it.
+      ...bodyFloors(query, false, 0, 0, tollForBody(picked, s.galaxyId), 0),
     });
   }
   return out;

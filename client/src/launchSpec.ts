@@ -163,6 +163,33 @@ export function relayThresholdRange(
   }
 }
 
+/** The additional floor a PLANET-sourced automation's threshold is held to, given its
+ *  source planet's level. A level-L planet produces L probes per production tick, so a
+ *  flat floor makes a maxed planet fire ten times as often as a level-1 one for the same
+ *  standing order; scaling the floor by level keeps that firing interval level-invariant
+ *  instead. `Math.max(level, 1)` so a level-0 (freshly neutral) planet keeps the 100-probe
+ *  minimum rather than losing it. Mirror of `source_level_floor`. */
+export function sourceLevelFloor(level: number): number {
+  return ATTACK_THRESHOLD_MIN * Math.max(level, 1);
+}
+
+/**
+ * `relayThresholdRange`, additionally raised to `sourceLevelFloor(level)`. For
+ * PLANET-sourced automations only ("planet->planet", "planet->sun") — a sun has no level,
+ * so this is a composition on top of `relayThresholdRange` rather than a change to it.
+ * Mirror of `planet_relay_threshold_range`.
+ */
+export function planetRelayThresholdRange(
+  kind: LaunchKind,
+  lossPct: number,
+  level: number,
+): [number, number] | null {
+  const range = relayThresholdRange(kind, lossPct);
+  if (range === null) return null;
+  const [floor, ceiling] = range;
+  return [Math.min(ceiling, Math.max(floor, sourceLevelFloor(level))), ceiling];
+}
+
 /** Whether an automation of `kind` aims at the tier above its source. */
 export function relayTargetsUpperTier(kind: LaunchKind): boolean {
   return kind === "planet->sun" || kind === "sun->blackhole";

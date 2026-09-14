@@ -885,7 +885,8 @@ use command::*;
 use clan_ops::*;
 
 use launch_spec::{
-    arriving_units, loss_free_payload, payload_floor, payload_to_deliver, relay_firing_threshold,
+    arriving_units, loss_free_payload, payload_floor, payload_to_deliver,
+    planet_relay_firing_threshold, planet_relay_threshold_range, relay_firing_threshold,
     relay_targets_upper_tier, relay_threshold_range, same_tier, unit_cost, LaunchKind,
 };
 
@@ -3197,8 +3198,11 @@ fn tiered_threshold_floor(unit_cost: u32, loss_pct: u32) -> Option<u32> {
 }
 
 /// The threshold a planet attack automation actually fires at: its stored `threshold`,
-/// raised to the conversion floor when the target is a sun (probes convert 100:1 there).
-/// Planet→planet relays convert nothing, so their stored threshold stands as written.
+/// raised to the conversion floor when the target is a sun (probes convert 100:1 there)
+/// and to the source planet's level floor (`source_level_floor`) in every case. A level-L
+/// planet produces L probes/tick, so re-deriving the level floor here rather than trusting
+/// it to have been enforced at set time is what keeps a planet that levels up AFTER its
+/// automation was set from firing at the flat rate it was set at.
 ///
 /// Read by both the firing check and the scheduler so the two always agree on the number
 /// they are waiting for.
@@ -3210,6 +3214,7 @@ fn effective_planet_attack_threshold(
     ctx: &ReducerContext,
     auto: &AttackAutomation,
     source_galaxy_id: u64,
+    source_level: u32,
 ) -> Option<u32> {
     // A target that has vanished is not an unreachable border. Leave the threshold as
     // written so the firing path reaches its own "target gone" branch and deletes the row,
@@ -3227,8 +3232,8 @@ fn effective_planet_attack_threshold(
         else {
             return Some(auto.threshold);
         };
-        return relay_firing_threshold(
-            LaunchKind::PlanetSun, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id),
+        return planet_relay_firing_threshold(
+            LaunchKind::PlanetSun, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id), source_level,
         );
     }
     if auto.target_base_id != 0 {
@@ -3237,17 +3242,16 @@ fn effective_planet_attack_threshold(
         };
         let raw_toll = galaxy_containing(ctx, base.position_x, base.position_y)
             .map_or(0, |g| border_toll(ctx, source_galaxy_id, g));
-        return relay_firing_threshold(LaunchKind::PlanetSun, auto.threshold, raw_toll);
+        return planet_relay_firing_threshold(LaunchKind::PlanetSun, auto.threshold, raw_toll, source_level);
     }
-    // Planet→planet converts nothing and its setter already refuses anything under the
-    // range's floor, so the raise is a no-op there and the call only decides whether the
-    // border can be crossed at all.
+    // Planet→planet converts nothing, but it still takes the level floor — see
+    // `source_level_floor`.
     let Some(target_galaxy_id) = ctx.db.planet().planet_id().find(auto.target_planet_id).map(|p| p.galaxy_id)
     else {
         return Some(auto.threshold);
     };
-    relay_firing_threshold(
-        LaunchKind::PlanetPlanet, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id),
+    planet_relay_firing_threshold(
+        LaunchKind::PlanetPlanet, auto.threshold, border_toll(ctx, source_galaxy_id, target_galaxy_id), source_level,
     )
 }
 
@@ -8734,10 +8738,13 @@ fn set_attack_automation_as(
     // A planet→planet relay converts nothing, so it keeps the non-tiered range whatever the
     // border costs. The range is still asked for the target's toll, because an unreachable
     // target has no workable threshold at all. Checked after the target is resolved, which
-    // is what makes the toll knowable here.
-    let Some((floor, ceiling)) = relay_threshold_range(
+    // is what makes the toll knowable here. Also raised to the source's level floor (see
+    // `source_level_floor`), so the UI never offers a threshold the fire-time check would
+    // silently raise past.
+    let Some((floor, ceiling)) = planet_relay_threshold_range(
         LaunchKind::PlanetPlanet,
         border_toll(ctx, source.galaxy_id, target.galaxy_id),
+        source.level,
     ) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
@@ -8788,10 +8795,11 @@ fn set_planet_base_attack_automation_as(
         .ok_or("Target base not found")?;
     // A base-bound relay converts, so it takes the tiered range: the floor has to clear one
     // whole super-probe after the border, or every firing arrives as nothing. Priced at the
-    // flat conversion, since no tech applies at a base.
+    // flat conversion, since no tech applies at a base. Also raised to the source's level
+    // floor (see `source_level_floor`).
     let raw_toll = galaxy_containing(ctx, target.position_x, target.position_y)
         .map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
-    let Some((floor, ceiling)) = relay_threshold_range(LaunchKind::PlanetSun, raw_toll) else {
+    let Some((floor, ceiling)) = planet_relay_threshold_range(LaunchKind::PlanetSun, raw_toll, source.level) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
     if !(floor..=ceiling).contains(&threshold) {
@@ -8839,10 +8847,12 @@ fn set_planet_sun_attack_automation_as(
     // Planet→sun probes convert 100:1 into super-probes on arrival, so the threshold uses
     // the higher "tiered" range (>= one full conversion). A relay across a galaxy border
     // pays the toll on EVERY firing, so its floor rises with that toll — otherwise the
-    // planet's whole output would arrive as zero, forever.
-    let Some((floor, ceiling)) = relay_threshold_range(
+    // planet's whole output would arrive as zero, forever. Also raised to the source's
+    // level floor (see `source_level_floor`).
+    let Some((floor, ceiling)) = planet_relay_threshold_range(
         LaunchKind::PlanetSun,
         border_toll(ctx, source.galaxy_id, target.galaxy_id),
+        source.level,
     ) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
@@ -8973,8 +8983,17 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let Some(owner_id) = planet.owner_id else { return };
     let Some(_player) = ctx.db.player().identity().find(owner_id) else { return };
 
+    // Resolved ONCE for the whole reducer: the production interval below, an upgrade
+    // climb's Terraforming discount, and the scheduler at the end all read the same
+    // answer, and it cannot change here — it depends only on position and owner, neither
+    // of which this reducer touches, even though the planet row itself gets re-read below
+    // after an upgrade or a firing. `pos_near_friendly_sun` (a `suns_in_radius` plus a
+    // `bases_in_radius` scan) is the module's hottest predicate, so this is what keeps a
+    // firing that both upgrades and attacks from paying it three times over.
+    let near_owner = planet_near_friendly_sun(ctx, &planet);
+
     // ── 3. Materialize probes (using effective interval and rate which may be boosted by sun) ──
-    let (interval, rate) = effective_interval_and_rate(ctx, &planet);
+    let (interval, rate) = interval_and_rate_near(ctx, &planet, near_owner);
     let (current_probes, new_tick) = apply_production_with_interval(&planet, ctx.timestamp, interval, rate);
     if new_tick != planet.last_update_tick || current_probes != planet.probe_count {
         put_planet(ctx, Planet {
@@ -9013,9 +9032,8 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     if let Some(_) = ctx.db.upgrade_automation().planet_id().find(planet_id) {
         let mut probes_left = current_probes;
         let mut new_level = planet.level;
-        // Once for the whole climb: the planet does not move, so its Terraforming discount
-        // is the same at every level it buys.
-        let near_owner = planet_near_friendly_sun(ctx, &planet);
+        // `near_owner`, resolved once above: the planet does not move, so its Terraforming
+        // discount is the same at every level it buys.
         while new_level < MAX_LEVEL {
             let cost = upgrade_cost_near(ctx, new_level, near_owner);
             if probes_left >= cost {
@@ -9049,12 +9067,22 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     let current_probes = planet.probe_count;
     let last_tick = planet.last_update_tick;
 
-    if let Some(attack_auto) = ctx.db.attack_automation().source_planet_id().find(planet_id) {
+    // Resolved once, reused by the scheduler below instead of recomputed: besides the
+    // target lookup, `effective_planet_attack_threshold` does a `border_toll` lookup —
+    // for a base-bound relay, a `galaxy_containing` full-table scan — so a second call
+    // just to schedule the NEXT firing would double that cost on top of `near_owner`
+    // above. Sound to reuse because nothing between here and the scheduler can change the
+    // answer: firing either drains the planet, leaving the row as written, or deletes the
+    // row outright, and the scheduler re-checks the row's existence before trusting this.
+    let attack_auto = ctx.db.attack_automation().source_planet_id().find(planet_id);
+    let attack_threshold = attack_auto
+        .as_ref()
+        .and_then(|auto| effective_planet_attack_threshold(ctx, auto, planet.galaxy_id, planet.level));
+    if let Some(attack_auto) = attack_auto {
         // `None` is an unreachable target galaxy: hold, do not fire. Firing would fail the
         // launch and take the automation row down with it for something the player did not
         // do and that can reverse itself as the target galaxy is settled.
-        let threshold = effective_planet_attack_threshold(ctx, &attack_auto, planet.galaxy_id);
-        if threshold.is_some_and(|t| current_probes >= t) {
+        if attack_threshold.is_some_and(|t| current_probes >= t) {
             if attack_auto.target_sun_id != 0 {
                 // Auto-attack a sun: launch all probes (they convert 100:1 to
                 // super-probes on arrival).
@@ -9107,25 +9135,36 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     // ── 6. Schedule next automation ──
     // Re-read planet: state may have changed from attack above
     let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else { return };
-    schedule_automation(ctx, planet);
+    // Re-checked fresh: a firing above may just have deleted the row (target gone, or the
+    // launch itself failed), and `attack_threshold` computed before that must not be
+    // trusted once the row it describes no longer exists.
+    let has_attack_auto = ctx.db.attack_automation().source_planet_id().find(planet_id).is_some();
+    schedule_automation_near(ctx, planet, near_owner, has_attack_auto, attack_threshold);
 }
 
 /// Insert a schedule for the next automation action on a planet.
 /// Assumes the planet's probe_count and last_update_tick are already materialized,
 /// and that the caller already tried to act (so if probes >= threshold, the action
 /// either succeeded — draining the planet — or was impossible and automation was removed).
-fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
-    let attack_auto = ctx.db.attack_automation().source_planet_id().find(planet.planet_id);
+///
+/// `near_owner` and `attack_threshold` arrive pre-resolved from `reschedule_planet_automation`
+/// — the same friendly-sun proximity and the same effective attack threshold it already
+/// paid for, reused here rather than recomputed. `has_attack_auto` is passed separately
+/// from `attack_threshold` because the two can disagree: a relay aimed at an unreachable
+/// galaxy still HAS a row (so its planet keeps being scheduled reactively) even though its
+/// effective threshold is `None` (so it contributes nothing to the minimum below).
+fn schedule_automation_near(
+    ctx: &ReducerContext,
+    planet: Planet,
+    near_owner: Option<Identity>,
+    has_attack_auto: bool,
+    attack_threshold: Option<u32>,
+) {
     let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet.planet_id).is_some();
 
-    if !((has_upgrade && planet.level < MAX_LEVEL) || attack_auto.is_some()) {
+    if !((has_upgrade && planet.level < MAX_LEVEL) || has_attack_auto) {
         return; // nothing reachable via production
     }
-    // Resolve the planet's friendly-sun proximity once for both threshold and interval.
-    // Threshold = whichever active automation fires first: upgrade at the planet's own
-    // Terraforming-discounted cost, attack at the automation's configured threshold. The
-    // discount has to be in it, or automation waits for probes the upgrade no longer needs.
-    let near_owner = planet_near_friendly_sun(ctx, &planet);
     let (interval, rate) = interval_and_rate_near(ctx, &planet, near_owner);
     if rate == 0 {
         // A meteorite produces nothing, so no threshold is ever reached by waiting.
@@ -9133,15 +9172,17 @@ fn schedule_automation(ctx: &ReducerContext, planet: Planet) {
         // `reschedule_planet_automation` after probes land.
         return;
     }
+    // Threshold = whichever active automation fires first: upgrade at the planet's own
+    // Terraforming-discounted cost, attack at the automation's configured threshold. The
+    // discount has to be in it, or automation waits for probes the upgrade no longer needs.
     let mut threshold: Option<u32> = None;
     if has_upgrade && planet.level < MAX_LEVEL {
         threshold = Some(upgrade_cost_near(ctx, planet.level, near_owner));
     }
-    if let Some(attack_threshold) = attack_auto
-        .as_ref()
-        .and_then(|auto| effective_planet_attack_threshold(ctx, auto, planet.galaxy_id))
-    {
-        threshold = Some(threshold.map_or(attack_threshold, |t| t.min(attack_threshold)));
+    if has_attack_auto {
+        if let Some(t) = attack_threshold {
+            threshold = Some(threshold.map_or(t, |cur| cur.min(t)));
+        }
     }
     let Some(threshold) = threshold else { return };
 

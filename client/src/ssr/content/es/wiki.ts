@@ -356,7 +356,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Las automatizaciones corren en el servidor, así que siguen trabajando con el juego cerrado.</p>
 <p>Una consulta guardada del <a href="/es/wiki/command-center">Centro de mando</a> también puede ejecutarse sola según una programación.</p>
 <h2>Automatización de ataque</h2>
-<p>Un planeta manda lo que tiene contra un objetivo cada vez que llega a un umbral que tú eliges, entre <b>${b.thresholdMin} y ${b.thresholdMax} sondas</b>. Se monta manteniendo ESPACIO mientras arrastras, o desde el menú radial: activa <b>Auto</b> y arrastra el disco para elegir el umbral.</p>
+<p>Un planeta manda lo que tiene contra un objetivo cada vez que llega a un umbral que tú eliges, entre <b>${b.thresholdMin} y ${b.thresholdMax} sondas</b>. El umbral mínimo que puedes establecer sube con el nivel del planeta, hasta <b>${b.thresholdMinAtMaxLevel}</b> en el nivel ${b.maxPlanetLevel}. Se monta manteniendo ESPACIO mientras arrastras, o desde el menú radial: activa <b>Auto</b> y arrastra el disco para elegir el umbral.</p>
 <p>Apuntada a un sol, las sondas se convierten en supersondas al llegar como en cualquier envío. Cruzando una frontera, el reparto paga el peaje cada vez que dispara, lo que sube su mínimo hasta <b>${b.thresholdMinFirstDayOpen}</b> justo cuando se abre la frontera.</p>
 <p>Un <a href="/es/wiki/meteorites">meteorito</a> no puede ser objetivo de una automatización, porque caduca en menos de una hora.</p>
 <p>Una <a href="/es/wiki/bases">base</a> no lleva automatización propia, pero es un objetivo válido para la automatización de sondas de un planeta, así es como la mantienes abastecida.</p>
@@ -530,7 +530,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <h2>Acción</h2>
 <p>Una acción por pasada.</p>
 <ul>
-<li><b>Planetas:</b> activar o quitar la automejora; subir un nivel; subir hasta donde alcance; quitar la automatización de sondas; automatizar hacia el sol aliado más cercano con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un objetivo elegido en el mapa; enviar un porcentaje de sondas al sol aliado más cercano, a un objetivo elegido, al planeta sin dueño más cercano, al sol sin dueño más cercano o al planeta más cercano de un jugador que elijas.</li>
+<li><b>Planetas:</b> activar o quitar la automejora; subir un nivel; subir hasta donde alcance; quitar la automatización de sondas; automatizar hacia el sol aliado más cercano con un umbral de ${b.thresholdMin} a ${b.thresholdMax} (el umbral mínimo sube con el nivel del planeta); automatizar hacia un objetivo elegido en el mapa; enviar un porcentaje de sondas al sol aliado más cercano, a un objetivo elegido, al planeta sin dueño más cercano, al sol sin dueño más cercano o al planeta más cercano de un jugador que elijas.</li>
 <li><b>Soles:</b> automatizar hacia el agujero negro de la galaxia con un umbral de ${b.thresholdMin} a ${b.thresholdMax}; automatizar hacia un sol elegido; quitar la automatización de supersondas; enviar un porcentaje de la guarnición al agujero negro de la galaxia, a un sol elegido o al sol sin dueño más cercano.</li>
 <li><b>Bases:</b> subir un nivel, o subir hasta donde alcance su guarnición. Una base no puede lanzar nada ni lleva automatización propia, así que mejorar es lo único que hay.</li>
 <li><b>Todos los tipos:</b> seleccionar en el mapa lo que coincida, lo que se lo pasa a la barra de selección de siempre.</li>

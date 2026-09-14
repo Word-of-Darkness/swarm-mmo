@@ -79,6 +79,7 @@ import {
   SCHEDULE_MAX_MINUTES,
   SCHEDULE_MIN_MINUTES,
 } from "../../commandCenter.js";
+import { sourceLevelFloor } from "../../launchSpec.js";
 import { bcp47, type Locale } from "../i18n/locales.js";
 
 /** The send the trimming example walks through. Not a constant: an illustrative number,
@@ -224,6 +225,9 @@ export function balance(locale: Locale) {
     thresholdMin: n(TIERED_THRESHOLD_MIN),
     thresholdMax: n(TIERED_THRESHOLD_MAX),
     thresholdMinFirstDayOpen: n(tieredThresholdFloor(SUPERPROBE_COST, 90)!),
+    /** A PLANET's attack-automation floor also rises with its own level, so a level-10
+     *  planet cannot be set below this — ten times `thresholdMin`, one for each level. */
+    thresholdMinAtMaxLevel: n(sourceLevelFloor(MAX_LEVEL)),
     /** The bottom of a sun→sun relay's dial. Nothing converts on that hop, so the lowest
      *  useful threshold is a single super-probe rather than a full conversion. */
     sunRelayThresholdMin: n(SUN_ATTACK_AUTO_THRESHOLD),

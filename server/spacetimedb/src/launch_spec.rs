@@ -161,6 +161,56 @@ pub(crate) fn relay_firing_threshold(kind: LaunchKind, stored: u32, loss_pct: u3
     Some(stored.max(relay_threshold_range(kind, loss_pct)?.0))
 }
 
+/// The additional floor a PLANET-sourced automation's threshold is held to, given its
+/// source planet's level.
+///
+/// A level-L planet produces `L` probes per production tick (`production_per_tick`), so a
+/// flat floor makes a maxed planet fire ten times as often as a level-1 one for the same
+/// standing order — the interval between firings at the floor is `floor / L` ticks.
+/// Scaling the floor by level keeps that interval level-invariant instead: exactly
+/// `ATTACK_AUTOMATION_THRESHOLD_MIN` ticks at any level.
+///
+/// `level.max(1)` rather than trusting the caller: a level-0 (freshly neutral) planet
+/// would otherwise floor to 0 and lose its 100-probe minimum entirely.
+pub(crate) fn source_level_floor(level: u32) -> u32 {
+    ATTACK_AUTOMATION_THRESHOLD_MIN * level.max(1)
+}
+
+/// `relay_threshold_range`, additionally raised to `source_level_floor(level)`.
+///
+/// For PLANET-sourced automations only (`PlanetPlanet`, `PlanetSun`) — a sun has no level,
+/// so this is deliberately a composition ON TOP of `relay_threshold_range` rather than a
+/// change to it: the Command Center's per-query range (which has no single body's level to
+/// name), the fixture generator, and the sun-automation path all keep asking the
+/// body-independent question `relay_threshold_range` already answers.
+///
+/// The raised floor is clamped to the ceiling `relay_threshold_range` already returned, so
+/// a very high level can never make the range empty.
+pub(crate) fn planet_relay_threshold_range(
+    kind: LaunchKind,
+    loss_pct: u32,
+    level: u32,
+) -> Option<(u32, u32)> {
+    debug_assert!(
+        matches!(kind, LaunchKind::PlanetPlanet | LaunchKind::PlanetSun),
+        "planet_relay_threshold_range is for planet-sourced automations only, got {}",
+        kind.name(),
+    );
+    let (floor, ceiling) = relay_threshold_range(kind, loss_pct)?;
+    Some((floor.max(source_level_floor(level)).min(ceiling), ceiling))
+}
+
+/// `relay_firing_threshold`, with the level floor from `planet_relay_threshold_range`
+/// applied. See `effective_planet_attack_threshold`, its one caller.
+pub(crate) fn planet_relay_firing_threshold(
+    kind: LaunchKind,
+    stored: u32,
+    loss_pct: u32,
+    level: u32,
+) -> Option<u32> {
+    Some(stored.max(planet_relay_threshold_range(kind, loss_pct, level)?.0))
+}
+
 /// Whether an automation of `kind` aims at the tier above its source — a planet at a sun,
 /// or a sun at a black hole. Mirrors how the automation row is written: a planet relay
 /// sets `target_sun_id`, a sun relay sets `target_black_hole`.

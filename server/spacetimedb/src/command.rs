@@ -1622,7 +1622,11 @@ impl SliceContext {
     }
 
     /// The two floors for a body in `galaxy_id` with this friendly-sun proximity.
-    pub(crate) fn floors(&self, galaxy_id: u64, near_friendly_sun: bool) -> (u32, u32) {
+    ///
+    /// `level` is the body's own level — 0 for a sun, which has none and whose relay kinds
+    /// (`SunSun`, `SunBlackHole`) ignore it. Only a planet-sourced relay (`PlanetPlanet`,
+    /// `PlanetSun`) is additionally held to `source_level_floor(level)`.
+    pub(crate) fn floors(&self, galaxy_id: u64, near_friendly_sun: bool, level: u32) -> (u32, u32) {
         let toll = match self.picked_galaxy {
             Some(g) if g != galaxy_id => self.picked_galaxy_toll,
             _ => 0,
@@ -1632,6 +1636,7 @@ impl SliceContext {
             self.relay,
             near_friendly_sun,
             self.conversion_level,
+            level,
             BorderTolls::of(toll, near_friendly_sun, self.navigation_level),
         )
     }
@@ -1671,6 +1676,7 @@ pub(crate) fn body_floors(
     relay: Option<LaunchKind>,
     near_friendly_sun: bool,
     conversion_level: u32,
+    level: u32,
     tolls: BorderTolls,
 ) -> (u32, u32) {
     (
@@ -1679,7 +1685,17 @@ pub(crate) fn body_floors(
                 .unwrap_or(FLOOR_UNREACHABLE)
         }),
         relay.map_or(0, |k| {
-            relay_threshold_range(k, tolls.relay).map_or(FLOOR_UNREACHABLE, |(lo, _)| lo)
+            // Planet-sourced kinds take the level floor on top; a sun has no level, and
+            // its own two kinds (SunSun, SunBlackHole) ignore the parameter entirely.
+            match k {
+                LaunchKind::PlanetPlanet | LaunchKind::PlanetSun => {
+                    planet_relay_threshold_range(k, tolls.relay, level)
+                        .map_or(FLOOR_UNREACHABLE, |(lo, _)| lo)
+                }
+                LaunchKind::SunSun | LaunchKind::SunBlackHole => {
+                    relay_threshold_range(k, tolls.relay).map_or(FLOOR_UNREACHABLE, |(lo, _)| lo)
+                }
+            }
         }),
     )
 }
@@ -1745,7 +1761,7 @@ pub(crate) fn planet_facts(
     // ONE spatial scan, feeding all three things that need it: the production interval,
     // the `near_friendly_sun` fact, and the Conversion-priced launch floor.
     let near_owner = planet_near_friendly_sun(ctx, planet);
-    let (payload_floor, threshold_floor) = slice.floors(planet.galaxy_id, near_owner.is_some());
+    let (payload_floor, threshold_floor) = slice.floors(planet.galaxy_id, near_owner.is_some(), planet.level);
     let (interval, rate) = interval_and_rate_near(ctx, planet, near_owner);
     let (probes, new_tick) = apply_production_with_interval(planet, ctx.timestamp, interval, rate);
     let auto = ctx.db.attack_automation().source_planet_id().find(id);
@@ -1812,8 +1828,9 @@ pub(crate) fn sun_facts(
 ) -> BodyFacts {
     let id = sun.sun_id;
     // A sun launches super-probes it already holds, so nothing converts on the way out
-    // and no Conversion discount applies — hence `near = false`, `conversion = 0`.
-    let (payload_floor, threshold_floor) = slice.floors(sun.galaxy_id, false);
+    // and no Conversion discount applies — hence `near = false`, `conversion = 0`. A sun
+    // has no level either; its own relay kinds ignore the parameter.
+    let (payload_floor, threshold_floor) = slice.floors(sun.galaxy_id, false, 0);
     let auto = ctx.db.sun_attack_automation().source_sun_id().find(id);
     BodyFacts {
         id,
