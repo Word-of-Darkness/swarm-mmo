@@ -10,7 +10,8 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  code: __t.string().primaryKey(),
-  identity: __t.identity(),
-});
+export default {
+  galaxyId: __t.u64(),
+  ownerHex: __t.string(),
+  megaprobes: __t.u32(),
+};

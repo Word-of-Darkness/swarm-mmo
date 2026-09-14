@@ -1,52 +1,46 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame } from "./helpers/test-utils";
+import { enterGame, apiCall, getToken } from "./helpers/test-utils";
+import { col, hex, identityOf, querySqlAsOwner } from "./helpers/db";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
 const EXPRESS = "http://127.0.0.1:8081";
 
-/** Throws rather than returning [] on a failed query. A missing table or a renamed column
- *  comes back as a non-2xx here, and swallowing that would make the schema checks below
- *  pass against a database that does not have the feature at all. */
+/**
+ * Read through the SQL endpoint with no credentials at all.
+ *
+ * Both referral tables are private, so this is what proves they stay that way: a plain
+ * fetch, no bearer token. Unlike `querySqlAsOwner` this does not throw on a non-2xx — a
+ * refusal is the expected outcome for the one test that calls it, not a failure.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
-async function querySql(sql: string): Promise<any[]> {
+async function queryUnauthenticated(sql: string): Promise<{ status: number; rows: any[] }> {
   const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "text/plain" },
     body: sql,
   });
-  if (!res.ok) {
-    throw new Error(`SQL failed (${res.status}) for: ${sql}\n${await res.text()}`);
-  }
+  if (!res.ok) return { status: res.status, rows: [] };
   const data = await res.json();
-  if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows)) {
-    return data[0].rows;
-  }
-  return [];
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
-function col(row: any, name: string, index: number) {
-  return Array.isArray(row) ? row[index] : row[name];
-}
-
-/** The SQL endpoint renders an Identity as `0x<hex>`, the client as bare hex. Normalise
- *  both before comparing, or every identity assertion fails on the prefix alone. */
-function hex(value: unknown): string {
-  return String(value).replace(/^0x/, "").toLowerCase();
-}
-
-function identityOf(page: Page): Promise<string> {
-  return page.evaluate(
-    () => (window as unknown as { __testIdentity?: string }).__testIdentity ?? ""
-  );
+  const rows = Array.isArray(data) && data.length > 0 && Array.isArray(data[0].rows) ? data[0].rows : [];
+  return { status: res.status, rows };
 }
 
 /** Open the Customize panel, which is what asks the server for an invite code. */
 async function openCustomize(page: Page) {
   await page.locator("[title='Customize']").click();
   await expect(page.getByText("INVITE FRIENDS")).toBeVisible({ timeout: 10000 });
+}
+
+/** Fetch this page's own invite code and counts through the real, authenticated path. */
+async function fetchInviteCode(
+  page: Page
+): Promise<{ code: string | null; rows: { paid: boolean }[] }> {
+  const token = await getToken(page);
+  const res = await apiCall("/api/invite-code", { token });
+  expect(res.ok, `invite-code call failed (${res.status})`).toBe(true);
+  return res.json();
 }
 
 // What this file can and cannot reach.
@@ -59,16 +53,38 @@ async function openCustomize(page: Page) {
 // through `sanitize_referral_code` are covered by Rust unit tests over the pure
 // functions, and the 100 credits landing in a referrer's balance is not reachable here.
 //
-// What IS reachable, and is asserted below: the tables ship, a code is issued on demand
-// and is well-formed, `?ref=` is captured and stripped, a brand-new guest arriving on an
-// invite link produces exactly one unpaid referral pointing at the referrer, a returning
-// player is never re-attributed, nothing pays out early, and no self-referral can exist.
+// What IS reachable, and is asserted below: the tables ship (via the owner-authenticated
+// path — see the note on `querySqlAsOwner` below), they are NOT readable without it, a
+// code is issued on demand and is well-formed, `?ref=` is captured and stripped, a
+// brand-new guest arriving on an invite link produces exactly one unpaid referral
+// pointing at the referrer, a returning player is never re-attributed, nothing pays out
+// early, and no self-referral can exist.
+//
+// `referral_code2` and `referral2` are private tables (see lib.rs): a client can read
+// only its own code and counts, through `/api/invite-code`, never the raw tables. So
+// every assertion here that needs to see inside either table for a reason other than "is
+// this the caller's own row" goes through `querySqlAsOwner`, the same privileged,
+// test-only path the suite already uses for other private tables.
 test.describe("Referral links", () => {
-  test("schema ships: referral tables are queryable", async () => {
-    // Doubles as a smoke test. `querySql` throws on a non-2xx, so a missing table or a
-    // renamed column fails here rather than silently returning no rows.
-    await querySql("SELECT code, identity FROM referral_code2");
-    await querySql("SELECT invitee, referrer, paid FROM referral2");
+  test("schema ships: referral tables are queryable by the owner", async () => {
+    // Doubles as a smoke test. `querySqlAsOwner` throws on a non-2xx, so a missing table
+    // or a renamed column fails here rather than silently returning no rows.
+    await querySqlAsOwner("SELECT code, identity FROM referral_code2");
+    await querySqlAsOwner("SELECT invitee, referrer, paid FROM referral2");
+  });
+
+  test("referral tables are not readable without the owner token", async () => {
+    // This is the regression test for the leak: both tables used to be `public`, which
+    // meant any client could read every row of either — everyone's invite codes, and
+    // who invited whom — with no token at all. A private table refuses the query itself
+    // (SpacetimeDB reports it as unknown rather than merely empty).
+    const codeResult = await queryUnauthenticated("SELECT code, identity FROM referral_code2");
+    expect(codeResult.status).toBe(400);
+    expect(codeResult.rows.length).toBe(0);
+
+    const referralResult = await queryUnauthenticated("SELECT invitee, referrer, paid FROM referral2");
+    expect(referralResult.status).toBe(400);
+    expect(referralResult.rows.length).toBe(0);
   });
 
   test("a ?ref= code is captured and stripped from the URL", async ({ page }) => {
@@ -108,9 +124,35 @@ test.describe("Referral links", () => {
     const link = page.locator("input[readonly]").first();
     await expect(link).toHaveValue(/\/\?ref=[A-HJ-NP-Z2-9]{6}$/, { timeout: 10000 });
 
-    const identity = await identityOf(page);
-    const rows = await querySql(`SELECT code FROM referral_code2 WHERE identity = x'${identity}'`);
-    expect(rows.length).toBe(1);
+    // The real path a player's own client uses, not a peek at the table.
+    const invite = await fetchInviteCode(page);
+    expect(invite.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    expect(link).toHaveValue(new RegExp(`\\?ref=${invite.code}$`));
+  });
+
+  test("a player cannot fetch another player's invite code", async ({ browser }) => {
+    // `/api/invite-code` takes no identity of its own — it resolves the caller from
+    // their SpacetimeDB token — so this is really a structural guarantee, but worth
+    // pinning end to end: two accounts, each asking for "my code", each gets only theirs.
+    const ctxA = await browser.newContext();
+    const ctxB = await browser.newContext();
+    try {
+      const pageA = await ctxA.newPage();
+      const pageB = await ctxB.newPage();
+      await enterGame(pageA, { freshIdentity: true });
+      await enterGame(pageB, { freshIdentity: true });
+      await openCustomize(pageA);
+      await openCustomize(pageB);
+
+      const inviteA = await fetchInviteCode(pageA);
+      const inviteB = await fetchInviteCode(pageB);
+      expect(inviteA.code).not.toBeNull();
+      expect(inviteB.code).not.toBeNull();
+      expect(inviteA.code).not.toBe(inviteB.code);
+    } finally {
+      await ctxA.close();
+      await ctxB.close();
+    }
   });
 
   test("an invited guest is attributed to the referrer, unpaid", async ({ browser }) => {
@@ -122,11 +164,9 @@ test.describe("Referral links", () => {
       await openCustomize(referrerPage);
       const referrer = await identityOf(referrerPage);
 
-      const codeRows = await querySql(
-        `SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`
-      );
-      expect(codeRows.length).toBe(1);
-      const code = String(col(codeRows[0], "code", 0));
+      const referrerInvite = await fetchInviteCode(referrerPage);
+      expect(referrerInvite.code).not.toBeNull();
+      const code = referrerInvite.code as string;
 
       // A separate context gets its own fingerprint from `enterGame`, which is what makes
       // it a brand-new account rather than a resume of the referrer's.
@@ -138,7 +178,7 @@ test.describe("Referral links", () => {
       const invitee = await identityOf(inviteePage);
       expect(invitee).not.toBe(referrer);
 
-      const rows = await querySql(
+      const rows = await querySqlAsOwner(
         `SELECT referrer, paid FROM referral2 WHERE invitee = x'${invitee}'`
       );
       expect(rows.length).toBe(1);
@@ -148,7 +188,10 @@ test.describe("Referral links", () => {
 
       // And the referrer has not been credited. The sweep runs once a minute, so this
       // also catches a payout rule that ignores the energy bar entirely.
-      const priv = await querySql(
+      // `player_private` is public (unlike the referral tables), so this stays an
+      // ordinary owner-authenticated read for state verification, matching the rest of
+      // the suite's use of `querySqlAsOwner` for internal checks.
+      const priv = await querySqlAsOwner(
         `SELECT credits FROM player_private WHERE identity = x'${referrer}'`
       );
       expect(Number(col(priv[0], "credits", 0))).toBe(0);
@@ -160,7 +203,7 @@ test.describe("Referral links", () => {
       await expect(inviteePage.locator("canvas")).toBeVisible({ timeout: 20000 });
       await inviteePage.waitForTimeout(1000);
 
-      const after = await querySql(
+      const after = await querySqlAsOwner(
         `SELECT referrer, paid FROM referral2 WHERE invitee = x'${invitee}'`
       );
       expect(after.length).toBe(1);
@@ -175,7 +218,7 @@ test.describe("Referral links", () => {
     // Invariant sweep over whatever the suite has produced by now. `referrer == invitee`
     // would let one account pay itself, and several cleanup paths could create it by
     // re-pointing a row onto its own invitee.
-    const rows = await querySql("SELECT invitee FROM referral2 WHERE invitee = referrer");
+    const rows = await querySqlAsOwner("SELECT invitee FROM referral2 WHERE invitee = referrer");
     expect(rows.length).toBe(0);
   });
 

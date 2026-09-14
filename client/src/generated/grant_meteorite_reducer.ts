@@ -10,8 +10,8 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  invitee: __t.identity().primaryKey(),
-  referrer: __t.identity(),
-  paid: __t.bool(),
-});
+export default {
+  meteoriteId: __t.u64(),
+  ownerHex: __t.string(),
+  probeCount: __t.u32(),
+};

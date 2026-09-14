@@ -25,7 +25,7 @@ import {
   TEXT_STRONG,
 } from "./PanelUI";
 import { ANIMATIONS, getAnimation, skinPrice } from "./animations";
-import { referralCounts } from "./referral";
+import { referralCounts, type ReferralRow } from "./referral";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 
@@ -53,7 +53,7 @@ export default function CosmeticsPanel({
   onClose: () => void;
 }) {
   const t = useT();
-  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock, conn.db.referral2, conn.db.referral_code2]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => hexOf(p.identity) === myIdentity
@@ -143,25 +143,45 @@ export default function CosmeticsPanel({
   }, [open, previewHue, previewSkin]);
 
   // --- Invite link ---
-  // The code row is created lazily, so most players have none until this panel opens.
-  const myCode = [...conn.db.referral_code2.iter()].find(
-    (r) => hexOf(r.identity) === myIdentity
-  )?.code;
-  const inviteLink = myCode ? referralLink(window.location.origin, myCode) : "";
-  const inviteCounts = referralCounts(
-    [...conn.db.referral2.iter()].filter((r) => hexOf(r.referrer) === myIdentity)
-  );
+  // `referral_code2` and `referral2` are private tables (a code and its counts must be
+  // readable only by their owner, and `public` in SpacetimeDB is table-wide — any client
+  // could otherwise read everyone's codes and counts). So instead of a live subscription,
+  // the code and counts come from `/api/invite-code`, fetched once per panel open, after
+  // `ensureReferralCode` has had a chance to issue a code for a brand-new account.
+  const [invite, setInvite] = useState<{ code: string | null; rows: ReferralRow[] }>({
+    code: null,
+    rows: [],
+  });
+  const inviteLink = invite.code ? referralLink(window.location.origin, invite.code) : "";
+  const inviteCounts = referralCounts(invite.rows);
   const [copied, setCopied] = useState(false);
 
-  // Ask for a code the first time the panel is opened without one. Guarded by a ref
-  // rather than the row's absence: the insert arrives a round trip later, and this
-  // effect re-runs on every subscription update in between.
-  const requestedCodeRef = useRef(false);
   useEffect(() => {
-    if (!open || myCode || requestedCodeRef.current) return;
-    requestedCodeRef.current = true;
-    conn.reducers.ensureReferralCode({});
-  }, [open, myCode, conn]);
+    if (!open) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        // Idempotent, and resolves once committed (like the other reducer calls this
+        // codebase awaits), so the fetch below always sees a code if one is possible.
+        await conn.reducers.ensureReferralCode({});
+        const token = localStorage.getItem("spacetimedb_token");
+        const res = await fetch("/api/invite-code", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled) setInvite({ code: data.code ?? null, rows: data.rows ?? [] });
+      } catch {
+        // Leave the previous state. The input's placeholder already reads "generating
+        // your link…" and Copy stays disabled until a code fills in.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, conn]);
 
   const copyInviteLink = async () => {
     if (!inviteLink) return;

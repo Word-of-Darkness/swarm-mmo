@@ -8,7 +8,7 @@ import { renderLanding } from "./pages/Landing.js";
 import { wikiCards } from "./wiki.js";
 import { DEFAULT_LOCALE, type Locale } from "./i18n/locales.js";
 import { isValidReferralCode } from "../constants.js";
-import { sendHtml } from "./http.js";
+import { sendHtml, PERSONALIZED_HTML_CACHE_CONTROL } from "./http.js";
 import { createRenderCache } from "./renderCache.js";
 
 /**
@@ -32,12 +32,14 @@ export function createLandingRouter(locale: Locale): express.Router {
     // visits, so the plain page is memoized and an invite link renders fresh. Caching by
     // code instead would let a link generator grow the map without bound.
     const ref = referralCode(req.query.ref);
-    sendHtml(
-      res,
-      ref === undefined
-        ? cached("landing", () => renderLanding(locale, wikiCards(locale)))
-        : renderLanding(locale, wikiCards(locale), ref),
-    );
+    if (ref === undefined) {
+      sendHtml(res, cached("landing", () => renderLanding(locale, wikiCards(locale))));
+      return;
+    }
+    // Personalized to this one visitor (their invite code is baked into the Play
+    // links), so it must never be memoized here or cached by anything downstream —
+    // see `PERSONALIZED_HTML_CACHE_CONTROL`.
+    sendHtml(res, renderLanding(locale, wikiCards(locale), ref), PERSONALIZED_HTML_CACHE_CONTROL);
   });
 
   return router;

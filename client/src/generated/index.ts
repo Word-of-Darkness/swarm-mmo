@@ -50,7 +50,10 @@ import DisbandClanReducer from "./disband_clan_reducer";
 import EnsureReferralCodeReducer from "./ensure_referral_code_reducer";
 import FireCommandScheduleReducer from "./fire_command_schedule_reducer";
 import GiveBodiesReducer from "./give_bodies_reducer";
+import GrantBaseReducer from "./grant_base_reducer";
+import GrantBlackHoleReducer from "./grant_black_hole_reducer";
 import GrantCreditsReducer from "./grant_credits_reducer";
+import GrantMeteoriteReducer from "./grant_meteorite_reducer";
 import GrantPlanetsReducer from "./grant_planets_reducer";
 import GrantSunReducer from "./grant_sun_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
@@ -138,8 +141,6 @@ import PlayerScoreRow from "./player_score_table";
 import PlayerTechRow from "./player_tech_table";
 import PlayerUnlockRow from "./player_unlock_table";
 import PlayerUpgradeRow from "./player_upgrade_table";
-import Referral2Row from "./referral_2_table";
-import ReferralCode2Row from "./referral_code_2_table";
 import Sun2Row from "./sun_2_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarm2Row from "./sun_swarm_2_table";
@@ -515,37 +516,6 @@ const tablesSchema = __schema({
       { name: 'player_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
     ],
   }, PlayerUpgradeRow),
-  referral2: __table({
-    name: 'referral2',
-    indexes: [
-      { accessor: 'invitee', name: 'referral2_invitee_idx_btree', algorithm: 'btree', columns: [
-        'invitee',
-      ] },
-      { accessor: 'paid', name: 'referral2_paid_idx_btree', algorithm: 'btree', columns: [
-        'paid',
-      ] },
-      { accessor: 'referrer', name: 'referral2_referrer_idx_btree', algorithm: 'btree', columns: [
-        'referrer',
-      ] },
-    ],
-    constraints: [
-      { name: 'referral2_invitee_key', constraint: 'unique', columns: ['invitee'] },
-    ],
-  }, Referral2Row),
-  referralCode2: __table({
-    name: 'referral_code2',
-    indexes: [
-      { accessor: 'code', name: 'referral_code2_code_idx_btree', algorithm: 'btree', columns: [
-        'code',
-      ] },
-      { accessor: 'identity', name: 'referral_code2_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'referral_code2_code_key', constraint: 'unique', columns: ['code'] },
-    ],
-  }, ReferralCode2Row),
   sun2: __table({
     name: 'sun2',
     indexes: [
@@ -674,7 +644,10 @@ const reducersSchema = __reducers(
   __reducerSchema("ensure_referral_code", EnsureReferralCodeReducer),
   __reducerSchema("fire_command_schedule", FireCommandScheduleReducer),
   __reducerSchema("give_bodies", GiveBodiesReducer),
+  __reducerSchema("grant_base", GrantBaseReducer),
+  __reducerSchema("grant_black_hole", GrantBlackHoleReducer),
   __reducerSchema("grant_credits", GrantCreditsReducer),
+  __reducerSchema("grant_meteorite", GrantMeteoriteReducer),
   __reducerSchema("grant_planets", GrantPlanetsReducer),
   __reducerSchema("grant_sun", GrantSunReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
@@ -779,8 +752,6 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "player_unlock": Omit<typeof tablesSchema.schemaType.tables["playerUnlock"], "accessorName"> & { readonly accessorName: "player_unlock" };
     /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
     readonly "player_upgrade": Omit<typeof tablesSchema.schemaType.tables["playerUpgrade"], "accessorName"> & { readonly accessorName: "player_upgrade" };
-    /** @deprecated Use `referralCode2` instead. This alias will be removed in the next major version. */
-    readonly "referral_code2": Omit<typeof tablesSchema.schemaType.tables["referralCode2"], "accessorName"> & { readonly accessorName: "referral_code2" };
     /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
     readonly "sun_attack_automation": Omit<typeof tablesSchema.schemaType.tables["sunAttackAutomation"], "accessorName"> & { readonly accessorName: "sun_attack_automation" };
     /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */
@@ -824,7 +795,6 @@ const tableAccessorAliases = {
   "player_tech": "playerTech",
   "player_unlock": "playerUnlock",
   "player_upgrade": "playerUpgrade",
-  "referral_code2": "referralCode2",
   "sun_attack_automation": "sunAttackAutomation",
   "sun_swarm2": "sunSwarm2",
   "upgrade_automation": "upgradeAutomation",
@@ -886,8 +856,6 @@ export type DbView = __DbViewBase & {
   readonly "player_unlock": __DbViewBase["playerUnlock"];
   /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
   readonly "player_upgrade": __DbViewBase["playerUpgrade"];
-  /** @deprecated Use `referralCode2` instead. This alias will be removed in the next major version. */
-  readonly "referral_code2": __DbViewBase["referralCode2"];
   /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
   readonly "sun_attack_automation": __DbViewBase["sunAttackAutomation"];
   /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */
@@ -936,8 +904,6 @@ export type Tables = __TablesBase & {
   readonly "player_unlock": __TablesBase["playerUnlock"];
   /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
   readonly "player_upgrade": __TablesBase["playerUpgrade"];
-  /** @deprecated Use `referralCode2` instead. This alias will be removed in the next major version. */
-  readonly "referral_code2": __TablesBase["referralCode2"];
   /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
   readonly "sun_attack_automation": __TablesBase["sunAttackAutomation"];
   /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */

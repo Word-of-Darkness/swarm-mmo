@@ -1125,12 +1125,17 @@ pub struct MeteoriteExpirySchedule {
 /// somebody's chat history — so reissuing one would silently break every copy already
 /// shared.
 ///
-/// `public` so the owner can read their own code; the client subscribes
-/// `WHERE identity = <self>`, the owner-scoped pattern `player_private` uses.
+/// `private`, not `public`: a code is only useful if nobody but its owner can read it off
+/// the wire and redeem harvested codes for themselves. Owner-scoped-by-client-WHERE
+/// (`player_private`'s pattern) does not apply here, because SpacetimeDB's `public` flag
+/// is table-wide — any client can subscribe or run raw SQL against the whole table, not
+/// just the rows its own query asks for. The owner reads their code through the
+/// `/api/invite-code` Express route instead, which resolves the caller from their
+/// SpacetimeDB token and queries this table with the service account's own access.
 ///
 /// Canonical name `referral_code2`: renamed to drop a dead `created_at` column; see the
 /// note in `migrations.rs`.
-#[table(accessor = referral_code2, name = "referral_code2", public)]
+#[table(accessor = referral_code2, name = "referral_code2", private)]
 pub struct ReferralCode {
     #[primary_key]
     pub code: String,
@@ -1150,12 +1155,14 @@ pub struct ReferralCode {
 /// which only ever grows; with it, the cost tracks the pending set, which drains as
 /// rewards land. `Player.eliminated` carries a btree index for the same reason.
 ///
-/// `public` so a referrer can count their own invites; the client subscribes
-/// `WHERE referrer = <self>`.
+/// `private`, not `public`, for the same reason as `referral_code2` above: this table
+/// records who invited whom, and a `public` table is readable by any client in full, not
+/// just the rows a well-behaved query asks for. A referrer counts their own invites
+/// through the `/api/invite-code` Express route.
 ///
 /// Canonical name `referral2`: renamed to drop a dead `created_at` column; see the note
 /// in `migrations.rs`.
-#[table(accessor = referral2, name = "referral2", public)]
+#[table(accessor = referral2, name = "referral2", private)]
 pub struct Referral {
     #[primary_key]
     pub invitee: Identity,

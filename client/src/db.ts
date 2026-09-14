@@ -460,11 +460,6 @@ export function connect() {
               // rather than in the panel's own slot means the preset list is already there
               // the first time the panel opens.
               `SELECT * FROM command_preset WHERE owner_id = x'${primaryHex}'`,
-              // This player's own invite code and the accounts it brought in. Scoped to
-              // self: nobody needs to see who invited anyone else. Deliberately not
-              // `WHERE invitee = ...` either — the UI never shows who invited you.
-              `SELECT * FROM referral_code2 WHERE identity = x'${primaryHex}'`,
-              `SELECT * FROM referral2 WHERE referrer = x'${primaryHex}'`,
               // Galaxies and their black holes are global (the win objective is always
               // visible, even zoomed out).
               "SELECT * FROM galaxy",

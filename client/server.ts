@@ -1860,6 +1860,57 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
   }
 });
 
+// --- Invite code (referral_code2 / referral2 are private tables) ---
+//
+// A player's invite code and invite counts used to be a live subscription
+// (`WHERE identity/referrer = <self>`), which only worked because both tables were
+// `public` — a client-side WHERE clause is not something SpacetimeDB enforces, so any
+// client could read every row of either table. Both tables are now `private`, and this
+// is the one place a player's own code and counts are read back out, the same way
+// `fetchPendingCode` already reads the private `pending_verification` table.
+interface InviteData {
+  code: string | null;
+  rows: { paid: boolean }[];
+}
+
+async function fetchInviteData(primaryHex: string): Promise<InviteData> {
+  const [codeResult, referralResult] = await Promise.all([
+    sqlQuery(`SELECT code FROM referral_code2 WHERE identity = x'${primaryHex}'`),
+    sqlQuery(`SELECT paid FROM referral2 WHERE referrer = x'${primaryHex}'`),
+  ]);
+
+  let code: string | null = null;
+  if (Array.isArray(codeResult) && codeResult.length > 0 && Array.isArray(codeResult[0].rows) && codeResult[0].rows.length > 0) {
+    const colIdx = columnIndex(codeResult[0].schema?.elements);
+    code = String(codeResult[0].rows[0][colIdx["code"]]);
+  }
+
+  let rows: { paid: boolean }[] = [];
+  if (Array.isArray(referralResult) && referralResult.length > 0 && Array.isArray(referralResult[0].rows)) {
+    const colIdx = columnIndex(referralResult[0].schema?.elements);
+    rows = referralResult[0].rows.map((row: unknown[]) => ({ paid: Boolean(row[colIdx["paid"]]) }));
+  }
+
+  return { code, rows };
+}
+
+app.post("/api/invite-code", apiLimiter, async (req, res) => {
+  const { token } = req.body ?? {};
+  if (!token || typeof token !== "string") {
+    res.status(400).json({ error: "Authentication token required" });
+    return;
+  }
+
+  try {
+    const device = await getIdentityFromToken(token);
+    const primary = await resolvePrimaryIdentity(device);
+    res.json(await fetchInviteData(primary));
+  } catch (err) {
+    console.error("Invite code lookup error:", err);
+    res.status(500).json({ error: "Failed to load invite data" });
+  }
+});
+
 // ── Crawlable server-rendered pages ────────────────────────────────────────────
 // Registered before express.static so the dynamic /sitemap.xml wins over any stale
 // static file, and before the SPA/404 fallback so these paths resolve to real HTML.

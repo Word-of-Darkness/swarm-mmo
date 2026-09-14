@@ -29,8 +29,14 @@ test.describe("SEO pages", () => {
   test("a referral code survives the hop from the landing page into the game", async ({ request }) => {
     // Invite links are shared as "/?ref=CODE" and the code is read by the SPA, which is
     // now one navigation away. Dropped codes mean unpaid referrals.
-    const ok = await (await request.get(`${EXPRESS}/?ref=K7QMX2`)).text();
+    const withRef = await request.get(`${EXPRESS}/?ref=K7QMX2`);
+    const ok = await withRef.text();
     expect(ok).toContain('href="/play?ref=K7QMX2"');
+
+    // This response is personalized to one visitor (their code is baked into the Play
+    // links), so a shared cache must never store it — see PERSONALIZED_HTML_CACHE_CONTROL
+    // in ssr/http.ts. The plain landing page below keeps the public, cacheable policy.
+    expect(withRef.headers()["cache-control"]).toBe("private, no-store");
 
     // Junk is dropped rather than reflected into the markup. ("ref=" alone would match
     // every href= on the page.)
@@ -38,6 +44,11 @@ test.describe("SEO pages", () => {
     expect(junk).not.toContain("?ref=");
     expect(junk).not.toContain("<script>Play");
     expect(junk).toContain('class="play" href="/play"');
+  });
+
+  test("the plain landing page (no referral code) stays publicly cacheable", async ({ request }) => {
+    const res = await request.get(`${EXPRESS}/`);
+    expect(res.headers()["cache-control"]).toContain("public");
   });
 
   test("wiki hub renders and links sub-pages", async ({ request }) => {
