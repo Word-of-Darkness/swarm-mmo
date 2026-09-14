@@ -1598,11 +1598,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       selectedSunIdsRef.current.size > 0 ||
       dragPinRef.current.planetId != null ||
       dragPinRef.current.sunId != null;
-    // The suns the alliance holds, not just the player's: every tech bonus is granted by any
-    // sun the clan holds within SUN_RADIUS (`friendlySunsForOwner`), and those suns are
-    // separate rows from the bodies they boost. Without them the quoted travel time,
-    // conversion cost and arrival count silently drop to the unboosted figures whenever the
-    // camera leaves the sun behind.
+    // The suns and bases the alliance holds, not just the player's: every tech bonus is
+    // granted by any sun or base the clan holds within its radius (`friendlyInfluenceForOwner`),
+    // and those bodies are separate rows from the bodies they boost. Without them the quoted
+    // travel time, conversion cost and arrival count silently drop to the unboosted figures
+    // whenever the camera leaves the granting body behind.
     const alliance = [...getAllianceHexes(conn, myIdentity)];
     // The dial's target keeps a position box instead: it can belong to anybody, and its
     // defended garrison is quoted from the suns friendly to ITS owner, whom no owner-scoped

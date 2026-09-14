@@ -1081,8 +1081,11 @@ export function buildOwnBodiesQueries(myHex: string): { signature: string; queri
  *
  * Self is deliberately excluded: `buildOwnBodiesQueries` already covers the player's own
  * suns permanently once armed, and including self here too would hold the same rows
- * twice for no reason. A tech bonus is granted by any sun the player's clan holds
- * (`friendlySunsForOwner`), and `MAX_CLAN_MEMBERS` bounds this at ten other owners.
+ * twice for no reason. A tech bonus is granted by any sun OR BASE the player's clan holds
+ * (`friendlyInfluenceForOwner`), and `MAX_CLAN_MEMBERS` bounds this at ten other owners. A
+ * base needs no equivalent pin: `base` is subscribed whole and unconditionally at connect
+ * time, so an ally's base is never missed the way an off-screen ally sun would be without
+ * this.
  *
  * The signature is the sorted, de-duplicated, self-excluded owner set, so this only
  * re-subscribes when clan membership actually changes — never on a selection or drag

@@ -1,26 +1,54 @@
 import { describe, it, expect } from "vitest";
 import { Identity } from "spacetimedb";
 import type { DbConnection } from "./generated";
-import { buildBodyData, buildPlayerData } from "./derivedData";
+import {
+  buildBodyData,
+  buildPlayerData,
+  effectiveStats,
+  nearFriendlySun,
+  upgradeCostLadder,
+} from "./derivedData";
+import {
+  MAX_UPGRADE_LEVEL,
+  PRODUCTION_INTERVAL_MS,
+  constructionInterval,
+  upgradeCost,
+  upgradeCostAtTerraforming,
+} from "./constants";
 
 const HEX_A = "a".repeat(64);
 const HEX_B = "b".repeat(64);
+const HEX_C = "c".repeat(64);
 
-/** A connection whose only readable tables are the ones `buildBodyData` walks. Every other
- *  table iterates empty, matching a fresh `buildPlayerData` call for an unlisted identity. */
-function connWithPlanets(planets: { planetId: bigint; positionX: number; positionY: number; level: number; galaxyId: bigint; ownerId: Identity | null }[]): DbConnection {
+/** The rows a fake connection can be seeded with. Every unlisted table iterates empty. */
+interface FakeWorld {
+  planets?: Array<{ planetId: bigint; positionX: number; positionY: number; level: number; galaxyId: bigint; ownerId: Identity | null }>;
+  suns?: Array<{ sunId: bigint; positionX: number; positionY: number; galaxyId: bigint; ownerId: Identity | null }>;
+  bases?: Array<{ baseId: bigint; positionX: number; positionY: number; level: number; ownerId: Identity | null }>;
+  clanMembers?: Array<{ playerId: Identity; clanId: bigint }>;
+  techs?: Array<{
+    playerId: Identity; velocity: number; construction: number; conversion: number;
+    defense: number; assault: number; navigation: number; terraforming: number;
+  }>;
+}
+
+/** A connection whose only readable tables are the ones `buildBodyData`/`buildPlayerData`
+ *  walk. Every other table iterates empty, matching a fresh call for an unlisted identity. */
+function connWith(w: FakeWorld): DbConnection {
   return {
     db: {
-      planet: { iter: () => planets },
-      sun2: { iter: () => [] },
+      planet: { iter: () => w.planets ?? [] },
+      sun2: { iter: () => w.suns ?? [] },
       meteorite2: { iter: () => [] },
-      base: { iter: () => [] },
+      base: { iter: () => w.bases ?? [] },
       black_hole: { iter: () => [] },
-      player_tech: { iter: () => [] },
-      clan_member2: { iter: () => [] },
+      player_tech: { iter: () => w.techs ?? [] },
+      clan_member2: { iter: () => w.clanMembers ?? [] },
     },
   } as unknown as DbConnection;
 }
+
+const connWithPlanets = (planets: FakeWorld["planets"]) => connWith({ planets });
 
 describe("buildBodyData: planetById", () => {
   it("carries the same owner hex as planetOwnerHexByPos, for the same planet", () => {
@@ -69,5 +97,108 @@ describe("buildBodyData: planetById", () => {
     expect(body.planetById.get(7n)).toEqual({
       x: 42, y: -3, level: 5, galaxyId: 9n, ownerHex: null,
     });
+  });
+});
+
+const A = new Identity(HEX_A); // me
+const B = new Identity(HEX_B); // a clan-mate
+const C = new Identity(HEX_C); // an enemy
+
+const base = (id: bigint, x: number, y: number, level: number, ownerId: Identity | null) =>
+  ({ baseId: id, positionX: x, positionY: y, level, ownerId });
+const sun = (id: bigint, x: number, y: number, ownerId: Identity | null) =>
+  ({ sunId: id, positionX: x, positionY: y, galaxyId: 1n, ownerId });
+
+const derivedOf = (w: FakeWorld) => {
+  const conn = connWith(w);
+  const players = buildPlayerData(conn, HEX_A);
+  return { ...players, ...buildBodyData(conn, players) };
+};
+
+describe("nearFriendlySun: a base projects the gate a sun does", () => {
+  it("is granted by a base you own", () => {
+    const d = derivedOf({ bases: [base(1n, 0, 0, 3, A)] });
+    expect(nearFriendlySun(d, HEX_A, 3, 0)).toBe(true);
+  });
+
+  it("a NEUTRAL base grants nothing", () => {
+    // The mechanic, not a rendering choice: an unowned base has no owner to be friendly to,
+    // exactly like an unowned sun. It is the most valuable body on the map and it still
+    // projects nothing until somebody takes it.
+    const d = derivedOf({ bases: [base(1n, 0, 0, 10, null)] });
+    expect(nearFriendlySun(d, HEX_A, 0, 0)).toBe(false);
+  });
+
+  it("an ENEMY base grants nothing, however far it reaches", () => {
+    const d = derivedOf({ bases: [base(1n, 0, 0, 10, C)] });
+    expect(nearFriendlySun(d, HEX_A, 0, 0)).toBe(false);
+    // But it does work for its own owner.
+    expect(nearFriendlySun(d, C.toHexString(), 0, 0)).toBe(true);
+  });
+
+  it("a CLAN-MATE's base grants it, the way a clan-mate's sun does", () => {
+    const d = derivedOf({
+      bases: [base(1n, 0, 0, 4, B)],
+      clanMembers: [{ playerId: A, clanId: 7n }, { playerId: B, clanId: 7n }],
+    });
+    expect(nearFriendlySun(d, HEX_A, 4, 0)).toBe(true);
+  });
+
+  it("a clan-mate's base grants nothing once the clan breaks up", () => {
+    const d = derivedOf({ bases: [base(1n, 0, 0, 4, B)] }); // no clan_member rows
+    expect(nearFriendlySun(d, HEX_A, 4, 0)).toBe(false);
+  });
+
+  it("reaches exactly `level` grid units and not one further", () => {
+    // The boundary is the whole test: the server compares `distance <= radius` as f64
+    // (`suns_in_radius`/`bases_in_radius`), so the cell at exactly the radius is INSIDE. A
+    // `<` here would shrink every base by one ring and no other assertion would notice.
+    const at = (level: number, x: number, y: number) =>
+      nearFriendlySun(derivedOf({ bases: [base(1n, 0, 0, level, A)] }), HEX_A, x, y);
+
+    expect(at(3, 3, 0), "the cell at exactly the radius is inside").toBe(true);
+    expect(at(2, 3, 0), "one level lower does not reach it").toBe(false);
+    expect(at(3, 2, 2), "diagonals are measured, not chebyshev").toBe(true); // dist^2=8<=9
+    expect(at(2, 2, 2), "and 8 is outside a radius of 2").toBe(false); // dist^2=8>4
+    expect(at(1, 1, 0)).toBe(true);
+    expect(at(1, 2, 0)).toBe(false);
+    expect(at(10, 10, 0), "a level-10 base out-reaches a sun's radius of 8").toBe(true);
+  });
+});
+
+describe("the tech gate does not stack", () => {
+  it("a sun plus two bases gives exactly what one circle gives", () => {
+    // The rule, pinned on a NUMBER and not just on the boolean: a future implementation
+    // that counted circles, or summed radii into a multiplier, would pass a
+    // `toBe(true)` assertion and fail here.
+    const techs = [{
+      playerId: A, velocity: 0, construction: MAX_UPGRADE_LEVEL, conversion: 0,
+      defense: 0, assault: 0, navigation: 0, terraforming: MAX_UPGRADE_LEVEL,
+    }];
+    const planet = { planetId: 1n, positionX: 0, positionY: 0, level: 1, galaxyId: 1n, ownerId: A };
+
+    const one = derivedOf({ planets: [planet], techs, bases: [base(1n, 0, 0, 2, A)] });
+    const three = derivedOf({
+      planets: [planet], techs,
+      suns: [sun(1n, 0, 0, A)],
+      bases: [base(1n, 1, 0, 5, A), base(2n, 0, 1, 10, A)],
+    });
+
+    expect(effectiveStats(three, planet)).toEqual(effectiveStats(one, planet));
+    expect(effectiveStats(one, planet)[0]).toBe(constructionInterval(MAX_UPGRADE_LEVEL));
+    expect(upgradeCostLadder(three, planet)(1)).toBe(upgradeCostLadder(one, planet)(1));
+    expect(upgradeCostLadder(one, planet)(1))
+      .toBe(upgradeCostAtTerraforming(upgradeCost(1), MAX_UPGRADE_LEVEL));
+  });
+
+  it("and a body outside every circle gets the unboosted numbers", () => {
+    const techs = [{
+      playerId: A, velocity: 0, construction: MAX_UPGRADE_LEVEL, conversion: 0,
+      defense: 0, assault: 0, navigation: 0, terraforming: MAX_UPGRADE_LEVEL,
+    }];
+    const planet = { planetId: 1n, positionX: 0, positionY: 0, level: 1, galaxyId: 1n, ownerId: A };
+    const d = derivedOf({ planets: [planet], techs, bases: [base(1n, 20, 20, 10, A)] });
+    expect(effectiveStats(d, planet)[0]).toBe(PRODUCTION_INTERVAL_MS);
+    expect(upgradeCostLadder(d, planet)(1)).toBe(upgradeCost(1));
   });
 });

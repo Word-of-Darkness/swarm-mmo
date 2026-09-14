@@ -8,7 +8,7 @@
 // ally's sun that is off-screen cannot be seen. The server re-derives everything
 // from authoritative state when Apply runs.
 import { DbConnection } from "./generated";
-import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet, tollAtNavigation, upgradeCostAtTerraforming, baseUpgradeCost } from "./constants";
+import { MAX_LEVEL, upgradeCost, productionPerTick, constructionInterval, BLACK_HOLE_COLLAPSE_THRESHOLD, sunControlMet, tollAtNavigation, upgradeCostAtTerraforming, baseRadius, baseUpgradeCost } from "./constants";
 import { computeProbes, countGalaxySunControl, galaxyLossPct, PRODUCTION_INTERVAL_MS, type SunControlInput } from "./gameLogic";
 import { baseSuperprobesNow } from "./derivedData";
 import { getAllianceHexes } from "./dbHelpers";
@@ -60,33 +60,57 @@ export interface SunPoint {
   galaxyId: bigint;
 }
 
+/** A friendly base's gate: its centre and the square of `baseRadius(level)`. */
+export interface BasePoint {
+  x: number;
+  y: number;
+  r2: number;
+}
+
 /**
- * Bucketed lookup for "is there a friendly sun within SUN_RADIUS of this point".
- * A linear scan would be O(planets x suns) on every rebuild, which is exactly the
- * empire size this feature exists for.
+ * "Is (x, y) inside a friendly sun's or a friendly base's radius" — the Command Center's
+ * copy of `pos_near_friendly_sun`, answered once per owned planet per rebuild.
+ *
+ * Two structures and not one, because the two sources are nothing alike in cardinality. An
+ * alliance holds hundreds of suns, so a linear scan would be O(planets x suns) — the empire
+ * size this index exists for. It holds a handful of bases: taking one costs
+ * BASE_NEUTRAL_GARRISON super-probes, ten million probes, and a player may only have one
+ * unclaimed at a time, so a bucket lookup would cost more in key hashing than the scan it
+ * saves. Folding bases into the grid would also force CELL from 2*SUN_RADIUS up to
+ * 2*baseRadius(MAX_LEVEL), widening every sun cell by half again for those few rows.
+ *
+ * The answer is one boolean OR, which is what makes the bonus non-stackable: a planet inside
+ * a sun's radius and two bases' radii reads exactly like one inside a single circle. Mirror
+ * of `nearFriendlySun` in derivedData.ts — these copies have drifted before, hence the
+ * agreement test in commandCenterFacts.test.ts.
+ *
+ * Exported for that test only; `collectBodies` is the real entry point.
  */
-class SunGrid {
+export class InfluenceIndex {
   private cells = new Map<string, SunPoint[]>();
-  // Cell size 2*SUN_RADIUS means the 3x3 block around a point always covers the
-  // full radius, so no candidate is ever missed.
+  private bases: BasePoint[];
+  // Cell size 2*SUN_RADIUS means the 3x3 block around a point always covers the full sun
+  // radius, so no sun candidate is ever missed. It says nothing about bases, which is
+  // precisely why they are not in here.
   private static readonly CELL = SUN_RADIUS * 2;
 
-  constructor(suns: SunPoint[]) {
+  constructor(suns: SunPoint[], bases: BasePoint[]) {
     for (const s of suns) {
-      const key = SunGrid.key(s.x, s.y);
+      const key = InfluenceIndex.key(s.x, s.y);
       const cell = this.cells.get(key);
       if (cell) cell.push(s);
       else this.cells.set(key, [s]);
     }
+    this.bases = bases;
   }
 
   private static key(x: number, y: number): string {
-    return `${Math.floor(x / SunGrid.CELL)},${Math.floor(y / SunGrid.CELL)}`;
+    return `${Math.floor(x / InfluenceIndex.CELL)},${Math.floor(y / InfluenceIndex.CELL)}`;
   }
 
-  hasWithinRadius(x: number, y: number): boolean {
-    const cx = Math.floor(x / SunGrid.CELL);
-    const cy = Math.floor(y / SunGrid.CELL);
+  covers(x: number, y: number): boolean {
+    const cx = Math.floor(x / InfluenceIndex.CELL);
+    const cy = Math.floor(y / InfluenceIndex.CELL);
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = -1; dy <= 1; dy++) {
         const cell = this.cells.get(`${cx + dx},${cy + dy}`);
@@ -97,6 +121,11 @@ class SunGrid {
           if (ex * ex + ey * ey <= SUN_RADIUS * SUN_RADIUS) return true;
         }
       }
+    }
+    for (const b of this.bases) {
+      const ex = b.x - x;
+      const ey = b.y - y;
+      if (ex * ex + ey * ey <= b.r2) return true;
     }
     return false;
   }
@@ -192,10 +221,24 @@ function collectPlanets(
   now: number,
   picked: PickedTarget
 ): BodyFacts[] {
-  // Always built, never gated on `needs`: friendly-sun proximity decides the
-  // production interval, so the probe count depends on it whether a filter asked
-  // for it or not.
-  const grid = new SunGrid(friendlySuns);
+  // Bases friendly to the caller, projecting the same gate a sun does out to their level.
+  // Walked here and not in `collectBodies` because only this subject reads them — the same
+  // reasoning that keeps the base and black-hole branches above the friendly-sun setup.
+  //
+  // `base` is subscribed whole (db.ts), so unlike the sun list this one is complete at every
+  // zoom and in every viewport: no ally's base is ever missed the way an off-screen ally sun
+  // can be. That makes this half of the preview strictly more accurate than the other.
+  const friendlyBases: BasePoint[] = [];
+  for (const base of conn.db.base.iter()) {
+    const hex = hexOfOrNull(base.ownerId);
+    if (!hex || !allyHexes.has(hex)) continue;
+    const r = baseRadius(base.level);
+    friendlyBases.push({ x: base.positionX, y: base.positionY, r2: r * r });
+  }
+
+  // Always built, never gated on `needs`: friendly influence decides the production
+  // interval, so the probe count depends on it whether a filter asked for it or not.
+  const grid = new InfluenceIndex(friendlySuns, friendlyBases);
 
   // Friendly suns bucketed by galaxy: "nearest friendly sun" never crosses a
   // galaxy border, because a cross-galaxy launch loses most of the swarm.
@@ -229,8 +272,8 @@ function collectPlanets(
     attackAuto.set(a.sourcePlanetId, { target, tier, threshold: a.threshold });
   }
 
-  // Construction shortens the production interval, but only inside a friendly
-  // sun's radius (mirror of `effective_interval_and_rate`).
+  // Construction shortens the production interval, but only inside a friendly sun's or
+  // base's radius (mirror of `effective_interval_and_rate`).
   let construction = 0; // shortens the production interval
   let conversion = 0; // sets the super-probe price
   let navigation = 0; // cuts what a crossing costs
@@ -246,7 +289,7 @@ function collectPlanets(
   const out: BodyFacts[] = [];
   for (const p of conn.db.planet.iter()) {
     if (hexOfOrNull(p.ownerId) !== myIdentity) continue;
-    const nearSun = grid.hasWithinRadius(p.positionX, p.positionY);
+    const nearSun = grid.covers(p.positionX, p.positionY);
     const interval = nearSun ? constructionInterval(construction) : PRODUCTION_INTERVAL_MS;
     const elapsed = Math.max(0, now - Number(p.lastUpdateTick.toMillis()));
     const rate = productionPerTick(p.level);

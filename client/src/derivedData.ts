@@ -1,13 +1,18 @@
 // The derived aggregates the canvas draws from, and the tech bonuses read off them.
 //
 // A planet's production and swarm speed both depend on whether it sits inside the radius
-// of a sun friendly to its owner, and that predicate needs three things at once: who owns
-// the sun, whether that owner is a clan-mate of the planet's owner, and the distance. It
-// was written out three times in GameCanvas and re-derived from scratch a fourth time in
-// PlanetMenus, straight off the `sun` and `clan_member` tables. The copies had already
-// drifted on the Construction coefficient. This module is the one implementation; the
-// Command Center keeps its own `SunGrid` in commandCenterFacts.ts, which indexes a
-// different set of suns for a different access pattern.
+// of a sun OR A BASE friendly to its owner, and that predicate needs three things at once:
+// who owns the body, whether that owner is a clan-mate of the planet's owner, and the
+// distance. It was written out three times in GameCanvas and re-derived from scratch a
+// fourth time in PlanetMenus, straight off the `sun` and `clan_member` tables. The copies
+// had already drifted on the Construction coefficient. This module is the one
+// implementation; the Command Center keeps its own `InfluenceIndex` in
+// commandCenterFacts.ts, which indexes a different set of sources for a different access
+// pattern.
+//
+// Suns and bases share one list (`clanInfluence`/`soloInfluence`) rather than two, because
+// the server asks one question (`pos_near_friendly_sun`) and every tech inherits the
+// answer — a client that kept them apart would have two chances to disagree with it.
 import { DbConnection } from "./generated";
 import type { Identity } from "spacetimedb";
 import type { Base, BlackHole, Meteorite } from "./generated/types";
@@ -16,6 +21,7 @@ import {
   SUN_RADIUS,
   UNREACHABLE_LOSS_PCT,
   baseDrain,
+  baseRadius,
   baseUpkeepPerTick,
   constructionInterval,
   productionPerTick,
@@ -53,14 +59,14 @@ export interface PlayerData {
  * rebuilt whenever a body row changes — which under normal server tick churn is
  * many times per second — so everything here is a single linear pass.
  *
- * `clanSuns`/`soloSuns` also depend on clan membership, so a `clan_member` change
+ * `clanInfluence`/`soloInfluence` also depend on clan membership, so a `clan_member` change
  * invalidates this section too. That is rare compared to planet churn.
  */
 export interface BodyData {
-  /** clan id -> positions of suns owned by that clan */
-  clanSuns: Map<number, Array<{ x: number; y: number }>>;
-  /** owner hex -> positions of suns owned by clan-less ("solo") players */
-  soloSuns: Map<string, Array<{ x: number; y: number }>>;
+  /** clan id -> the influence circles that clan's members project */
+  clanInfluence: Map<number, InfluenceCircle[]>;
+  /** owner hex -> the same, for clan-less ("solo") players */
+  soloInfluence: Map<string, InfluenceCircle[]>;
   /** "posX,posY" -> planet owner hex (null if unowned). For zoomed-out maps. */
   planetOwnerHexByPos: Map<string, string | null>;
   /** planet id -> grid position, level, galaxy and owner. Replaces the SDK's O(n) `find()`.
@@ -81,8 +87,9 @@ export interface BodyData {
    * "posX,posY" -> base, and base id -> base. Bases are subscribed whole, so both maps are
    * complete regardless of which chunks the viewport holds.
    *
-   * A base is NOT a planet row: its garrison is in super-probes, it belongs to no galaxy,
-   * and no tech applies to it. Nothing that walks `planet` will find one.
+   * A base is NOT a planet row: its garrison is in super-probes and it belongs to no
+   * galaxy. No tech applies TO a base, but an owned one GRANTS a gate to what stands around
+   * it — see `clanInfluence`/`soloInfluence`. Nothing that walks `planet` will find one.
    */
   baseByPos: Map<string, Base>;
   baseById: Map<bigint, Base>;
@@ -95,6 +102,21 @@ export interface BodyData {
 
 /** The two sections together, as the draw passes and input handlers consume them. */
 export type DerivedData = PlayerData & BodyData;
+
+/**
+ * One circle that opens the tech gate: a sun at SUN_RADIUS, or a base at `baseRadius(level)`.
+ *
+ * Carrying the radius per entry rather than implying a shared one is the whole reason suns
+ * and bases share one list. The two sources are indistinguishable once they are in here,
+ * which is exactly the server's rule — `pos_near_friendly_sun` asks one question and all
+ * nine techs inherit the answer.
+ */
+export interface InfluenceCircle {
+  x: number;
+  y: number;
+  /** Pre-squared, because the only thing that ever reads it is a squared-distance compare. */
+  r2: number;
+}
 
 /** The tech levels a preview can need for any player, mine or someone else's. */
 export interface TechLevels {
@@ -151,28 +173,35 @@ export function buildPlayerData(conn: DbConnection, myIdentity: string): PlayerD
 }
 
 export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData {
-  // Friendly suns: grouped per clan for clan members, and per owner for
-  // clan-less players (so soloists still benefit from their own suns).
-  const clanSuns = new Map<number, Array<{ x: number; y: number }>>();
-  const soloSuns = new Map<string, Array<{ x: number; y: number }>>();
+  // Friendly influence: the circles inside which a tech bonus applies, grouped per clan for
+  // clan members and per owner for clan-less players (so soloists still benefit from their
+  // own). Suns and bases go in the same list on purpose — the server asks one question
+  // (`pos_near_friendly_sun`) and every tech inherits the answer, so a client that kept them
+  // apart would have two chances to disagree with it.
+  const clanInfluence = new Map<number, InfluenceCircle[]>();
+  const soloInfluence = new Map<string, InfluenceCircle[]>();
+  const addInfluence = (ownerHex: string, c: InfluenceCircle) => {
+    const clanId = players.playerClanMap.get(ownerHex);
+    if (clanId !== undefined) {
+      const arr = clanInfluence.get(clanId) || [];
+      arr.push(c);
+      clanInfluence.set(clanId, arr);
+    } else {
+      const arr = soloInfluence.get(ownerHex) || [];
+      arr.push(c);
+      soloInfluence.set(ownerHex, arr);
+    }
+  };
+
   const sunOwnerHexByPos = new Map<string, string | null>();
   const sunById = new Map<bigint, { x: number; y: number; ownerHex: string | null; galaxyId: bigint }>();
+  const SUN_R2 = SUN_RADIUS * SUN_RADIUS;
   for (const sun of conn.db.sun2.iter()) {
     const sunOwnerHex = hexOfOrNull(sun.ownerId);
     sunOwnerHexByPos.set(`${sun.positionX},${sun.positionY}`, sunOwnerHex);
     sunById.set(sun.sunId, { x: sun.positionX, y: sun.positionY, ownerHex: sunOwnerHex, galaxyId: sun.galaxyId });
     if (!sun.ownerId) continue;
-    const ownerHex = hexOf(sun.ownerId);
-    const sunOwnerClan = players.playerClanMap.get(ownerHex);
-    if (sunOwnerClan !== undefined) {
-      const arr = clanSuns.get(sunOwnerClan) || [];
-      arr.push({ x: sun.positionX, y: sun.positionY });
-      clanSuns.set(sunOwnerClan, arr);
-    } else {
-      const arr = soloSuns.get(ownerHex) || [];
-      arr.push({ x: sun.positionX, y: sun.positionY });
-      soloSuns.set(ownerHex, arr);
-    }
+    addInfluence(hexOf(sun.ownerId), { x: sun.positionX, y: sun.positionY, r2: SUN_R2 });
   }
 
   // Position/owner lookup maps used by the zoomed-out strategic/logistics views
@@ -200,6 +229,11 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
   for (const b of conn.db.base.iter()) {
     baseByPos.set(`${b.positionX},${b.positionY}`, b);
     baseById.set(b.baseId, b);
+    // A base projects the same gate a sun does, out to its level. A NEUTRAL one projects
+    // nothing, exactly like a neutral sun: there is no owner to be friendly to.
+    if (!b.ownerId) continue;
+    const r = baseRadius(b.level);
+    addInfluence(hexOf(b.ownerId), { x: b.positionX, y: b.positionY, r2: r * r });
   }
 
   const blackHoleById = new Map<bigint, BlackHole>();
@@ -208,7 +242,7 @@ export function buildBodyData(conn: DbConnection, players: PlayerData): BodyData
   }
 
   return {
-    clanSuns, soloSuns, planetOwnerHexByPos, planetById,
+    clanInfluence, soloInfluence, planetOwnerHexByPos, planetById,
     sunOwnerHexByPos, sunById, meteoriteById, meteoriteByPos, baseByPos, baseById, blackHoleById,
   };
 }
@@ -236,30 +270,38 @@ export interface BaseLike {
 }
 
 /**
- * Friendly suns whose radius confers a tech bonus to a planet owned by `ownerHex`.
- * Clan members share their clan's suns; clan-less players use their own suns.
+ * The circles that confer a tech bonus on a body owned by `ownerHex`: friendly suns and
+ * friendly bases together. Clan members share their clan's; clan-less players use their own.
  */
-export function friendlySunsForOwner(
+export function friendlyInfluenceForOwner(
   derived: DerivedData,
   ownerHex: string,
-): Array<{ x: number; y: number }> | undefined {
+): InfluenceCircle[] | undefined {
   const clanId = derived.playerClanMap.get(ownerHex);
-  if (clanId !== undefined) return derived.clanSuns.get(clanId);
-  return derived.soloSuns.get(ownerHex);
+  if (clanId !== undefined) return derived.clanInfluence.get(clanId);
+  return derived.soloInfluence.get(ownerHex);
 }
 
 /**
- * Whether (x, y) sits inside the radius of a sun friendly to `ownerHex`. The single
- * gate on every tech bonus: outside a friendly sun's radius no upgrade does anything,
- * which is what the server's `pos_near_friendly_sun` enforces.
+ * Whether (x, y) sits inside the radius of a sun or a base friendly to `ownerHex`. The
+ * single gate on every tech bonus: outside one, no upgrade does anything — which is what
+ * the server's `pos_near_friendly_sun` enforces for all nine techs at once.
+ *
+ * A boolean, not a count, and that is the mechanic and not an optimisation: the bonus does
+ * NOT stack. A planet covered by a sun and two level-10 bases gets exactly what one circle
+ * gives it. Returning early on the first hit is what makes that true by construction.
+ *
+ * The name still says "sun" because the server's predicate does, and because the Command
+ * Center's `near_friendly_sun` filter is pinned on the wire at id 18 (shared/balance.json).
+ * Read it as "near friendly influence"; a base inside its radius is a sun for this purpose.
  */
 export function nearFriendlySun(derived: DerivedData, ownerHex: string, x: number, y: number): boolean {
-  const suns = friendlySunsForOwner(derived, ownerHex);
-  if (!suns) return false;
-  for (const s of suns) {
-    const dx = x - s.x;
-    const dy = y - s.y;
-    if (dx * dx + dy * dy <= SUN_RADIUS * SUN_RADIUS) return true;
+  const circles = friendlyInfluenceForOwner(derived, ownerHex);
+  if (!circles) return false;
+  for (const c of circles) {
+    const dx = x - c.x;
+    const dy = y - c.y;
+    if (dx * dx + dy * dy <= c.r2) return true;
   }
   return false;
 }

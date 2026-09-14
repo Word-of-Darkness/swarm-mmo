@@ -87,6 +87,7 @@ export {
   TECH_SALVAGE_PER_LEVEL,
   BASE_ENERGY_PER_LEVEL,
   BASE_NEUTRAL_GARRISON,
+  BASE_RADIUS_PER_LEVEL,
   BASE_UPGRADE_COST_PER_LEVEL,
   TECH_TERRAFORMING_PER_LEVEL,
   TECH_TOUGHNESS_PER_LEVEL,
@@ -101,6 +102,7 @@ import {
   // Used by the helpers below, so imported as well as re-exported above: the block at the
   // top of this file is `export ... from`, which does not bind the names locally.
   BASE_ENERGY_PER_LEVEL,
+  BASE_RADIUS_PER_LEVEL,
   BASE_UPGRADE_COST_PER_LEVEL,
   BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
   BLACK_HOLE_CONSUMPTION_START_PER_DAY,
@@ -651,9 +653,27 @@ export function baseEnergyPerTick(level: number): number {
 }
 
 // Super-probes to take a base FROM `level` to the next: 100·L², in super-probes. Mirror of
-// server `base_upgrade_cost`. No Terraforming discount: no tech applies to a base.
+// server `base_upgrade_cost`. No Terraforming discount: no tech applies TO a base, only
+// FROM one (see `baseRadius`).
 export function baseUpgradeCost(level: number): number {
   return BASE_UPGRADE_COST_PER_LEVEL * level * level;
+}
+
+/**
+ * How far a base's influence reaches, in grid units: its level times
+ * BASE_RADIUS_PER_LEVEL, so 1 at level 1 and MAX_LEVEL at the top — a quarter further than
+ * a sun's SUN_RADIUS of 8. Mirror of server `base_radius`.
+ *
+ * Inside it a base does exactly what a sun does: it opens the tech gate for bodies owned by
+ * the base's owner or a clan ally, and nothing else. The bonus never stacks — a body
+ * covered by a sun and two bases gets what one circle gives it — which is why the predicate
+ * that reads this returns a boolean and not a count (see `nearFriendlySun` in
+ * derivedData.ts).
+ *
+ * An unowned base projects nothing, the same way an unowned sun does.
+ */
+export function baseRadius(level: number): number {
+  return Math.min(level, MAX_LEVEL) * BASE_RADIUS_PER_LEVEL;
 }
 
 /**
