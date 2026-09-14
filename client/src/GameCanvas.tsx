@@ -56,6 +56,7 @@ import {
   BLACK_HOLE_CONSUMPTION_DOUBLING_HOURS,
   type StrategicRelation,
   SUN_RADIUS,
+  baseRadius,
   withAlpha,
   GALAXY_ENTITY_MIN_PX,
   zoomedOutBodySize,
@@ -2478,7 +2479,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return (myClanId !== undefined && ownerClan === myClanId) ? "ally" : "enemy";
       };
 
-      // Draw sun background layer: single semi-transparent filled circle showing influence radius.
+      // Influence discs: the tinted circle that says "tech applies here". Suns and bases in
+      // one pass, because the gate they open is one gate (`nearFriendlySun`) — and because
+      // the bonus does not stack, so two overlapping circles must not paint twice as dark as
+      // one. Batched per owner colour into a single Path2D and filled once: nonzero winding
+      // unions an owner's circles, so their sun and their own base overlapping reads exactly
+      // like either alone. Two different owners still layer, which is right — that is two
+      // players' ground, not one bonus twice.
+      //
+      // Suns used to fill one at a time, which was safe only because SUN_MIN_SEPARATION
+      // keeps two sun discs apart. A base can sit anywhere, including inside a sun's radius.
       //
       // The sun body pass further down needs exactly the same culled set with the same
       // owner resolution, so collect it once here instead of walking the table twice.
@@ -2488,6 +2498,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         sun: Sun; px: number; py: number; ownerHex: string; isMine: boolean; sunColor: string;
       }> = [];
       if (!isZoomedOut) {
+        const discs = new Map<string, Path2D>();
+        const addDisc = (px: number, py: number, rPx: number, color: string) => {
+          let path = discs.get(color);
+          if (!path) { path = new Path2D(); discs.set(color, path); }
+          // `arc` draws a line from the current point to its start, so without this the
+          // circles would be chained into one blob by their connecting chords.
+          path.moveTo(px + rPx, py);
+          path.arc(px, py, rPx, 0, Math.PI * 2);
+        };
+
         const radiusPx = SUN_RADIUS * GRID_UNIT;
         for (const sun of conn.db.sun2.iter()) {
           const px = sun.positionX * GRID_UNIT;
@@ -2501,15 +2521,33 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const isMine = identityIs(sun.ownerId, myIdentityKey);
           const sunColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : "#b0b0c0";
           visibleSuns.push({ sun, px, py, ownerHex, isMine, sunColor });
-
-          ctx.save();
-          ctx.globalAlpha = 0.11;
-          ctx.fillStyle = sunColor;
-          ctx.beginPath();
-          ctx.arc(px, py, radiusPx, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          addDisc(px, py, radiusPx, sunColor);
         }
+
+        // A base opens the same gate inside `baseRadius(level)` grid units, so it draws the
+        // same disc at the same weight. Its own radius per body, not a shared constant: a
+        // level-1 base reaches one cell and a level-10 base reaches further than a sun does.
+        for (const base of conn.db.base.iter()) {
+          const rPx = baseRadius(base.level) * GRID_UNIT;
+          const px = base.positionX * GRID_UNIT;
+          const py = base.positionY * GRID_UNIT;
+          if (px - rPx > right || px + rPx < left || py - rPx > bottom || py + rPx < top) continue;
+
+          const isOwned = base.ownerId != null;
+          const ownerHex = isOwned ? hexOf(base.ownerId!) : "";
+          const color = identityIs(base.ownerId, myIdentityKey)
+            ? myColor
+            : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : "#b0b0c0";
+          addDisc(px, py, rPx, color);
+        }
+
+        ctx.save();
+        ctx.globalAlpha = 0.11;
+        for (const [color, path] of discs) {
+          ctx.fillStyle = color;
+          ctx.fill(path);
+        }
+        ctx.restore();
       }
 
       // Square size for suns (and black holes) in the zoomed-out map. Shared with
