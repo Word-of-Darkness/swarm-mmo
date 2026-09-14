@@ -10,7 +10,7 @@
 import { expect, type Page } from "@playwright/test";
 import { callAsOwner, callAsPlayer, querySql } from "./test-utils";
 import { col, execSql, querySqlAsOwner, UNOWNED_KEY } from "./db";
-import { GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, SUN_RADIUS } from "../../src/constants";
+import { GALAXY_RADIUS, GALAXY_SPAWN_MIN_RADIUS_FRAC, SUN_RADIUS, baseRadius, baseUpgradeCost } from "../../src/constants";
 import { techPrerequisites } from "../../src/techTree";
 
 /** Radius from a galaxy's centre at which the swarm-speed ramp is flat at its rim value. */
@@ -231,6 +231,96 @@ export async function parkPlanetAtSun(
     `UPDATE planet SET position_x = ${sun.x + offset}, position_y = ${sun.y} ` +
       `WHERE planet_id = ${planetId}`
   );
+}
+
+/**
+ * The first cell at or right of `(hx, hy)` holding no planet, sun or base.
+ *
+ * Shared with base-building.spec.ts, which originally defined this: a base test needs an
+ * empty cell to raise on, and a tech test parks a base beside a planet rather than moving
+ * the planet, so both need the same "walk right until nothing is there" search.
+ */
+export async function freeCellNear(hx: number, hy: number): Promise<number> {
+  for (let x = hx + 1; x < hx + 40; x++) {
+    const taken =
+      (await querySql(`SELECT planet_id FROM planet WHERE position_x = ${x} AND position_y = ${hy}`)).length +
+      (await querySql(`SELECT sun_id FROM sun2 WHERE position_x = ${x} AND position_y = ${hy}`)).length +
+      (await querySql(`SELECT base_id FROM base WHERE position_x = ${x} AND position_y = ${hy}`)).length;
+    if (taken === 0) return x;
+  }
+  throw new Error("no free cell near home");
+}
+
+/** A base a test has taken over, and the geometry the assertions around it depend on. */
+export interface ParkedBase {
+  baseId: number;
+  x: number;
+  y: number;
+  /** Its influence radius is this, in grid units (`baseRadius`). */
+  level: number;
+}
+
+/**
+ * Raise a base on `(x, y)`, hand it to `identity` and take it to `level`.
+ *
+ * Three reducers and not one, because each stage is a different limitation. `raise_base` is
+ * the only way a cell becomes a base at all, and it produces a NEUTRAL one. Ownership cannot
+ * be written over SQL — `Base.owner_id` is an `Option<Identity>`, the same limitation
+ * `grant_sun` exists for — so the capture goes through `grant_base`, which routes the real
+ * combat path rather than writing the row. The levels are then bought with `upgrade_base`,
+ * which spends the base's OWN garrison at 100*L^2 super-probes a level, so the grant has to
+ * cover the whole climb plus the upkeep it burns while the test runs.
+ *
+ * The caller may hold only ONE unclaimed base at a time (`raise_base_as`), so a test raising
+ * a second one must have granted the first away already.
+ */
+export async function grantBaseAt(
+  page: Page,
+  identity: string,
+  x: number,
+  y: number,
+  level = 1
+): Promise<ParkedBase> {
+  expect(Math.min(x, y), "the SQL endpoint refuses a negative literal in a SET").toBeGreaterThan(0);
+  expect(await callAsPlayer(page, "raise_base", [x, y]), "raise_base").toBe("");
+  const raised = await querySql(
+    `SELECT base_id FROM base WHERE position_x = ${x} AND position_y = ${y}`
+  );
+  expect(raised.length, "raise_base reported success but added no row").toBe(1);
+  const baseId = Number(col(raised[0], "base_id", 0));
+
+  // The climb, plus a generous float for the per-minute upkeep the base burns meanwhile.
+  let climb = 0;
+  for (let l = 1; l < level; l++) climb += baseUpgradeCost(l);
+  expect(await callAsOwner("grant_base", [baseId, identity, climb + 100_000]), "grant_base").toBe("");
+
+  for (let l = 1; l < level; l++) {
+    expect(await callAsPlayer(page, "upgrade_base", [baseId]), `upgrade_base to ${l + 1}`).toBe("");
+  }
+  await expect
+    .poll(async () => {
+      const rows = await querySql(`SELECT level FROM base WHERE base_id = ${baseId}`);
+      return rows.length ? Number(col(rows[0], "level", 0)) : 0;
+    }, { timeout: 15000 })
+    .toBe(level);
+  return { baseId, x, y, level };
+}
+
+/**
+ * Assert a planet sits inside a base's radius, which is what opens the tech gate for it.
+ *
+ * Deliberately NOT a move. `parkPlanetAtSun` moves the planet because generation puts suns
+ * where it likes; a base goes wherever the test raises it, so the cell is chosen near the
+ * planet instead and the planet never leaves the viewport subscription it arrived in.
+ */
+export function expectPlanetInBaseRadius(
+  planet: { x: number; y: number },
+  base: ParkedBase
+): void {
+  expect(
+    Math.hypot(base.x - planet.x, base.y - planet.y),
+    `planet is outside a level-${base.level} base's radius`
+  ).toBeLessThanOrEqual(baseRadius(base.level));
 }
 
 /** A swarm in flight, as the assertions need it. */

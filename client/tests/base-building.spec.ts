@@ -2,7 +2,8 @@ import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, callAsPlayer, focusPlayer, querySql, execSql } from "./helpers/test-utils";
 import { col, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
 import { BASE_NEUTRAL_GARRISON, SUPERPROBE_COST } from "../src/balance.generated";
-import { baseUpgradeCost, GRID_UNIT } from "../src/constants";
+import { baseRadius, baseUpgradeCost, GRID_UNIT } from "../src/constants";
+import { freeCellNear } from "./helpers/tech";
 
 /**
  * Bases: the one body a player builds rather than finds.
@@ -41,18 +42,6 @@ const level = (r: unknown) => Number(col(r, "level", 3));
 const RUN_OFFSET = Math.floor(Math.random() * 100000) * 20;
 function deepSpaceCell(n: number) {
   return { x: 900000 + RUN_OFFSET + n * 5, y: 900000 };
-}
-
-/** The first cell at or right of `(hx, hy)` holding no planet, sun or base. */
-async function freeCellNear(hx: number, hy: number): Promise<number> {
-  for (let x = hx + 1; x < hx + 40; x++) {
-    const taken =
-      (await querySql(`SELECT planet_id FROM planet WHERE position_x = ${x} AND position_y = ${hy}`)).length +
-      (await querySql(`SELECT sun_id FROM sun2 WHERE position_x = ${x} AND position_y = ${hy}`)).length +
-      (await querySql(`SELECT base_id FROM base WHERE position_x = ${x} AND position_y = ${hy}`)).length;
-    if (taken === 0) return x;
-  }
-  throw new Error("no free cell near home");
 }
 
 /**
@@ -293,16 +282,43 @@ test.describe("Bases", () => {
       .toBe(1);
   });
 
-  test("planets are unaffected: production and upgrade cost are unchanged", async ({ page }) => {
-    // The regression that matters. Bases got their own table precisely so the shared
-    // production path never moved; if a planet's numbers shifted, that decision failed.
+  test("a planet out of range of every base is unaffected: production and upgrade cost are unchanged", async ({ page }) => {
+    // Bases have their own table, their own upkeep path, and no tech applies to a base
+    // itself. That leaves exactly one way a base can reach a planet at all: an OWNED base
+    // grants the same tech gate a sun does, inside `baseRadius(level)` (see
+    // z-tech-base-radius.spec.ts, which proves that half). This test is the other half: a
+    // planet outside every base's radius must be untouched.
     await enterGame(page, { freshIdentity: true });
     const me = await identityOf(page);
     const rows = await querySql(
-      `SELECT planet_id, level, probe_count FROM planet WHERE owner_key = 0x${me}`,
+      `SELECT planet_id, position_x, position_y, level, probe_count FROM planet WHERE owner_key = 0x${me}`,
     );
     expect(rows.length).toBeGreaterThan(0);
     const planetId = Number(col(rows[0], "planet_id", 0));
+    const px = Number(col(rows[0], "position_x", 1));
+    const py = Number(col(rows[0], "position_y", 2));
+
+    // The premise, asserted rather than assumed: if a base happened to be in range, the
+    // rest of this test would still pass trivially (a fresh identity's Terraforming is 0,
+    // so the discount is 0% either way), which would make it pass for the wrong reason.
+    // Bounded to a box around the planet (a base's widest possible radius is MAX_LEVEL, 10
+    // grid units) rather than scanning the whole shared world's base table.
+    const BOX = 20;
+    const nearby = await querySql(
+      `SELECT position_x, position_y, level FROM base ` +
+        `WHERE position_x >= ${px - BOX} AND position_x <= ${px + BOX} ` +
+        `AND position_y >= ${py - BOX} AND position_y <= ${py + BOX}`,
+    );
+    for (const r of nearby) {
+      const bx = Number(col(r, "position_x", 0));
+      const by = Number(col(r, "position_y", 1));
+      const lvl = Number(col(r, "level", 2));
+      expect(
+        Math.hypot(bx - px, by - py),
+        "a base is in range; this planet is not a control",
+      ).toBeGreaterThan(baseRadius(lvl));
+    }
+
     expect(await execSql(`UPDATE planet SET probe_count = 100, level = 1 WHERE planet_id = ${planetId}`)).toBe(true);
 
     // 100 probes is exactly one level at level 1, and it must still buy exactly one.
