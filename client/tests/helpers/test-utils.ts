@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import net from "net";
 import os from "os";
 import fs from "fs";
+import { commandOf, OWN_PROCESS, reclaimPort } from "./port-owner";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -122,20 +123,48 @@ export async function resetModuleState() {
 }
 
 /**
- * Republish an empty module onto the SpacetimeDB process that is already running, and wait
- * for Express to reconnect and for the galaxy to regenerate.
+ * Publish an empty module onto the SpacetimeDB process already listening on
+ * `TEST_SPACETIMEDB_PORT`, destroying and recreating the database under its current signing
+ * key.
  *
- * `--delete-data=always` destroys and recreates the database under the same signing key, so
- * nothing downstream of the key needs redoing. Measured reliably fast (under a second, with
- * or without concurrent SQL traffic) against the 2.8.3 CLI; if that regresses, this throws
- * and `resetModuleState` falls back to the slow path rather than hanging a spec.
+ * `--delete-data=always` is what makes this in-place: nothing downstream of the signing key
+ * needs redoing. Measured reliably fast (under a second, with or without concurrent SQL
+ * traffic) against the 2.8.3 CLI.
+ *
+ * Shared by two callers that both need exactly this and nothing more: `resetInPlace` below
+ * (mid-run resets, where the caller also waits for Express to reconnect), and `globalSetup`'s
+ * startup reuse path (where there is no Express yet to reconnect).
  */
-async function resetInPlace(): Promise<void> {
+export function publishDeleteData(): void {
   execSync(
     `${SPACETIME_BIN} publish ${TEST_DB_NAME} --server http://127.0.0.1:${TEST_SPACETIMEDB_PORT} ` +
     `--bin-path "${WASM_PATH}" --delete-data=always -y`,
     { stdio: "pipe", timeout: 15000 }
   );
+}
+
+/**
+ * Mint a fresh server-issued identity against the SpacetimeDB instance already listening on
+ * `TEST_SPACETIMEDB_PORT`.
+ *
+ * Needed whenever the CLI's cached login token does not verify against that instance: a
+ * freshly spawned instance mints a new signing key (see `resetModuleStateFullRestart`), and a
+ * reused instance from outside this run may be signed by an identity the CLI never logged
+ * into at all (see `globalSetup`'s reuse path).
+ */
+export function loginToTestInstance(): void {
+  execSync(
+    `${SPACETIME_BIN} login --server-issued-login http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
+    { stdio: "pipe", timeout: 30000 }
+  );
+}
+
+/**
+ * Republish an empty module onto the SpacetimeDB process that is already running, and wait
+ * for Express to reconnect and for the galaxy to regenerate.
+ */
+async function resetInPlace(): Promise<void> {
+  publishDeleteData();
 
   // Independent conditions racing the same clock: the galaxy starts generating in bands the
   // moment the publish above creates it, at the same time Express's socket is dropping and
@@ -184,13 +213,28 @@ async function waitForServiceReconnect(timeout = 10000): Promise<void> {
  * the in-place reset, because a new process mints a new signing key, invalidating every
  * cached token — but that also makes it the more defensive option when something about the
  * in-place path is misbehaving.
+ *
+ * Refuses outright if `globalSetup` reused an instance it did not start
+ * (`spacetimedbOwned: false`, see its reuse path): killing and wiping the data dir of a
+ * SpacetimeDB nobody here started is exactly the hazard this whole module exists to avoid,
+ * same as never SIGKILLing a foreign process holding a test port.
  */
 export async function resetModuleStateFullRestart() {
   // Read current PIDs
   const pids = JSON.parse(fs.readFileSync(PID_FILE, "utf-8"));
 
+  if (pids.spacetimedbOwned === false) {
+    throw new Error(
+      "resetModuleState's in-place reset failed, and the SpacetimeDB instance on " +
+      `${TEST_SPACETIMEDB_PORT} was reused from outside this run rather than started by it ` +
+      "(see globalSetup's reuse path). The full-restart fallback only knows how to replace " +
+      "an instance it started itself, so it refuses rather than kill or wipe someone else's " +
+      "server. Restart the suite; if this keeps happening, stop the external instance first."
+    );
+  }
+
   // Kill SpacetimeDB process
-  killIfStillOurs(pids.spacetimedb, /spacetime/);
+  killIfStillOurs(pids.spacetimedb, OWN_PROCESS.spacetimedb);
 
   // Wait for port to be free
   await new Promise((r) => setTimeout(r, 500));
@@ -209,8 +253,10 @@ export async function resetModuleStateFullRestart() {
   );
   spacetimeProcess.unref();
 
-  // Update PID file
+  // Update PID file. Always owned: this branch only ever runs after spawning a fresh
+  // instance itself.
   pids.spacetimedb = spacetimeProcess.pid;
+  pids.spacetimedbOwned = true;
   fs.writeFileSync(PID_FILE, JSON.stringify(pids));
 
   // Wait for SpacetimeDB to be ready
@@ -220,10 +266,7 @@ export async function resetModuleStateFullRestart() {
   // cached for the killed instance no longer verifies ("401 Unauthorized:
   // TokenError(InvalidSignature)" on the pre-publish check). Mint a new
   // server-issued identity against this instance before publishing.
-  execSync(
-    `${SPACETIME_BIN} login --server-issued-login http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
-    { stdio: "pipe", timeout: 30000 }
-  );
+  loginToTestInstance();
 
   // Publish module fresh (no -c needed since it's a new instance)
   execSync(
@@ -242,8 +285,13 @@ export async function resetModuleStateFullRestart() {
   await waitForSpawnableWorld();
 }
 
-/** Read the CLI's current login token and publish it to the shared token file. */
-function captureOwnerToken(): string {
+/**
+ * Read the CLI's current login token and publish it to the shared token file.
+ *
+ * Exported so `globalSetup` can capture the token the same way regardless of whether it
+ * spawned a fresh SpacetimeDB instance or reused one already running.
+ */
+export function captureOwnerToken(): string {
   const loginOut = execSync(`${SPACETIME_BIN} login show --token`, { encoding: "utf-8" });
   const match = loginOut.match(/is\s+(ey[A-Za-z0-9_\-.]+)/);
   const token = match ? match[1] : (process.env.SPACETIMEDB_TOKEN || "test-service-token");
@@ -293,16 +341,15 @@ function waitForPortFree(port: number, timeout = 15000): Promise<void> {
  * from a previous run.
  */
 async function restartExpress(pids: { express?: number; [k: string]: unknown }, ownerToken: string) {
-  killIfStillOurs(pids.express as number | undefined, /dist-server\/server\.js/);
-  try {
-    // `-sTCP:LISTEN` is load-bearing: without it `lsof -ti` also lists every process holding
-    // an ESTABLISHED socket on this port, which includes the Playwright worker itself —
-    // `apiCall`/`querySql` use `fetch`, and Node keeps those connections alive between specs.
-    // The sweep then `kill -9`s the worker, surfacing as
-    // "worker process exited unexpectedly (code=null, signal=SIGKILL)" with no failed
-    // assertion. That was the real cause of the flaky first-test-after-reset failures.
-    execSync(`lsof -ti :${TEST_EXPRESS_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" });
-  } catch { /* nothing listening */ }
+  killIfStillOurs(pids.express as number | undefined, OWN_PROCESS.express);
+  // `-sTCP:LISTEN` is load-bearing: without it the sweep also lists every process holding an
+  // ESTABLISHED socket on this port, which includes the Playwright worker itself —
+  // `apiCall`/`querySql` use `fetch`, and Node keeps those connections alive between specs.
+  // Killing the worker surfaces as "worker process exited unexpectedly (code=null,
+  // signal=SIGKILL)" with no failed assertion; that was the real cause of the flaky
+  // first-test-after-reset failures. `reclaimPort` also refuses to kill anything that is not
+  // recognizably ours — see its doc comment for why that matters on this exact port.
+  reclaimPort(TEST_EXPRESS_PORT, OWN_PROCESS.express, "express");
   await waitForPortFree(TEST_EXPRESS_PORT);
 
   const clientDir = resolve(__dirname, "../..");
@@ -725,23 +772,25 @@ export async function runMigrations(): Promise<boolean> {
  * as `worker process exited unexpectedly (code=null, signal=SIGKILL)` on the first test of
  * whichever spec reset the module, with no assertion failure anywhere. That was the flake.
  *
- * Matching on the command line keeps the kill to processes that really are ours, and the
- * self/parent check makes the harness incapable of taking itself down.
+ * Matching on the command line (via `commandOf`, shared with the port sweeps in
+ * `port-owner.ts`) keeps the kill to processes that really are ours, and the self/parent
+ * check makes the harness incapable of taking itself down.
+ *
+ * Exported for `globalTeardown`, which needs the exact same "only if it's still ours" check
+ * on the pids it read from `.e2e-pids.json`, including the SpacetimeDB pid it must NOT touch
+ * when that instance was reused rather than started (`spacetimedbOwned: false`).
  */
-function killIfStillOurs(pid: number | undefined, expected: RegExp): void {
+export function killIfStillOurs(
+  pid: number | undefined,
+  expected: RegExp,
+  signal: NodeJS.Signals = "SIGKILL",
+): void {
   if (!pid || pid === process.pid || pid === process.ppid) return;
-  let command: string;
-  try {
-    command = execSync(`ps -p ${pid} -o command=`, {
-      encoding: "utf-8",
-      stdio: ["pipe", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return; // No such process — it already exited.
-  }
+  const command = commandOf(pid);
+  if (command === null) return; // No such process — it already exited.
   if (!expected.test(command)) return; // pid was recycled; this is somebody else's process.
   try {
-    process.kill(pid, "SIGKILL");
+    process.kill(pid, signal);
   } catch { /* raced with its own exit */ }
 }
 

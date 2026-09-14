@@ -35,7 +35,7 @@ const analytics = (): Plugin => ({
 export default defineConfig({
   plugins: [react(), analytics()],
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'tests/helpers/**/*.test.ts'],
   },
   server: {
     proxy: {

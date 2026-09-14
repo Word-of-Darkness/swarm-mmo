@@ -1,6 +1,8 @@
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
+import { OWN_PROCESS } from "./helpers/port-owner";
+import { killIfStillOurs } from "./helpers/test-utils";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -13,29 +15,21 @@ async function globalTeardown() {
 
     if (pids.vite) {
       console.log("[e2e] Stopping Vite (pid:", pids.vite, ")");
-      try {
-        process.kill(pids.vite, "SIGTERM");
-      } catch {
-        // already dead
-      }
+      killIfStillOurs(pids.vite, OWN_PROCESS.vite, "SIGTERM");
     }
 
     if (pids.express) {
       console.log("[e2e] Stopping Express (pid:", pids.express, ")");
-      try {
-        process.kill(pids.express, "SIGTERM");
-      } catch {
-        // already dead
-      }
+      killIfStillOurs(pids.express, OWN_PROCESS.express, "SIGTERM");
     }
 
-    if (pids.spacetimedb) {
+    // Only stop SpacetimeDB if this run started it. `spacetimedbOwned: false` means
+    // globalSetup reused an instance that was already running (see its reuse path) — it
+    // belongs to whoever started it before this run and outlives this run, the same as any
+    // other process the suite did not start.
+    if (pids.spacetimedb && pids.spacetimedbOwned !== false) {
       console.log("[e2e] Stopping SpacetimeDB (pid:", pids.spacetimedb, ")");
-      try {
-        process.kill(pids.spacetimedb, "SIGTERM");
-      } catch {
-        // already dead
-      }
+      killIfStillOurs(pids.spacetimedb, OWN_PROCESS.spacetimedb, "SIGTERM");
     }
 
     fs.unlinkSync(pidsFile);

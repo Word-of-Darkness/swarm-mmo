@@ -7,11 +7,15 @@ import fs from "fs";
 import { config } from "dotenv";
 import {
   waitForSpawnableWorld,
+  publishDeleteData,
+  loginToTestInstance,
+  captureOwnerToken,
   E2E_STRIPE_SECRET_KEY,
   E2E_STRIPE_WEBHOOK_SECRET,
   E2E_VAPID_PUBLIC_KEY,
   E2E_VAPID_PRIVATE_KEY,
 } from "./helpers/test-utils";
+import { OWN_PROCESS, checkPortHolders, reclaimPort, commandOf } from "./helpers/port-owner";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -71,24 +75,35 @@ function waitForPort(port: number, timeout = 30000): Promise<void> {
   });
 }
 
-async function globalSetup() {
-  // Clean up any leftover test data dir
+/** Resolves once nothing is listening on `port`. Mirrors the one in test-utils. */
+function waitForPortFree(port: number, timeout = 15000): Promise<void> {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    const probe = () => {
+      const socket = net.createConnection({ port, host: "127.0.0.1" });
+      socket.on("connect", () => {
+        socket.destroy();
+        if (Date.now() - start > timeout) {
+          reject(new Error(`Timeout waiting for port ${port} to free up`));
+          return;
+        }
+        setTimeout(probe, 200);
+      });
+      socket.on("error", () => {
+        socket.destroy();
+        resolve();
+      });
+    };
+    probe();
+  });
+}
+
+/** Wipe `TEST_DATA_DIR` and spawn a brand new SpacetimeDB instance owned by this run. */
+async function spawnFreshSpacetimeDb(): Promise<void> {
   if (fs.existsSync(TEST_DATA_DIR)) {
     fs.rmSync(TEST_DATA_DIR, { recursive: true });
   }
   fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
-  fs.writeFileSync(SPACETIMEDB_LOG, "");
-
-  // Kill anything on test ports from previous runs
-  // `-sTCP:LISTEN` restricts the sweep to servers. A bare `lsof -ti` also matches clients
-  // holding an established socket, so it can kill unrelated processes that merely talked to
-  // these ports — see the same note in test-utils' restartExpress.
-  try { execSync(`lsof -ti :${TEST_SPACETIMEDB_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
-  try { execSync(`lsof -ti :${TEST_VITE_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
-  try { execSync(`lsof -ti :${TEST_EXPRESS_PORT} -sTCP:LISTEN | xargs kill -9`, { stdio: "pipe" }); } catch { /* no process on port */ }
-
-  console.log("[e2e] Building SpacetimeDB module...");
-  execSync(`${SPACETIME_BIN} build`, { cwd: SERVER_DIR, stdio: "pipe" });
 
   console.log("[e2e] Starting SpacetimeDB standalone on port", TEST_SPACETIMEDB_PORT);
   spacetimeProcess = spawn(
@@ -97,19 +112,13 @@ async function globalSetup() {
     { stdio: "pipe", detached: false }
   );
   drainToLog(spacetimeProcess);
-
-  // Store PID for teardown
   process.env.TEST_SPACETIMEDB_PID = String(spacetimeProcess.pid);
 
   await waitForPort(TEST_SPACETIMEDB_PORT);
   console.log("[e2e] SpacetimeDB is up");
 
-  // Generate a fresh identity for the in-memory test server
   console.log("[e2e] Generating identity for test server...");
-  execSync(
-    `${SPACETIME_BIN} login --server-issued-login http://127.0.0.1:${TEST_SPACETIMEDB_PORT}`,
-    { stdio: "pipe" }
-  );
+  loginToTestInstance();
 
   console.log("[e2e] Publishing module...");
   execSync(
@@ -117,16 +126,106 @@ async function globalSetup() {
     { stdio: "pipe" }
   );
   console.log("[e2e] Module published");
+}
+
+/**
+ * Publish onto a SpacetimeDB instance this run did not start, and decide whether it is
+ * reusable at all.
+ *
+ * Returns `"reused"` once the publish succeeds under some identity — the instance is now
+ * running our (empty) module and is safe to treat exactly like one we spawned ourselves,
+ * minus owning its lifecycle. Returns `"stale"` when the instance cannot be published to
+ * under any identity but its command line shows it is our own leftover from an earlier,
+ * improperly torn-down run (started with `--data-dir TEST_DATA_DIR`): the caller kills it and
+ * falls back to `spawnFreshSpacetimeDb`. Throws for anything else — an instance neither
+ * publishable nor recognizably ours must not be touched; see `port-owner.ts` for why.
+ */
+async function reuseSpacetimeDb(existingPid: number): Promise<"reused" | "stale"> {
+  console.log("[e2e] Reusing SpacetimeDB already listening on port", TEST_SPACETIMEDB_PORT);
+  try {
+    publishDeleteData();
+    return "reused";
+  } catch {
+    // The cached CLI identity may not own this instance's database (a fresh instance mints a
+    // new signing key, and a reused one may have been started by a different login
+    // altogether). Mint an identity against this instance and retry once before giving up.
+    try {
+      loginToTestInstance();
+      publishDeleteData();
+      return "reused";
+    } catch (err) {
+      const command = commandOf(existingPid);
+      if (command && command.includes(TEST_DATA_DIR)) {
+        console.warn(
+          `[e2e] Could not publish to the SpacetimeDB instance already on port ${TEST_SPACETIMEDB_PORT}; ` +
+          "it looks like a leftover from a previous run (same data dir). Replacing it."
+        );
+        return "stale";
+      }
+      throw new Error(
+        `A SpacetimeDB instance is already listening on ${TEST_SPACETIMEDB_PORT} (pid ${existingPid}) ` +
+        "and this suite could not publish to it:\n" +
+        `  ${command ?? "(process no longer exists)"}\n` +
+        `  ${err instanceof Error ? err.message : err}\n` +
+        "It was not started by this suite, so it will not be replaced automatically. " +
+        "Stop it, or free the port, and run again.",
+        { cause: err }
+      );
+    }
+  }
+}
+
+async function globalSetup() {
+  fs.writeFileSync(SPACETIMEDB_LOG, "");
+
+  console.log("[e2e] Building SpacetimeDB module...");
+  execSync(`${SPACETIME_BIN} build`, { cwd: SERVER_DIR, stdio: "pipe" });
+
+  // Clear leftover Vite/Express processes from a previous, improperly torn-down run. Guarded:
+  // a port held by something this suite did not start — Docker Desktop's backend has been
+  // seen squatting on these same ports — is never killed, only reported. See `port-owner.ts`.
+  reclaimPort(TEST_VITE_PORT, OWN_PROCESS.vite, "vite");
+  reclaimPort(TEST_EXPRESS_PORT, OWN_PROCESS.express, "express");
+
+  // SpacetimeDB gets different treatment: a leftover instance of ours is reused in place
+  // rather than killed and respawned, since none of the specs care about the server
+  // *process*, only about empty tables (see `resetModuleState` in test-utils.ts for the same
+  // reasoning applied mid-run). A foreign holder is still refused, never killed.
+  const spacetimeVerdict = checkPortHolders(TEST_SPACETIMEDB_PORT, OWN_PROCESS.spacetimedb, "spacetimedb");
+  let spacetimedbOwned: boolean;
+  let spacetimedbPid: number;
+
+  if (spacetimeVerdict.kill.length === 0) {
+    await spawnFreshSpacetimeDb();
+    spacetimedbOwned = true;
+    spacetimedbPid = spacetimeProcess!.pid!;
+  } else if (spacetimeVerdict.kill.length === 1) {
+    const existingPid = spacetimeVerdict.kill[0];
+    const outcome = await reuseSpacetimeDb(existingPid);
+    if (outcome === "reused") {
+      spacetimedbOwned = false;
+      spacetimedbPid = existingPid;
+    } else {
+      try { process.kill(existingPid, "SIGKILL"); } catch { /* raced with its own exit */ }
+      await waitForPortFree(TEST_SPACETIMEDB_PORT);
+      await spawnFreshSpacetimeDb();
+      spacetimedbOwned = true;
+      spacetimedbPid = spacetimeProcess!.pid!;
+    }
+  } else {
+    throw new Error(
+      `Port ${TEST_SPACETIMEDB_PORT} (spacetimedb) has more than one matching listener; ` +
+      "cannot decide which to reuse. Free the port manually and run again."
+    );
+  }
 
   // Capture the CLI owner token. The publisher identity owns the database and
   // is the only identity that can read PRIVATE tables (e.g. pending_verification)
   // via the SQL endpoint. Express and the tests must use this same token so the
   // service identity == owner, mirroring production where the service token
-  // publishes the module.
-  const loginOut = execSync(`${SPACETIME_BIN} login show --token`, { encoding: "utf-8" });
-  const tokenMatch = loginOut.match(/is\s+(ey[A-Za-z0-9_\-.]+)/);
-  const ownerToken = tokenMatch ? tokenMatch[1] : (process.env.SPACETIMEDB_TOKEN || "test-service-token");
-  fs.writeFileSync(resolve(__dirname, ".e2e-service-token"), ownerToken);
+  // publishes the module. Works the same whether the identity above was just minted
+  // (fresh instance) or reused from the CLI's existing login (reused instance).
+  const ownerToken = captureOwnerToken();
   console.log("[e2e] Captured owner token for service operations");
 
   // Build and run the same bundle the runtime image runs, rather than server.ts through
@@ -223,11 +322,15 @@ async function globalSetup() {
   await waitForPort(TEST_VITE_PORT);
   console.log("[e2e] Vite dev server is up");
 
-  // Write PIDs to a temp file for teardown (globalTeardown runs in a separate process)
+  // Write PIDs to a temp file for teardown (globalTeardown runs in a separate process).
+  // `spacetimedbOwned: false` tells globalTeardown (and a later resetModuleStateFullRestart)
+  // that the SpacetimeDB instance belongs to whoever started it before this run, and must be
+  // left running exactly like any other process this suite did not start.
   fs.writeFileSync(
     resolve(__dirname, ".e2e-pids.json"),
     JSON.stringify({
-      spacetimedb: spacetimeProcess.pid,
+      spacetimedb: spacetimedbPid,
+      spacetimedbOwned,
       vite: viteProcess.pid,
       express: expressProcess.pid,
     })
