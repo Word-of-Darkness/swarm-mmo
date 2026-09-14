@@ -363,6 +363,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Maintenir ESPACE en faisant glisser depuis un soleil règle le seuil le plus bas qu'il puisse prendre. Utilisez l'<b>Auto</b> du cadran pour en choisir un plus élevé.</p>
 <h2>Automatisation d'amélioration</h2>
 <p>Une planète s'améliore d'elle-même dès qu'elle a assez de sondes, donc votre empire continue de grandir en votre absence. Elle ne peut pas être réglée sur un météorite, qui ne peut jamais être amélioré. Une planète en Auto peut être complétée jusqu'à son prochain niveau en un seul glissement en maintenant <b>C</b>, et l'amélioration se déclenche à l'arrivée plutôt que d'attendre que la planète produise le reste.</p>
+<p>Auto se désactive de lui-même dès qu'une planète atteint le niveau ${b.maxPlanetLevel} : il n'y a plus rien à acheter.</p>
 <p>Une automatisation est supprimée quand un corps change de mains par conquête. Le nouveau propriétaire règle la sienne.</p>
 <h2>Les rafales d'actions sont limitées</h2>
 <p>Le serveur limite le nombre d'actions qu'un compte peut déclencher en rafale. Jouer normalement n'atteint jamais la limite ; le trafic scripté, si. Une fois déclenchée, les actions sont refusées pendant quelques secondes, avec un compte à rebours en bas de la carte.</p>

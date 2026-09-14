@@ -4,6 +4,7 @@ import {
   groupTargetAllowed,
   attackDescriptorFor,
   planetMenuControls,
+  autoUpgradeToggle,
   baseMenuControls,
   groupPreviewAnchor,
   pairAllowed,
@@ -222,6 +223,53 @@ describe("dropVerdict at a base", () => {
     const v = dropVerdict("sun", { kind: "base", isSource: false });
     expect(v.ok).toBe(false);
     expect(v.reason).not.toBe("");
+  });
+});
+
+describe("autoUpgradeToggle", () => {
+  const p = (id: number, level: number, hasAuto: boolean) => ({ id: BigInt(id), level, hasAuto });
+
+  it("clears when every planet below max is already automated", () => {
+    expect(autoUpgradeToggle([p(1, 3, true), p(2, 5, true)])).toEqual({
+      ids: [1n, 2n],
+      enable: false,
+    });
+  });
+
+  it("sets the ones not yet automated when at least one below max is not", () => {
+    expect(autoUpgradeToggle([p(1, 3, true), p(2, 5, false)])).toEqual({
+      ids: [2n],
+      enable: true,
+    });
+  });
+
+  // The regression: a maxed planet can never hold an automation row, so it must not count
+  // against "every planet is automated" and must not be sent to the reducer. Without the
+  // filter this would report `enable: true` (the maxed planet reads as "not automated")
+  // and the toolbar's Auto button could never clear the two below max again.
+  it("clears the planets below max even when the selection also has a maxed one", () => {
+    expect(autoUpgradeToggle([p(1, MAX_LEVEL, false), p(2, 3, true), p(3, 5, true)])).toEqual({
+      ids: [2n, 3n],
+      enable: false,
+    });
+  });
+
+  it("sets the planets below max, leaving the maxed one out of the ids", () => {
+    expect(autoUpgradeToggle([p(1, MAX_LEVEL, false), p(2, 3, false)])).toEqual({
+      ids: [2n],
+      enable: true,
+    });
+  });
+
+  it("is null when every selected planet is maxed", () => {
+    expect(autoUpgradeToggle([p(1, MAX_LEVEL, false), p(2, MAX_LEVEL, false)])).toBeNull();
+  });
+
+  it("still offers to clear a maxed planet carrying a stale automation row", () => {
+    expect(autoUpgradeToggle([p(1, MAX_LEVEL, true)])).toEqual({
+      ids: [1n],
+      enable: false,
+    });
   });
 });
 

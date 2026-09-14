@@ -360,6 +360,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Mantener ESPACIO mientras arrastras desde un sol pone el umbral más bajo que puede tomar. Usa el <b>Auto</b> del disco para elegir uno más alto.</p>
 <h2>Automatización de mejora</h2>
 <p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar. Un planeta con Auto se puede completar hasta su próximo nivel en un solo arrastre con <b>C</b> pulsado, y la mejora se aplica al llegar en vez de esperar a que el planeta produzca el resto.</p>
+<p>Auto se desactiva solo en cuanto un planeta alcanza el nivel ${b.maxPlanetLevel}: ya no queda nada que comprar.</p>
 <p>Una automatización se borra cuando un cuerpo es conquistado. El nuevo dueño pone la suya.</p>
 <h2>Las ráfagas de acciones están limitadas</h2>
 <p>El servidor limita cuántas acciones puede lanzar una cuenta en poco tiempo. Jugando normal nunca se llega al límite; el tráfico automatizado sí. Al saltar, las acciones se rechazan unos segundos, con una cuenta atrás abajo en el mapa.</p>

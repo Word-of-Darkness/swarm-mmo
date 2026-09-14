@@ -361,6 +361,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Bir güneşten sürüklerken BOŞLUK tuşunu basılı tutmak, alabileceği en düşük eşiği ayarlar. Daha yükseğini seçmek için kadranın <b>Oto</b>'sunu kullan.</p>
 <h2>Yükseltme otomasyonu</h2>
 <p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz. Oto açık bir gezegen, <b>C</b> tuşu basılı tek bir sürüklemeyle bir sonraki seviyesine tamamlanabilir; yükseltme, gezegenin kalanını üretmesini beklemek yerine varışta gerçekleşir.</p>
+<p>Bir gezegen ${b.maxPlanetLevel}. seviyeye ulaştığında Oto kendini kapatır: satın alınacak bir şey kalmaz.</p>
 <p>Bir cisim ele geçirildiğinde üzerindeki otomasyon temizlenir. Yeni sahip kendi otomasyonunu kurar.</p>
 <h2>Eylem patlamaları kısıtlanır</h2>
 <p>Sunucu, bir hesabın kısa aralıkla kaç eylem gönderebileceğini sınırlar. Normal oynayış sınıra hiç ulaşmaz, betikle üretilen trafik ulaşır. Sınırı aşarsan eylemler birkaç saniye reddedilir ve haritanın altında bir geri sayım belirir.</p>

@@ -359,6 +359,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Holding SPACE while dragging from a sun sets the lowest threshold it can take. Use the dial's <b>Auto</b> to pick a higher one.</p>
 <h2>Upgrade automation</h2>
 <p>A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a meteorite, which can never be upgraded. A planet on Auto can be topped up to its next level in one drag with <b>C</b> held, and the upgrade fires on arrival rather than waiting for the planet to produce the rest.</p>
+<p>Auto switches itself off once a planet reaches level ${b.maxPlanetLevel}: there is nothing left to buy.</p>
 <p>Automation is cleared when a body is conquered. The new owner sets their own.</p>
 <h2>Action bursts are throttled</h2>
 <p>The server limits how many actions one account may fire in quick succession. Playing normally never reaches the limit; scripted traffic does. Trip it and actions are refused for a few seconds, with a countdown at the bottom of the map.</p>

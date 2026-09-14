@@ -161,6 +161,36 @@ export function planetMenuControls(opts: {
 }
 
 /**
+ * What the selection toolbar's Auto button does to a set of planets, and which of them it
+ * acts on.
+ *
+ * A planet at `MAX_LEVEL` can never hold an `upgrade_automation` row: the server deletes it
+ * as stale the moment it is set (`reschedule_planet_automation` in lib.rs treats a maxed
+ * planet's automation the same way it treats a meteorite's, since neither can ever act on
+ * it again). So an all-or-nothing toggle over the raw selection can get stuck: one maxed
+ * planet in the mix means "every selected planet is automated" is never true, the button
+ * never shows as active, and it can only ever try to set, never clear.
+ *
+ * Eligible planets are those that can actually carry the row: below max level, or already
+ * carrying one (a stale row from before this rule, say, stays clearable). Ineligible planets
+ * are left out of both the on/off read and the ids returned, the same way
+ * `handleRemoveAutoAttacks` only acts on bodies that actually carry an automation.
+ *
+ * `null` means there is nothing eligible to toggle (every selected planet is maxed and none
+ * carries a stale row) — the caller should show the control as disabled rather than acting.
+ */
+export function autoUpgradeToggle(
+  planets: { id: bigint; level: number; hasAuto: boolean }[],
+): { ids: bigint[]; enable: boolean } | null {
+  const eligible = planets.filter((p) => p.hasAuto || p.level < MAX_LEVEL);
+  if (eligible.length === 0) return null;
+  const allAuto = eligible.every((p) => p.hasAuto);
+  return allAuto
+    ? { ids: eligible.map((p) => p.id), enable: false }
+    : { ids: eligible.filter((p) => !p.hasAuto).map((p) => p.id), enable: true };
+}
+
+/**
  * Which controls a click on your own base offers.
  *
  * A base has no automation of its own, so unlike a planet's ring there is no Auto entry to

@@ -123,7 +123,7 @@ import {
   relayThresholdRange,
   unitCost as unitCostFor,
 } from "./launchSpec";
-import { attackDescriptorFor, dropVerdict, groupPreviewAnchor, groupTargetAllowed, TIER, UNIT_KEY, type BodyKind } from "./targeting";
+import { attackDescriptorFor, autoUpgradeToggle, dropVerdict, groupPreviewAnchor, groupTargetAllowed, TIER, UNIT_KEY, type BodyKind } from "./targeting";
 import { useActionLockout } from "./useActionLockout";
 import { getAllianceHexes } from "./dbHelpers";
 import {
@@ -5773,26 +5773,36 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     forceUpdate((n) => n + 1);
   };
 
-  // All-or-nothing toggle: if every given planet already has upgrade automation,
-  // clear it for all; otherwise set it for all. Meteorites are dropped first, for the
-  // reason `handleUpgrade` drops them, and dropping them BEFORE the all-or-nothing test
-  // matters: a meteorite can never carry the automation, so leaving one in the list would
-  // read as "not all automated" and turn a clear into a set for the whole selection.
+  // Delegates the on/off read and the id filtering to `autoUpgradeToggle`: a planet at
+  // MAX_LEVEL can never hold an `upgrade_automation` row (the server drops it as stale,
+  // same as it does for a meteorite), so it has to be excluded from the all-or-nothing
+  // test and from the ids sent, or one maxed planet in the selection would pin the button
+  // to "set" forever and the clear branch would be unreachable.
+  // A selected id missing from `planetById` (should not happen for an owned planet, but
+  // the map is rebuilt on its own cadence) is treated as eligible rather than dropped, so
+  // a stale cache can only ever include a planet in the action, never silently drop one.
   const handleAutoUpgrade = (ids: bigint[]) => {
     if (!requireConnection()) return;
-    const planetIds = ids;
-    if (planetIds.length === 0) return;
-    const allAuto = planetIds.every((id) => upgradeAutoRef.current.has(id));
-    for (const chunk of chunkBodies(planetIds)) {
-      conn.reducers.setUpgradeAutomationBulk({ planetIds: chunk, enable: !allAuto });
+    if (ids.length === 0) return;
+    const derived = getDerived();
+    const plan = autoUpgradeToggle(
+      ids.map((id) => ({
+        id,
+        level: derived.planetById.get(id)?.level ?? 0,
+        hasAuto: upgradeAutoRef.current.has(id),
+      })),
+    );
+    if (plan === null) return;
+    for (const chunk of chunkBodies(plan.ids)) {
+      conn.reducers.setUpgradeAutomationBulk({ planetIds: chunk, enable: plan.enable });
     }
     // One entry per outcome rather than a verb spliced into a sentence: "set" and
     // "cleared" do not sit in the same place in every language.
-    const noun = t("noun.planet", planetIds.length);
+    const noun = t("noun.planet", plan.ids.length);
     showToast(
-      allAuto
-        ? t("toast.autoUpgradeCleared", planetIds.length, noun)
-        : t("toast.autoUpgradeSet", planetIds.length, noun),
+      plan.enable
+        ? t("toast.autoUpgradeSet", plan.ids.length, noun)
+        : t("toast.autoUpgradeCleared", plan.ids.length, noun),
     );
     setPlanetPopup(null);
     forceUpdate((n) => n + 1);
@@ -5848,9 +5858,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   );
   // `getAllianceHexes` always contains self, so a clanless player reads as 1.
   const hasClanmates = getAllianceHexes(conn, myIdentity).size > 1;
-  const upgradableSelected = selectedPlanetIds;
-  const allSelectedAutoUpgrade =
-    upgradableSelected.length > 0 && upgradableSelected.every((id) => upgradeAutoRef.current.has(id));
+  // Same plan `handleAutoUpgrade` would act on, computed here so the button can show it
+  // rather than guess: `null` (every selected planet is maxed, none carrying a stale row)
+  // means there is nothing to toggle, and disables the button instead of offering a Set
+  // that would do nothing.
+  const autoUpgradePlan = autoUpgradeToggle(
+    selectedPlanetIds.map((id) => ({
+      id,
+      level: getDerived().planetById.get(id)?.level ?? 0,
+      hasAuto: upgradeAutoRef.current.has(id),
+    })),
+  );
+  const allSelectedAutoUpgrade = autoUpgradePlan !== null && !autoUpgradePlan.enable;
   const anySelectedAutoAttack = selectedPlanetIds.some((id) => attackAutoRef.current.has(id));
   const anySelectedSunAutoRelay = selectedSunIds.some((id) => hasAttackAuto("sun", id));
   // Read once per render rather than per source: the attack dial's `isAutomated` and
@@ -5944,6 +5963,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   icon={<Repeat size={18} />}
                   label={t("radial.auto")}
                   active={allSelectedAutoUpgrade}
+                  disabled={autoUpgradePlan === null}
                   title={allSelectedAutoUpgrade ? t("select.disableAutoUpgrade") : t("select.enableAutoUpgrade")}
                   onClick={() => handleAutoUpgrade(selectedPlanetIds)}
                 />

@@ -400,8 +400,11 @@ export function PlanetRadialMenu({
           {
             icon: <Repeat size={18} />,
             label: t("radial.auto"),
-            action: () => onAutoUpgrade([planetId]),
+            // A maxed planet can never hold an automation row (the server drops it as
+            // stale), so Auto has nothing to toggle here, same as Upgrade above it.
+            action: isMax ? undefined : () => onAutoUpgrade([planetId]),
             active: isAutoUpgrade,
+            disabled: isMax,
           },
         ]
       : []),
