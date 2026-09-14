@@ -55,6 +55,12 @@ const PAN_STEPS: Array<[string, number]> = [
   ["d", 900], ["s", 900], ["a", 1800], ["w", 1800],
   ["d", 1800], ["s", 1800], ["a", 900], ["w", 900],
   ["d", 900], ["s", 900], ["a", 1800], ["w", 1800],
+  // A fourth ring, longer than any before it, added when MARQUEE_ZOOM moved from 0.032 to
+  // 0.064 for the GALAXY_VIEW_ZOOM change (0.03 -> 0.06): the same marquee now sweeps a
+  // quarter of the world area per step, so three rings stopped reaching MIN_SELECTED
+  // (landed at 684). Longer holds reach further into fresh territory per step, rather than
+  // more repetitions of the same distance re-covering ground the marquee already has.
+  ["d", 2600], ["s", 2600], ["a", 2600], ["w", 2600],
 ];
 
 /** A zoom just inside the planet-scale band (GALAXY_VIEW_ZOOM is 0.06), where planets still

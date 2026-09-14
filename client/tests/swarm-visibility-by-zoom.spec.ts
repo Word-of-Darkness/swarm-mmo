@@ -76,7 +76,9 @@ test.describe("Swarm streaming by zoom and map mode", () => {
     const { home, target, probes } = await nearestNeutral(page);
     expect(await callAsPlayer(page, "launch_swarm", [home, target, Math.max(1, Math.floor(probes / 2))])).toBe("");
 
-    const swarmRows = await querySql(`SELECT swarm_id FROM swarm WHERE source_planet_id = ${home}`);
+    // `swarm` has no source_planet_id column — only source_x/source_y — so the launch is
+    // found by its target instead, which is a real column (`target_planet_id`).
+    const swarmRows = await querySql(`SELECT swarm_id FROM swarm WHERE target_planet_id = ${target}`);
     expect(swarmRows.length, "the launch left no swarm row to look for").toBeGreaterThan(0);
     const swarmId = Number(col(swarmRows[0], "swarm_id", 0));
 

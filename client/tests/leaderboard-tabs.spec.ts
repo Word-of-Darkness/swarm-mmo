@@ -67,8 +67,15 @@ test.describe("Leaderboard tabs", () => {
 
     // Give the one member some energy, so the clan's total is a figure the row has to add up
     // rather than a zero that would look the same however it was computed.
+    //
+    // Written to both tables, like scheduled-ticks.spec.ts's referral test: the panel reads
+    // player_score first and falls back to the retired player.total_energy only when no
+    // score row exists yet (see LeaderboardPanel.tsx), and a fresh spawn already has one —
+    // recount_planets runs on spawn and creates it via write_planet_count — so the fallback
+    // alone would silently do nothing here.
     await execSql(`UPDATE player_private SET energy = 4242 WHERE identity = x'${me}'`);
     await execSql(`UPDATE player SET total_energy = 4242 WHERE identity = x'${me}'`);
+    await execSql(`UPDATE player_score SET total_energy = 4242 WHERE identity = x'${me}'`);
 
     await openLeaderboard(page);
     await panel(page).getByRole("button", { name: "Clans" }).click();
