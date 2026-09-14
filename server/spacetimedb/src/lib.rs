@@ -3290,15 +3290,40 @@ fn compute_arrival_time(
     ctx.timestamp + std::time::Duration::from_millis(travel_ms)
 }
 
-/// Check if two players are in the same clan.
-fn are_allied(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
-    if a == b { return true; }
-    let a_membership = ctx.db.clan_member2().player_id().filter(a).next();
-    let b_membership = ctx.db.clan_member2().player_id().filter(b).next();
-    match (a_membership, b_membership) {
-        (Some(am), Some(bm)) => am.clan_id == bm.clan_id,
+/// The clan `player` belongs to, or `None` if they are in none.
+fn clan_of(ctx: &ReducerContext, player: Identity) -> Option<u64> {
+    ctx.db.clan_member2().player_id().filter(player).next().map(|m| m.clan_id)
+}
+
+/// `are_allied`, but with the caller's own clan membership threaded through a memo the
+/// caller owns across a whole scan. A spatial predicate like `pos_near_friendly_sun` tests
+/// one body owner after another against the SAME `owner_id`, so without this every
+/// candidate re-resolves `owner_id`'s membership from scratch.
+///
+/// Resolved lazily (`Option<Option<u64>>`, filled on first use), not eagerly up front: the
+/// `body_owner == owner_id` short-circuit below is the common answer — a body standing in
+/// its own owner's radius — and it must keep costing zero index probes, exactly as the
+/// `a == b` check in `are_allied` does today.
+fn friendly_to(
+    ctx: &ReducerContext,
+    owner_id: Identity,
+    body_owner: Identity,
+    clan: &mut Option<Option<u64>>,
+) -> bool {
+    if body_owner == owner_id {
+        return true;
+    }
+    let mine = *clan.get_or_insert_with(|| clan_of(ctx, owner_id));
+    match (mine, clan_of(ctx, body_owner)) {
+        (Some(a), Some(b)) => a == b,
         _ => false,
     }
+}
+
+/// Check if two players are in the same clan. The un-memoized `friendly_to`, for callers
+/// that ask about a single pair rather than scanning many candidates against one owner.
+fn are_allied(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
+    friendly_to(ctx, a, b, &mut None)
 }
 
 // ── Collapse eligibility ──────────────────────────────────────────────────────
@@ -4121,9 +4146,10 @@ fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Ide
 /// `planet_near_friendly_sun`, used where only a position is available (e.g. a
 /// swarm's launch point when resolving its sun-area conversion bonus).
 fn pos_near_friendly_sun(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identity) -> bool {
+    let mut clan = None;
     for s in suns_in_radius(ctx, x, y) {
         if let Some(sun_owner) = s.owner_id {
-            if sun_owner == owner_id || are_allied(ctx, sun_owner, owner_id) {
+            if friendly_to(ctx, owner_id, sun_owner, &mut clan) {
                 return true;
             }
         }
