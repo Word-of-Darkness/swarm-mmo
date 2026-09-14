@@ -323,7 +323,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li>Activa <b>Marco</b> en la esquina inferior derecha (o pulsa <b>B</b>) y arrastra sobre el vacío. Un marco sustituye la selección; con Mayús pulsada, o con el botón Marco en <b>sumar</b>, la amplía. <b>Ctrl y arrastrar</b> dibuja un marco sin activar el modo. Si un marco atrapa más de un tipo de cuerpo, priman los planetas sobre los soles, y los soles sobre los agujeros negros.</li>
 </ul>
 <p>El indicador de arriba en el centro dice cuántos hay seleccionados, y <b>Limpiar</b> vacía la selección; hacer clic en el vacío o pulsar <b>Escape</b> hace lo mismo. Mientras hay una selección activa, poner el cursor sobre un cuerpo dibuja una línea hacia él desde cada origen seleccionado, con lo que llegaría y cuánto tardaría.</p>
-<p>Haz clic en un planeta enemigo o sin dueño, o en un sol, para atacarlo desde <b>todos</b> los planetas o soles seleccionados a la vez. El porcentaje que elijas se envía desde cada uno. Mantener ESPACIO fija en su lugar la <b>automatización de ataque</b> para todo el grupo. La selección se mantiene después de enviar, así que puedes elegir el siguiente objetivo y atacar de nuevo enseguida.</p>
+<p>Haz clic en un planeta o en un sol para atacarlo desde <b>todos</b> los planetas o soles seleccionados a la vez. El porcentaje que elijas se envía desde cada uno. Mantener ESPACIO fija en su lugar la <b>automatización de ataque</b> para todo el grupo. La selección se mantiene después de enviar, así que puedes elegir el siguiente objetivo y atacar de nuevo enseguida.</p>
 <p>Los botones del indicador actúan sobre toda la selección. Para planetas: <b>Mejorar</b> sube el nivel de todos los que puedan pagarlo, y <b>Auto</b> alterna la automejora. <b>SinAuto</b> borra las automatizaciones de ataque de los planetas seleccionados o las automatizaciones de supersondas de los soles seleccionados. Solo un tipo está seleccionado a la vez: elegir un planeta, un sol o un agujero negro borra la selección de los otros dos.</p>
 <h2>Niveles de zoom</h2>
 <p>Alejarse quita detalle en tres pasos. Planetas y soles se vuelven cuadrados y aparecen los botones de mapa. Más lejos solo se dibujan soles, agujeros negros y meteoritos, de modo que una galaxia se lee como un grupo de puntos. En el extremo, una galaxia es un solo disco del color de quien tenga su agujero negro, gris si sigue sin dueño. Una galaxia colapsada deja un trozo de rejilla vacío. La cuenta atrás del agujero negro pasa al centro del disco.</p>
@@ -396,14 +396,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>En el dial: 1-9, 0</td><td>Enviar el 10%-90%, o todo</td></tr>
 <tr><td>En el dial: C</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, o en un planeta propio, justo lo necesario para su próximo nivel</td></tr>
 <tr><td>En el dial: Intro</td><td>Enviar la cantidad marcada en el dial</td></tr>
-<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / seleccionar)</td></tr>
+<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
 <tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>
 <tr><td>Mayús + arrastrar marco</td><td>Sumar el marco a la selección en vez de sustituirla</td></tr>
 <tr><td>Ctrl / Cmd + arrastrar</td><td>Marco sin activar el modo</td></tr>
 <tr><td>Arrastrar sol</td><td>Lanzar enjambre de sol</td></tr>
 <tr><td>Arrastrar sol &rarr; agujero negro</td><td>Atacar agujero negro (${b.megaProbeCost} supersondas = 1 megasonda)</td></tr>
-<tr><td>Clic en sol propio</td><td>Menú de sol (seleccionar)</td></tr>
+<tr><td>Clic en sol propio</td><td>Menú de sol (seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
 <tr><td>Escape</td><td>Cerrar el menú abierto; otra vez, vaciar la selección</td></tr>
 <tr><td>WASD / flechas</td><td>Mover la cámara</td></tr>

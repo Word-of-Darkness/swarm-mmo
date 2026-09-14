@@ -324,7 +324,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li>Sağ alt köşedeki <b>Kutu</b>'yu aç (ya da <b>B</b>'ye bas) ve boş alanda sürükle. Kutu seçimi değiştirir; Shift'i basılı tutarsan ya da Kutu düğmesi <b>ekle</b> konumundaysa seçimi genişletir. <b>Ctrl ile sürüklemek</b> modu açmadan kutu çizer. Kutu birden fazla cisim türünü yakalarsa, gezegenler güneşlerden, güneşler de kara deliklerden önce gelir.</li>
 </ul>
 <p>Üst ortadaki gösterge kaç tanesinin seçili olduğunu gösterir; <b>Temizle</b> seçimi boşaltır, boş alana tıklamak ya da <b>Escape</b>'e basmak da aynısını yapar. Seçim aktifken bir cismin üzerine gelmek, seçili her kaynaktan ona bir çizgi çizer ve neyin varacağını, ne kadar süreceğini yazar.</p>
-<p><b>Bütün</b> seçili gezegenlerden ya da güneşlerden aynı anda saldırmak için bir düşman ya da sahipsiz gezegene, ya da bir güneşe tıkla. Seçtiğin yüzde her birinden yollanır. BOŞLUK tuşunu basılı tutmak ise bütün grup için <b>saldırı otomasyonu</b> kurar. Seçim gönderdikten sonra da kalır, böylece hemen bir sonraki hedefi seçip yeniden saldırabilirsin.</p>
+<p><b>Bütün</b> seçili gezegenlerden ya da güneşlerden aynı anda saldırmak için bir gezegene ya da bir güneşe tıkla. Seçtiğin yüzde her birinden yollanır. BOŞLUK tuşunu basılı tutmak ise bütün grup için <b>saldırı otomasyonu</b> kurar. Seçim gönderdikten sonra da kalır, böylece hemen bir sonraki hedefi seçip yeniden saldırabilirsin.</p>
 <p>Göstergenin düğmeleri seçimin tamamı için işler. Gezegenler için: <b>Yükselt</b> parası yeten her birinin seviyesini artırır ve <b>Oto</b> yükseltme otomasyonunu açıp kapatır. <b>OtoKapat</b> seçili gezegenlerin saldırı otomasyonlarını ya da seçili güneşlerin aktarmalarını temizler. Aynı anda yalnızca bir tür seçilidir: bir gezegen, güneş ya da kara delik seçmek diğer ikisini seçimden çıkarır.</p>
 <h2>Yakınlaştırma kademeleri</h2>
 <p>Uzaklaştırmak ayrıntıyı üç adımda azaltır. Önce gezegenler ve güneşler kareye döner ve harita düğmeleri belirir. Daha uzakta yalnızca güneşler, kara delikler ve göktaşları çizilir, böylece bir galaksi nokta kümesi gibi okunur. En uzakta bir galaksi, kara deliğini kim tutuyorsa onun renginde tek bir disktir, kara delik hâlâ sahipsizse gri. Çökertilmiş bir galaksi geriye boş bir ızgara parçası bırakır. Kara deliğin geri sayımı diskin ortasına geçer.</p>
@@ -397,14 +397,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kadranda: 1-9, 0</td><td>%10-%90 yolla, ya da hepsini</td></tr>
 <tr><td>Kadranda: C</td><td><a href="/tr/wiki/attacking">Hedefi almaya</a> tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla</td></tr>
 <tr><td>Kadranda: Enter</td><td>Kadranda ayarlı miktarı yolla</td></tr>
-<tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / seç)</td></tr>
+<tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni, güneşi ya da kara deliği seçime ekle</td></tr>
 <tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>
 <tr><td>Shift + kutu sürükle</td><td>Kutuyu seçimin yerine koymak yerine ona ekle</td></tr>
 <tr><td>Ctrl / Cmd + sürükle</td><td>Modu açmadan kutuyla seç</td></tr>
 <tr><td>Güneşi sürükle</td><td>Güneş sürüsü fırlat</td></tr>
 <tr><td>Güneşi kara deliğe sürükle</td><td>Kara deliğe saldır (${b.megaProbeCost} süper sonda = 1 mega sonda)</td></tr>
-<tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (seç)</td></tr>
+<tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
 <tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (seç, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
 <tr><td>Escape</td><td>Açık menüyü kapat; tekrar basınca seçimi temizle</td></tr>
 <tr><td>WASD / Yön tuşları</td><td>Kamerayı kaydır</td></tr>

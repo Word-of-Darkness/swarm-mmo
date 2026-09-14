@@ -326,7 +326,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li>Activez <b>Cadre</b> dans le coin inférieur droit (ou appuyez sur <b>B</b>) et faites glisser sur un espace vide. Un cadre remplace la sélection ; maintenez Maj, ou réglez le bouton Cadre sur <b>ajouter</b>, pour l'étendre à la place. <b>Ctrl-glisser</b> dessine un cadre sans activer le mode. Un cadre qui capture plusieurs types privilégie les planètes sur les soleils, et les soleils sur les trous noirs.</li>
 </ul>
 <p>L'affichage en haut au centre indique combien de corps sont sélectionnés, et <b>Effacer</b> vide la sélection ; cliquer sur un espace vide ou appuyer sur <b>Échap</b> fait la même chose. Tant qu'une sélection est active, survoler un corps trace une ligne vers lui depuis chaque source sélectionnée, avec ce qui arriverait et le temps que ça prendrait.</p>
-<p>Cliquez sur une planète ennemie ou neutre, ou sur un soleil, pour l'attaquer depuis <b>toutes</b> les planètes ou soleils sélectionnés à la fois. Le pourcentage choisi est envoyé depuis chacun. Maintenir ESPACE fixe l'<b>automatisation d'attaque</b> pour tout le groupe à la place. La sélection reste active après l'envoi, donc vous pouvez choisir la cible suivante et attaquer à nouveau tout de suite.</p>
+<p>Cliquez sur une planète ou sur un soleil pour l'attaquer depuis <b>toutes</b> les planètes ou soleils sélectionnés à la fois. Le pourcentage choisi est envoyé depuis chacun. Maintenir ESPACE fixe l'<b>automatisation d'attaque</b> pour tout le groupe à la place. La sélection reste active après l'envoi, donc vous pouvez choisir la cible suivante et attaquer à nouveau tout de suite.</p>
 <p>Les boutons de l'affichage agissent sur toute la sélection. Pour les planètes : <b>Améliorer</b> augmente le niveau de chacune de celles qui peuvent se le permettre, et <b>Auto</b> bascule l'auto-amélioration. <b>SansAuto</b> supprime les automatisations d'attaque des planètes sélectionnées ou les relais des soleils sélectionnés. Un seul type est sélectionné à la fois : sélectionner une planète, un soleil ou un trou noir efface la sélection des deux autres.</p>
 <h2>Niveaux de zoom</h2>
 <p>Dézoomer réduit le détail en trois étapes. Planètes et soleils deviennent des carrés et les boutons de carte apparaissent. Plus loin, seuls les soleils, trous noirs et météorites sont dessinés, si bien qu'une galaxie se lit comme un amas de points. Encore plus loin, une galaxie devient un simple disque dans la couleur du propriétaire de son trou noir, gris si celui-ci est encore neutre. Une galaxie effondrée laisse une zone de grille vide. Le compte à rebours du trou noir passe au centre du disque.</p>
@@ -399,14 +399,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Sur le cadran : 1-9, 0</td><td>Envoyer 10% à 90%, ou tout</td></tr>
 <tr><td>Sur le cadran : C</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, ou sur une planète qui vous appartient, juste assez pour son prochain niveau</td></tr>
 <tr><td>Sur le cadran : Entrée</td><td>Envoyer la quantité réglée sur le cadran</td></tr>
-<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / sélectionner)</td></tr>
+<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète, le soleil ou le trou noir à la sélection</td></tr>
 <tr><td>Bouton Cadre, ou B</td><td>Mode sélection au cadre : glisser sur un espace vide pour sélectionner. B l'active et le désactive ; le bouton fait défiler désactivé, remplacer, ajouter</td></tr>
 <tr><td>Maj + glisser un cadre</td><td>Ajouter le cadre à la sélection au lieu de la remplacer</td></tr>
 <tr><td>Ctrl / Cmd + glisser</td><td>Sélection au cadre sans activer le mode</td></tr>
 <tr><td>Glisser un soleil</td><td>Lancer un essaim solaire</td></tr>
 <tr><td>Glisser soleil &rarr; trou noir</td><td>Attaquer un trou noir (${b.megaProbeCost} supersondes = 1 mégasonde)</td></tr>
-<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (sélectionner)</td></tr>
+<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
 <tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
 <tr><td>Échap</td><td>Ferme le menu ouvert ; une nouvelle fois, vide la sélection</td></tr>
 <tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>

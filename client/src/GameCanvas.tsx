@@ -1412,13 +1412,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Shared by drag-to-launch (single source) and click-to-attack with a multi-selection.
   // Opens even when every source is below the conversion floor so the Auto button stays
   // reachable; the percentage send is then disabled (see AttackRadialMenu `sendDisabled`).
+  //
+  // Reports whether a dial actually went up. A legal pairing is not enough: the only source
+  // may be the target itself, which `collectAttackSources` drops. The click handlers need to
+  // tell the two apart, or a click that opens nothing also swallows the body's own menu.
   const openAttackMenu = useCallback(
-    (sourceIds: bigint[], descriptor: AttackDescriptor, targetId: bigint) => {
+    (sourceIds: bigint[], descriptor: AttackDescriptor, targetId: bigint): boolean => {
       const target = resolveTarget(descriptor.targetKind, targetId);
-      if (!target) return;
+      if (!target) return false;
       const { x: tx, y: ty } = target;
       const full = collectAttackSources(sourceIds, descriptor, { id: targetId, ...target });
-      if (full.length === 0) return;
+      if (full.length === 0) return false;
       // Preview and send only count sources that can actually field one conversion unit.
       const aggMax = full.reduce((s, x) => s + (x.outOfRange ? 0 : x.max), 0);
       const [tsx, tsy] = worldToScreen(tx * GRID_UNIT, ty * GRID_UNIT);
@@ -1437,16 +1441,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // The dial only draws a mark it can actually commit, so only a `send` reaches it.
         exact: exactSent(exactSendQuote(descriptor, targetId, full)),
       });
+      return true;
     },
     [worldToScreen, resolveTarget, collectAttackSources, exactSendQuote],
   );
 
   /**
    * If `sourceIds` (one selection set) is non-empty and can reach `targetKind`, send it at
-   * `targetId` and report true. `groupTargetAllowed`/`attackDescriptorFor` are the same
-   * rules the drag preview draws from, so a pairing that isn't previewed can't fire here
-   * either. False (no send) when the set is empty or the pairing has no attack, so the
-   * caller falls through to its single-body behaviour.
+   * `targetId` and report whether a dial actually opened. `groupTargetAllowed`/
+   * `attackDescriptorFor` are the same rules the drag preview draws from, so a pairing that
+   * isn't previewed can't fire here either. False when the set is empty, the pairing has no
+   * attack, or the only source turns out to be the target itself (`openAttackMenu` finds no
+   * source left to send) — every one of those has to fall through to the caller's
+   * single-body behaviour, not just the first two.
    */
   const trySendGroup = useCallback(
     (sourceKind: SourceKind, sourceIds: Set<bigint>, targetKind: BodyKind, targetId: bigint): boolean => {
@@ -1454,8 +1461,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (!groupTargetAllowed(sourceKind, { kind: targetKind })) return false;
       const descriptor = attackDescriptorFor(sourceKind, targetKind);
       if (!descriptor) return false;
-      openAttackMenu([...sourceIds], descriptor, targetId);
-      return true;
+      return openAttackMenu([...sourceIds], descriptor, targetId);
     },
     [openAttackMenu],
   );
@@ -4999,11 +5005,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Sun-to-sun launch
       if (drag.type === "launch" && drag.sourceSunId !== undefined) {
         if (movedDist < clickThreshold) {
-          // With a multi-selection of suns active, a click designates this sun as the
-          // send target (reinforce, since it's your own) — same as clicking any other
-          // sun. Otherwise open its management radial menu (the Select button there
-          // starts/extends a selection).
-          if (trySendGroup("sun", selectedSunIdsRef.current, "sun", drag.sourceSunId)) return;
+          // With a selection live, a click designates this sun as the send target
+          // (reinforce, since it's your own) — same as clicking any other sun, and same
+          // whether the live selection holds suns or planets. Otherwise open its
+          // management radial menu (the Select button there starts/extends a selection).
+          if (sendSelectionAt("sun", drag.sourceSunId)) return;
           const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
           if (sun) {
             const [sx, sy] = worldToScreen(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);
@@ -5159,11 +5165,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // If it was a launch drag, check if it was actually a click (no movement)
       if (drag.type === "launch" && drag.sourcePlanetId !== undefined) {
         if (movedDist < clickThreshold) {
-          // With a multi-selection active, a click designates this planet as the
-          // send target (reinforce, since it's your own) — same as clicking any
-          // other planet. Otherwise open its management radial menu (the Select
-          // button there starts/extends a selection).
-          if (trySendGroup("planet", selectedPlanetIdsRef.current, "planet", drag.sourcePlanetId)) return;
+          // With a selection live, a click designates this planet as the send target
+          // (reinforce, since it's your own) — same as clicking any other planet. A sun
+          // selection can never reach a planet (sendSelectionAt tries it and fails), so
+          // this only ever fires for a planet selection; kept as sendSelectionAt anyway
+          // so every click branch dispatches a selection the same way. Otherwise open
+          // its management radial menu (the Select button there starts/extends one).
+          if (sendSelectionAt("planet", drag.sourcePlanetId)) return;
           const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (sourcePlanet) {
             const [sx, sy] = worldToScreen(sourcePlanet.positionX * GRID_UNIT, sourcePlanet.positionY * GRID_UNIT);

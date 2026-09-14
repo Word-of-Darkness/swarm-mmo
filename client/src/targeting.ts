@@ -113,8 +113,10 @@ export function dropVerdict(
  * The rules mirror `dropVerdict`: a planet selection reaches any planet or sun (never a
  * black hole), a sun selection reaches any sun or a black hole (never a planet). This
  * includes your own bodies and neutral suns — the same click that opens a lone sun's or
- * planet's radial menu becomes its reinforce target once a selection is live, mirrored by
- * the click handler skipping self-targeting when the clicked body is the only one selected.
+ * planet's radial menu becomes its reinforce target once a selection is live. When the
+ * clicked body is the only thing selected there is nothing left to send once it is excluded
+ * as its own target, so `openAttackMenu` opens no dial and the click falls through to that
+ * body's own radial menu instead — the click handler does not need a separate check for it.
  */
 export function groupTargetAllowed(selectionKind: SourceKind, target: { kind: BodyKind }): boolean {
   if (selectionKind === "sun") {

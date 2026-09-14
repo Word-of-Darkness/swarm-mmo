@@ -1,6 +1,7 @@
-import { test, expect, type Page } from "./helpers/base-test";
+import { test, expect } from "./helpers/base-test";
 import { enterGame, focusPlayer, querySql, execSql, getServiceToken } from "./helpers/test-utils";
 import { hex as normalizeHex, identityOf, UNOWNED_KEY } from "./helpers/db";
+import { canvasCentre, commitFullSend, planZoom, screenOf, zoomOut, ZOOMED_OUT_GRID_THRESHOLD } from "./helpers/canvas";
 
 /**
  * Clicking a target on the zoomed-out map (below ZOOMED_OUT_GRID_THRESHOLD), with a
@@ -16,17 +17,6 @@ import { hex as normalizeHex, identityOf, UNOWNED_KEY } from "./helpers/db";
  * `z-` prefixed: it grants a sun to the test player and leaves a swarm in flight, the same
  * reason z-sun-relay.spec.ts carries the prefix.
  */
-
-// Mirrors GRID_UNIT in src/constants.ts.
-const GRID_UNIT = 120;
-// Mirrors ZOOMED_OUT_GRID_THRESHOLD in src/constants.ts: the zoom the canvas switches to
-// the minimap (grid/square) view at, which is also where hit-testing used to stop.
-const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
-// One wheel notch out. Mirrors the 0.9 factor in GameCanvas's wheel handler.
-const WHEEL_STEP = 0.9;
-// Below this, wheeling stops making progress in floating point. Well past enough notches
-// to reach anywhere in a galaxy from its centre.
-const ZOOM_FLOOR = 0.0005;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
 const col = (row: any, i: number) => (Array.isArray(row) ? row[i] : row);
@@ -51,86 +41,6 @@ async function waitFor<T>(fn: () => Promise<T>, ok: (v: T) => boolean, timeoutMs
     last = await fn();
   }
   return last;
-}
-
-/** The HTML the canvas is covered by, at this project's desktop viewport. Mirrors the box
- *  in z-sun-relay.spec.ts / attack-dial.spec.ts: any of these swallows a click meant for
- *  the canvas underneath it. */
-const OVERLAYS = [
-  { minX: 620, maxX: 1280, minY: 0, maxY: 100 }, // top bar of round buttons
-  { minX: 0, maxX: 320, minY: 470, maxY: 720 }, // Quests panel
-  { minX: 1170, maxX: 1280, minY: 620, maxY: 720 }, // zoom / box-select buttons
-];
-/** How far the dial reaches around the drop point: radius + HIT_BAND in RadialSlider. */
-const DIAL_REACH = 128;
-
-function dialIsPressable(p: { x: number; y: number }, viewport: { width: number; height: number }) {
-  const cx = Math.min(Math.max(p.x, DIAL_REACH), viewport.width - DIAL_REACH);
-  const cy = Math.min(Math.max(p.y, DIAL_REACH), viewport.height - DIAL_REACH);
-  return OVERLAYS.every(
-    (o) =>
-      cx + DIAL_REACH < o.minX ||
-      cx - DIAL_REACH > o.maxX ||
-      cy + DIAL_REACH < o.minY ||
-      cy - DIAL_REACH > o.maxY,
-  );
-}
-
-async function canvasCentre(page: Page) {
-  const box = (await page.locator("canvas").boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-/** Wheel from zoom 1 out to `target`, pointer parked so the world under it stays put.
- *  `target` must be a value the wheel notches themselves land on (see `planBelowThreshold`),
- *  which is what makes the screen maths here and the zoom the canvas holds line up. */
-async function zoomOut(page: Page, at: { x: number; y: number }, target: number) {
-  await page.mouse.move(at.x, at.y);
-  for (let z = 1; z > target; z *= WHEEL_STEP) await page.mouse.wheel(0, 120);
-}
-
-/**
- * The largest zoom below ZOOMED_OUT_GRID_THRESHOLD (i.e. fewest wheel notches, so the
- * least zoomed out) at which a body offset by `dx, dy` grid units from the camera centre
- * still lands on screen and clear of every overlay. Screen distance from centre shrinks
- * monotonically as the zoom shrinks, so this always finds one short of ZOOM_FLOOR.
- */
-function planBelowThreshold(
-  offset: { dx: number; dy: number },
-  centre: { x: number; y: number },
-  viewport: { width: number; height: number },
-): number | null {
-  for (let zoom = 1; zoom > ZOOM_FLOOR; zoom *= WHEEL_STEP) {
-    if (zoom >= ZOOMED_OUT_GRID_THRESHOLD) continue;
-    const drop = { x: centre.x + offset.dx * GRID_UNIT * zoom, y: centre.y + offset.dy * GRID_UNIT * zoom };
-    if (drop.x < 0 || drop.x > viewport.width || drop.y < 0 || drop.y > viewport.height) continue;
-    if (!dialIsPressable(drop, viewport)) continue;
-    return zoom;
-  }
-  return null;
-}
-
-/** Where a body renders, given the camera centred on `anchor` at `zoom`. */
-function screenOf(body: { x: number; y: number }, anchor: { x: number; y: number }, centre: { x: number; y: number }, zoom: number) {
-  return {
-    x: centre.x + (body.x - anchor.x) * GRID_UNIT * zoom,
-    y: centre.y + (body.y - anchor.y) * GRID_UNIT * zoom,
-  };
-}
-
-/** Commit the dial at its last (full send) detent. Pressed at the tick's own coordinates,
- *  the same way attack-dial.spec.ts and z-sun-relay.spec.ts do, since the ticks are drawn
- *  in an SVG that takes no pointer events. */
-async function commitFullSend(page: Page) {
-  const ticks = page.locator("[data-testid='dial-snap']");
-  await expect(ticks.first(), "the dial never opened").toBeVisible();
-  await expect(async () => {
-    const tick = (await ticks.last().boundingBox())!;
-    await page.mouse.move(tick.x + tick.width / 2, tick.y + tick.height / 2);
-    await page.mouse.down();
-    await page.mouse.up();
-    await expect(ticks.first(), "the dial stayed open after committing").toBeHidden({ timeout: 2000 });
-  }).toPass({ timeout: 20000 });
 }
 
 test.describe("Zoomed-out map targeting", () => {
@@ -190,7 +100,7 @@ test.describe("Zoomed-out map targeting", () => {
     await focusPlayer(page);
     const centre = await canvasCentre(page);
     const viewport = page.viewportSize()!;
-    const zoom = planBelowThreshold({ dx: sun.x - hx, dy: sun.y - hy }, centre, viewport);
+    const zoom = planZoom({ dx: sun.x - hx, dy: sun.y - hy }, centre, viewport, { below: ZOOMED_OUT_GRID_THRESHOLD });
     expect(zoom, "no zoom below the threshold puts this sun on a pressable screen").not.toBeNull();
     const z = zoom as number;
 
@@ -285,7 +195,7 @@ test.describe("Zoomed-out map targeting", () => {
     // Resets zoom to 1, centred on the now-cached owned sun. The pointer stays at centre,
     // which is where the sun now sits, so it does not drift while zooming below.
     await focusPlayer(page);
-    const zoom = planBelowThreshold({ dx: bh.x - sun.x, dy: bh.y - sun.y }, centre, viewport);
+    const zoom = planZoom({ dx: bh.x - sun.x, dy: bh.y - sun.y }, centre, viewport, { below: ZOOMED_OUT_GRID_THRESHOLD });
     expect(zoom, "no zoom below the threshold puts this black hole on a pressable screen").not.toBeNull();
     const z = zoom as number;
 

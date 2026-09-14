@@ -322,7 +322,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li>Switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space. A box replaces the selection; hold Shift, or set the Box button to <b>add</b>, to extend it instead. <b>Ctrl-drag</b> draws a box without switching the mode on. A box catching more than one kind picks planets over suns, and suns over black holes.</li>
 </ul>
 <p>The top-center readout shows how many are selected, and <b>Clear</b> empties the selection; clicking empty space or pressing <b>Escape</b> does the same. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
-<p>Click an enemy or neutral planet, or a sun, to attack it from <b>all</b> selected planets or suns at once. The percentage you pick is sent from each one. Holding SPACE sets <b>attack automation</b> for the whole group instead. The selection stays after you send, so you can pick the next target and attack again right away.</p>
+<p>Click a planet or a sun to attack it from <b>all</b> selected planets or suns at once. The percentage you pick is sent from each one. Holding SPACE sets <b>attack automation</b> for the whole group instead. The selection stays after you send, so you can pick the next target and attack again right away.</p>
 <p>The readout's buttons act on the whole selection. For planets: <b>Upgrade</b> raises the level of each one that can afford it, and <b>Auto</b> toggles upgrade automation. <b>NoAuto</b> clears the attack automations of selected planets or the relays of selected suns. Only one kind is selected at a time; selecting a planet, sun or black hole clears the other two.</p>
 <h2>Zoom levels</h2>
 <p>Zooming out drops detail in three steps. Planets and suns become squares and the map buttons appear. Further out, only suns, black holes and meteorites are drawn, so a galaxy reads as a cluster of dots. Furthest out, a galaxy is a single disk in the colour of whoever holds its black hole, grey if it is still neutral. A collapsed galaxy leaves an empty patch of grid. The black hole's countdown moves to the middle of the disk.</p>
@@ -395,14 +395,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Send dial: 1-9, 0</td><td>Send 10%-90%, or all of it</td></tr>
 <tr><td>Send dial: C</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, or on a planet of your own, exactly enough for its next level</td></tr>
 <tr><td>Send dial: Enter</td><td>Send the amount the dial is set to</td></tr>
-<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select)</td></tr>
+<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select), or the group send target with a selection live</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
 <tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>
 <tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
 <tr><td>Ctrl / Cmd + drag</td><td>Box-select without switching the mode on</td></tr>
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (${b.megaProbeCost} super-probes = 1 megaprobe)</td></tr>
-<tr><td>Click own sun</td><td>Sun menu (select)</td></tr>
+<tr><td>Click own sun</td><td>Sun menu (select), or the group send target with a selection live</td></tr>
 <tr><td>Click own black hole</td><td>Black hole menu (select, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
 <tr><td>Escape</td><td>Close the open menu; again to clear the selection</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
