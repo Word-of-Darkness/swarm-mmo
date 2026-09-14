@@ -2292,6 +2292,53 @@
         assert_eq!(payload.matches('\u{1F}').count(), 2);
     }
 
+    // ─── ownership-flip log pairing ───────────────────────────────────────
+    //
+    // The regression this covers: a sun taken from another player told the new owner
+    // "Conquered by super-probes from <the new owner's own name>" instead of naming the
+    // player it was taken from. `flip_log_details` is the pure decision every combat site
+    // now shares, so pinning it here covers all five body kinds at once.
+
+    #[test]
+    fn taking_a_sun_from_a_player_names_them_not_the_attacker() {
+        let (conquered, lost) = flip_log_details(&SUN_FLIP_LOGS, Some("Bea"), "Ada");
+        assert_eq!(conquered, log_detail("log.sunConqueredFrom", &["Bea"]));
+        assert_eq!(lost, log_detail("log.sunLostTo", &["Ada"]));
+    }
+
+    #[test]
+    fn taking_an_unowned_sun_names_no_one() {
+        let (conquered, _lost) = flip_log_details(&SUN_FLIP_LOGS, None, "Ada");
+        assert_eq!(conquered, log_detail("log.capturedNeutralSun", &[]));
+    }
+
+    #[test]
+    fn each_body_kind_uses_its_own_log_types_and_keys() {
+        assert_eq!(BASE_FLIP_LOGS.conquered_type, LOG_TYPE_CONQUERED);
+        assert_eq!(BASE_FLIP_LOGS.lost_type, LOG_TYPE_LOST);
+        assert_eq!(BASE_FLIP_LOGS.taken_from_key, "log.takenFrom");
+        assert_eq!(BASE_FLIP_LOGS.neutral_key, "log.capturedBase");
+        assert_eq!(BASE_FLIP_LOGS.lost_key, "log.lostTo");
+
+        assert_eq!(PLANET_FLIP_LOGS.conquered_type, LOG_TYPE_CONQUERED);
+        assert_eq!(PLANET_FLIP_LOGS.lost_type, LOG_TYPE_LOST);
+        assert_eq!(PLANET_FLIP_LOGS.taken_from_key, "log.takenFrom");
+        assert_eq!(PLANET_FLIP_LOGS.neutral_key, "log.capturedNeutralPlanet");
+        assert_eq!(PLANET_FLIP_LOGS.lost_key, "log.lostTo");
+
+        assert_eq!(SUN_FLIP_LOGS.conquered_type, LOG_TYPE_SUN_CONQUERED);
+        assert_eq!(SUN_FLIP_LOGS.lost_type, LOG_TYPE_SUN_LOST);
+        assert_eq!(SUN_FLIP_LOGS.taken_from_key, "log.sunConqueredFrom");
+        assert_eq!(SUN_FLIP_LOGS.neutral_key, "log.capturedNeutralSun");
+        assert_eq!(SUN_FLIP_LOGS.lost_key, "log.sunLostTo");
+
+        assert_eq!(BLACK_HOLE_FLIP_LOGS.conquered_type, LOG_TYPE_BH_CONQUERED);
+        assert_eq!(BLACK_HOLE_FLIP_LOGS.lost_type, LOG_TYPE_BH_LOST);
+        assert_eq!(BLACK_HOLE_FLIP_LOGS.taken_from_key, "log.takenFrom");
+        assert_eq!(BLACK_HOLE_FLIP_LOGS.neutral_key, "log.capturedNeutralBlackHole");
+        assert_eq!(BLACK_HOLE_FLIP_LOGS.lost_key, "log.lostTo");
+    }
+
     // ─── claimed-fraction tests ───────────────────────────────────────────
 
     /// Roughly what generation produces, and the shape the weights were chosen against.

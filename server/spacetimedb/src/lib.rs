@@ -6987,21 +6987,7 @@ fn apply_base_combat(ctx: &ReducerContext, base_id: u64, attacker: Identity, arr
         }
     }
     if ownership_changed {
-        if let Some(new_id) = new_owner {
-            let detail = if let Some(prev_id) = prev_owner {
-                log_detail("log.takenFrom", &[&username_for_identity(ctx, prev_id)])
-            } else {
-                log_detail("log.capturedBase", &[])
-            };
-            insert_log(ctx, new_id, LOG_TYPE_CONQUERED, px, py, detail);
-        }
-        if let Some(prev_id) = prev_owner {
-            let attacker_name = username_for_identity(ctx, attacker);
-            insert_log(
-                ctx, prev_id, LOG_TYPE_LOST, px, py,
-                log_detail("log.lostTo", &[&attacker_name]),
-            );
-        }
+        log_ownership_flip(ctx, &BASE_FLIP_LOGS, prev_owner, new_owner, attacker, px, py);
     }
     // A tie leaves the garrison at zero, which is a base with nothing left to burn.
     if new_count == 0 {
@@ -7213,21 +7199,7 @@ fn apply_sun_combat(ctx: &ReducerContext, sun: Sun, attacker: Identity, arriving
 
     // ── Ownership flip: logs, counts, energy tick, nearby-planet boosts ──
     if new_owner != old_owner {
-        if let Some(new_id) = new_owner {
-            let detail = if old_owner.is_some() {
-                log_detail(
-                    "log.sunConqueredFrom",
-                    &[&username_for_identity(ctx, attacker)],
-                )
-            } else {
-                log_detail("log.capturedNeutralSun", &[])
-            };
-            insert_log(ctx, new_id, LOG_TYPE_SUN_CONQUERED, pos_x, pos_y, detail);
-        }
-        if let Some(prev_id) = old_owner {
-            let detail = log_detail("log.sunLostTo", &[&username_for_identity(ctx, attacker)]);
-            insert_log(ctx, prev_id, LOG_TYPE_SUN_LOST, pos_x, pos_y, detail);
-        }
+        log_ownership_flip(ctx, &SUN_FLIP_LOGS, old_owner, new_owner, attacker, pos_x, pos_y);
         if let Some(old) = old_owner {
             recount_suns(ctx, old);
         }
@@ -7364,21 +7336,7 @@ fn apply_meteorite_combat(
         }
     }
     if ownership_changed {
-        if let Some(new_id) = new_owner {
-            let detail = if let Some(prev_id) = prev_owner {
-                log_detail("log.takenFrom", &[&username_for_identity(ctx, prev_id)])
-            } else {
-                log_detail("log.capturedNeutralPlanet", &[])
-            };
-            insert_log(ctx, new_id, LOG_TYPE_CONQUERED, px, py, detail);
-        }
-        if let Some(prev_id) = prev_owner {
-            let attacker_name = username_for_identity(ctx, attacker);
-            insert_log(
-                ctx, prev_id, LOG_TYPE_LOST, px, py,
-                log_detail("log.lostTo", &[&attacker_name]),
-            );
-        }
+        log_ownership_flip(ctx, &PLANET_FLIP_LOGS, prev_owner, new_owner, attacker, px, py);
     }
 }
 
@@ -7493,28 +7451,10 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
         }
     }
     if ownership_changed {
-        // "conquered" log for the new owner
-        if let Some(new_id) = new_owner {
-            let detail = if let Some(prev_id) = prev_owner {
-                log_detail("log.takenFrom", &[&username_for_identity(ctx, prev_id)])
-            } else {
-                log_detail("log.capturedNeutralPlanet", &[])
-            };
-            insert_log(
-                ctx, new_id, LOG_TYPE_CONQUERED,
-                target.position_x, target.position_y,
-                detail,
-            );
-        }
-        // "lost" log for the previous owner
-        if let Some(prev_id) = prev_owner {
-            let attacker_name = username_for_identity(ctx, swarm.owner_id);
-            insert_log(
-                ctx, prev_id, LOG_TYPE_LOST,
-                target.position_x, target.position_y,
-                log_detail("log.lostTo", &[&attacker_name]),
-            );
-        }
+        log_ownership_flip(
+            ctx, &PLANET_FLIP_LOGS, prev_owner, new_owner, swarm.owner_id,
+            target.position_x, target.position_y,
+        );
     }
 
     // Update planet_count for ownership changes (recount from DB for consistency)
@@ -8232,24 +8172,7 @@ fn apply_black_hole_combat(ctx: &ReducerContext, galaxy_id: u64, attacker: Ident
 
     // ── Ownership flip ──
     if new_owner != old_owner {
-        if let Some(new_id) = new_owner {
-            let detail = if old_owner.is_some() {
-                log_detail(
-                    "log.takenFrom",
-                    &[&username_for_identity(ctx, old_owner.unwrap())],
-                )
-            } else {
-                log_detail("log.capturedNeutralBlackHole", &[])
-            };
-            insert_log(ctx, new_id, LOG_TYPE_BH_CONQUERED, pos_x, pos_y, detail);
-        }
-        if let Some(prev_id) = old_owner {
-            let attacker_name = username_for_identity(ctx, attacker);
-            insert_log(
-                ctx, prev_id, LOG_TYPE_BH_LOST, pos_x, pos_y,
-                log_detail("log.lostTo", &[&attacker_name]),
-            );
-        }
+        log_ownership_flip(ctx, &BLACK_HOLE_FLIP_LOGS, old_owner, new_owner, attacker, pos_x, pos_y);
     }
 }
 

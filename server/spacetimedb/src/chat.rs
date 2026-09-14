@@ -88,6 +88,104 @@ pub(crate) fn username_for_identity(ctx: &ReducerContext, identity: Identity) ->
         .unwrap_or_else(|| "Unknown".to_string())
 }
 
+// ── Ownership-flip logs ──────────────────────────────────────────────────────
+//
+// Five combat sites (base, planet combat, planet arrival, sun, black hole) each write a
+// pair of rows when a body changes hands: a "conquered" row to the new owner naming
+// whoever it was taken from, and a "lost" row to the previous owner naming the attacker.
+// Hand-writing that pairing five times let one site (sun combat) get it backwards, naming
+// the attacker in both rows. Centralizing it here means there is exactly one place that
+// decides which identity goes in which slot.
+
+/// The log types and message keys one kind of body uses when it changes hands.
+pub(crate) struct FlipLogKinds {
+    pub conquered_type: &'static str,
+    pub lost_type: &'static str,
+    /// Names whoever the body was taken FROM.
+    pub taken_from_key: &'static str,
+    /// Replaces `taken_from_key` when the body was unowned; takes no name.
+    pub neutral_key: &'static str,
+    /// Names the ATTACKER.
+    pub lost_key: &'static str,
+}
+
+pub(crate) const BASE_FLIP_LOGS: FlipLogKinds = FlipLogKinds {
+    conquered_type: LOG_TYPE_CONQUERED,
+    lost_type: LOG_TYPE_LOST,
+    taken_from_key: "log.takenFrom",
+    neutral_key: "log.capturedBase",
+    lost_key: "log.lostTo",
+};
+
+pub(crate) const PLANET_FLIP_LOGS: FlipLogKinds = FlipLogKinds {
+    conquered_type: LOG_TYPE_CONQUERED,
+    lost_type: LOG_TYPE_LOST,
+    taken_from_key: "log.takenFrom",
+    neutral_key: "log.capturedNeutralPlanet",
+    lost_key: "log.lostTo",
+};
+
+pub(crate) const SUN_FLIP_LOGS: FlipLogKinds = FlipLogKinds {
+    conquered_type: LOG_TYPE_SUN_CONQUERED,
+    lost_type: LOG_TYPE_SUN_LOST,
+    taken_from_key: "log.sunConqueredFrom",
+    neutral_key: "log.capturedNeutralSun",
+    lost_key: "log.sunLostTo",
+};
+
+pub(crate) const BLACK_HOLE_FLIP_LOGS: FlipLogKinds = FlipLogKinds {
+    conquered_type: LOG_TYPE_BH_CONQUERED,
+    lost_type: LOG_TYPE_BH_LOST,
+    taken_from_key: "log.takenFrom",
+    neutral_key: "log.capturedNeutralBlackHole",
+    lost_key: "log.lostTo",
+};
+
+/// The two payloads an ownership flip writes, from the two names involved.
+///
+/// Pure, because the pairing is the part that has been wrong: the conquered row names
+/// whoever the body was taken from, the lost row names the attacker. A sun capture named
+/// the attacker in both, which reads as "taken from yourself" to the winner.
+pub(crate) fn flip_log_details(
+    kinds: &FlipLogKinds,
+    taken_from_name: Option<&str>,
+    attacker_name: &str,
+) -> (String, String) {
+    let conquered = match taken_from_name {
+        Some(name) => log_detail(kinds.taken_from_key, &[name]),
+        None => log_detail(kinds.neutral_key, &[]),
+    };
+    let lost = log_detail(kinds.lost_key, &[attacker_name]);
+    (conquered, lost)
+}
+
+/// Writes both rows for an ownership flip: the conquered row to `new_owner`, the lost row
+/// to `previous_owner`. Only meaningful when ownership actually changed; callers already
+/// guard the call with that check, so this only asserts it in debug builds.
+pub(crate) fn log_ownership_flip(
+    ctx: &ReducerContext,
+    kinds: &FlipLogKinds,
+    previous_owner: Option<Identity>,
+    new_owner: Option<Identity>,
+    attacker: Identity,
+    x: i32,
+    y: i32,
+) {
+    debug_assert_ne!(new_owner, previous_owner, "log_ownership_flip called without a flip");
+
+    let attacker_name = username_for_identity(ctx, attacker);
+    let taken_from_name = previous_owner.map(|prev| username_for_identity(ctx, prev));
+    let (conquered_detail, lost_detail) =
+        flip_log_details(kinds, taken_from_name.as_deref(), &attacker_name);
+
+    if let Some(new_id) = new_owner {
+        insert_log(ctx, new_id, kinds.conquered_type, x, y, conquered_detail);
+    }
+    if let Some(prev_id) = previous_owner {
+        insert_log(ctx, prev_id, kinds.lost_type, x, y, lost_detail);
+    }
+}
+
 #[reducer]
 pub fn mark_logs_seen(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
