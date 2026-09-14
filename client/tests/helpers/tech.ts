@@ -245,7 +245,9 @@ export async function freeCellNear(hx: number, hy: number): Promise<number> {
     const taken =
       (await querySql(`SELECT planet_id FROM planet WHERE position_x = ${x} AND position_y = ${hy}`)).length +
       (await querySql(`SELECT sun_id FROM sun2 WHERE position_x = ${x} AND position_y = ${hy}`)).length +
-      (await querySql(`SELECT base_id FROM base WHERE position_x = ${x} AND position_y = ${hy}`)).length;
+      (await querySql(`SELECT base_id FROM base WHERE position_x = ${x} AND position_y = ${hy}`)).length +
+      (await querySql(`SELECT meteorite_id FROM meteorite2 WHERE position_x = ${x} AND position_y = ${hy}`)).length +
+      (await querySql(`SELECT galaxy_id FROM black_hole WHERE position_x = ${x} AND position_y = ${hy}`)).length;
     if (taken === 0) return x;
   }
   throw new Error("no free cell near home");

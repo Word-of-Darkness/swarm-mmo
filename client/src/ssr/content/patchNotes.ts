@@ -27,6 +27,10 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-09-14T16:11:42.000Z",
+    text: { en: "Fixed a bug where a new player's starter planets could be generated on a cell already holding a base or a meteorite.", de: "Ein Fehler behoben, bei dem die Startplaneten eines neuen Spielers auf einer Zelle erzeugt werden konnten, die bereits eine Basis oder einen Meteoriten trug.", es: "Se corrigió un error por el que los planetas iniciales de un jugador nuevo podían generarse en una casilla que ya tenía una base o un meteorito.", fr: "Correction d'un bug où les planètes de départ d'un nouveau joueur pouvaient être générées sur une case qui portait déjà une base ou une météorite.", tr: "Yeni bir oyuncunun başlangıç gezegenlerinin, zaten bir üs ya da göktaşı taşıyan bir karede oluşturulabildiği bir hata giderildi.", zh: "修复了一个错误：新玩家的初始行星有可能生成在已经有基地或陨石的格子上。" },
+  },
+  {
     at: "2026-09-14T15:32:05.000Z",
     text: { en: "A planet's attack-automation minimum threshold now rises with its own level, from 100 probes at level 1 up to 1,000 at level 10, instead of a flat 100 at every level.", de: "Die Untergrenze bei der Angriffsautomatik eines Planeten steigt jetzt mit seiner eigenen Stufe: von 100 Sonden auf Stufe 1 bis zu 1'000 auf Stufe 10, statt einem flachen 100 auf jeder Stufe.", es: "El umbral mínimo de automatización de ataque de un planeta ahora sube con su propio nivel: de 100 sondas en el nivel 1 hasta 1.000 en el nivel 10, en lugar de 100 fijo en cada nivel.", fr: "Le seuil minimum d'automatisation d'attaque d'une planète augmente désormais avec son propre niveau : de 100 sondes au niveau 1 jusqu'à 1 000 au niveau 10, au lieu d'un plafond de 100 à chaque niveau.", tr: "Bir gezegenin saldırı otomasyonu minimum eşiği şimdi kendi seviyesiyle artıyor: 1. seviyede 100 sonda, 10. seviyede 1.000'e kadar, her seviyede sabit 100 yerine.", zh: "行星的攻击自动化最低阈值现在随其自身等级上升，从 1 级时的 100 个探针上升到 10 级时的 1'000 个，而不是每级都是固定的 100 个。" },
   },

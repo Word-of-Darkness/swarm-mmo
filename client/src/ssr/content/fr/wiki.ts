@@ -151,6 +151,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
 <p>Faites glisser depuis une de vos planètes jusqu'à une case vide. Cela érige une base <b>neutre</b> tenant ${b.baseNeutralGarrison} supersondes. Ériger une base ne coûte rien et n'envoie rien, et la base n'est pas à vous : elle n'appartient à personne tant que personne ne l'a prise.</p>
 <p>La prendre est une attaque ordinaire. Envoyez plus que sa garnison et le surplus devient votre garnison, ce qui, au taux de conversion habituel, représente environ <b>${b.baseCaptureProbes} sondes</b>. N'importe qui peut le faire, y compris un joueur qui ne l'a pas érigée, donc une base érigée à portée d'un ennemi est une base que vous risquez de lui offrir.</p>
 <p>Vous ne pouvez avoir qu'une seule base non revendiquée à la fois. Prenez celle que vous avez érigée, ou perdez-la au profit de quelqu'un d'autre, avant d'en ériger une autre.</p>
+<p>Tant qu'elle tient, rien d'autre n'est jamais placé sur sa case : ni une planète ni un soleil générés par la galaxie, ni une météorite.</p>
 <h2>Entretien et énergie</h2>
 <p>Une base consomme <b>son niveau en supersondes chaque minute</b> et paie <b>le même nombre en énergie</b> : une supersonde qui entre, une énergie qui sort. Une base de niveau 1 en consomme 1 et en paie 1 ; une base de niveau ${b.maxPlanetLevel} en consomme ${b.maxPlanetLevel} et en paie ${b.maxPlanetLevel}.</p>
 <p>Aucune technologie n'affecte une base. Aucune amélioration ne change ce qu'elle consomme, ce qu'elle paie, ce que coûte un niveau, ou comment elle combat.</p>

@@ -1058,10 +1058,15 @@ pub struct Galaxy {
 /// The contested garrison at a galaxy's center. Fed by super-probe swarms that convert
 /// MEGAPROBE_COST:1 into megaprobes on arrival; combat flips ownership like a sun. When
 /// its owner holds BLACK_HOLE_COLLAPSE_THRESHOLD megaprobes they may collapse the galaxy.
-#[table(accessor = black_hole, public)]
+#[table(accessor = black_hole, public, index(accessor = black_hole_pos, btree(columns = [position_x, position_y])))]
 pub struct BlackHole {
     #[primary_key]
     pub galaxy_id: u64,
+    /// Position is indexed by the `black_hole_pos` composite above, the same shape as
+    /// `planet_pos` / `sun_pos` / `base_pos` / `meteorite_pos` — a point lookup on the exact
+    /// cell, which is what `cell_occupied` needs. One row per galaxy, but the comet-spawn
+    /// path probes this once per placement attempt across every ready galaxy, so a linear
+    /// scan here would be O(attempts x galaxies), not O(attempts).
     pub position_x: i32, // = galaxy center
     pub position_y: i32,
     pub owner_id: Option<Identity>,
@@ -2160,35 +2165,42 @@ fn pick_galaxy_center(ctx: &ReducerContext) -> (i32, i32) {
     // nothing else inserts a galaxy while it does, so the snapshot cannot go stale.
     let centers: Vec<(i32, i32)> = ctx.db.galaxy().iter().map(|g| (g.center_x, g.center_y)).collect();
     let n = centers.len();
+    // Every candidate below must also skip a cell already holding a base. The black hole
+    // goes on the centre cell the instant this returns, and `process_galaxy_gen`'s base skip
+    // does not cover it, because the hole is placed by `create_galaxy` before generation
+    // starts. Two bodies on one cell is not corruption, but it is unclickable and looks like
+    // one — and it is reachable here: a base outlives the galaxy that generated it, so the
+    // last galaxy collapsing and a fresh one being provisioned right on top of a surviving
+    // base is exactly the case this guards.
+    let base_free = |cx: i32, cy: i32| ctx.db.base().base_pos().filter((cx, cy)).next().is_none();
     if n == 0 {
-        return (0, 0);
-    }
-    let mut max_r = GALAXY_MIN_SEPARATION as f64 * (1.0 + (n as f64).sqrt());
-    for _round in 0..64 {
-        for _ in 0..32 {
-            let ang = ctx.rng().r#gen::<f64>() * std::f64::consts::TAU;
-            // sqrt of a uniform sample → uniform over the disk area.
-            let rr = ctx.rng().r#gen::<f64>().sqrt() * max_r;
-            let cx = (rr * ang.cos()).round() as i32;
-            let cy = (rr * ang.sin()).round() as i32;
-            // Also skip a cell already holding a base. The black hole goes on the centre
-            // cell, and `process_galaxy_gen`'s base skip does not cover it because the hole
-            // is placed by `create_galaxy` before generation starts. Two bodies on one cell
-            // is not corruption, but it is unclickable and looks like one.
-            if !center_within(&centers, cx, cy, GALAXY_MIN_SEPARATION)
-                && ctx.db.base().base_pos().filter((cx, cy)).next().is_none()
-            {
-                return (cx, cy);
-            }
+        // The first galaxy is pinned to (0,0) — but only if nothing already stands there.
+        if base_free(0, 0) {
+            return (0, 0);
         }
-        max_r += GALAXY_MIN_SEPARATION as f64;
+    } else {
+        let mut max_r = GALAXY_MIN_SEPARATION as f64 * (1.0 + (n as f64).sqrt());
+        for _round in 0..64 {
+            for _ in 0..32 {
+                let ang = ctx.rng().r#gen::<f64>() * std::f64::consts::TAU;
+                // sqrt of a uniform sample → uniform over the disk area.
+                let rr = ctx.rng().r#gen::<f64>().sqrt() * max_r;
+                let cx = (rr * ang.cos()).round() as i32;
+                let cy = (rr * ang.sin()).round() as i32;
+                if !center_within(&centers, cx, cy, GALAXY_MIN_SEPARATION) && base_free(cx, cy) {
+                    return (cx, cy);
+                }
+            }
+            max_r += GALAXY_MIN_SEPARATION as f64;
+        }
     }
-    // Deterministic fallback (region pathologically crowded): walk out along +x until
-    // a clear slot is found — always terminates and never overlaps.
+    // Deterministic fallback (region pathologically crowded, or (0,0) itself is taken):
+    // walk out along +x until a clear slot is found — always terminates and never overlaps
+    // another galaxy or a base.
     let mut k = 1;
     loop {
         let cx = k * GALAXY_MIN_SEPARATION;
-        if !center_within(&centers, cx, 0, GALAXY_MIN_SEPARATION) {
+        if !center_within(&centers, cx, 0, GALAXY_MIN_SEPARATION) && base_free(cx, 0) {
             return (cx, 0);
         }
         k += 1;
@@ -2293,23 +2305,35 @@ pub fn process_galaxy_gen(ctx: &ReducerContext, job: GalaxyGenSchedule) {
     let y_start = job.next_y;
     let y_end = (y_start + GALAXY_GEN_BAND_ROWS - 1).min(GALAXY_RADIUS);
 
-    // Cells already holding a player-raised base, for this band only. Generation is the one
-    // placement path with no occupancy check, because until bases existed nothing pre-existed
-    // inside a fresh disk — and a collapsed galaxy's space IS reused, so a new disk can land
-    // on top of one. Collected per band rather than per cell: the table is small, the band is
-    // 16 rows wide, and a base that despawns frees its cell for the next galaxy generated here.
-    let occupied_by_base: HashSet<(i32, i32)> = ctx.db.base().iter()
+    // Cells already holding a body this galaxy's own disk did not just generate, for this
+    // band only. Generation is the one placement path with no occupancy check against
+    // per-cell state, because ordinarily nothing pre-exists inside a fresh disk. Two things
+    // break that: a base outlives the galaxy that raised it, and a collapsed galaxy's space
+    // IS reused, so a new disk can land on a surviving base — and `spawn_meteorite` (the
+    // service reducer, unlike the scheduled tick) can force a comet into a galaxy before its
+    // generation finishes, landing it in a band not yet walked. Other galaxies' bodies can
+    // never appear here: disks never overlap. This galaxy's own black hole is the `(0, 0)`
+    // skip below, since it is placed before generation starts. Collected per band rather
+    // than per cell: both tables are small next to the 513-cell-wide band, and a base or
+    // comet that despawns frees its cell for the next galaxy generated here.
+    let occupied_cells: HashSet<(i32, i32)> = ctx.db.base().iter()
         .filter(|b| {
             let ly = b.position_y - cy;
             ly >= y_start && ly <= y_end
         })
         .map(|b| (b.position_x, b.position_y))
+        .chain(ctx.db.meteorite2().galaxy_id().filter(galaxy.galaxy_id)
+            .filter(|m| {
+                let ly = m.position_y - cy;
+                ly >= y_start && ly <= y_end
+            })
+            .map(|m| (m.position_x, m.position_y)))
         .collect();
 
     for ly in y_start..=y_end {
         for lx in -GALAXY_RADIUS..=GALAXY_RADIUS {
             if lx == 0 && ly == 0 { continue; } // reserved for the black hole
-            if occupied_by_base.contains(&(cx + lx, cy + ly)) { continue; }
+            if occupied_cells.contains(&(cx + lx, cy + ly)) { continue; }
             let density = galaxy_density(lx, ly, seed, arms);
             if density <= 0.0 { continue; }
             let ax = cx + lx;
@@ -2620,11 +2644,58 @@ impl SpawnRejection {
     }
 }
 
+/// The cells a starter pocket still has to be filled with, nearest-first, up to `wanted`
+/// of them. Pure so `mod tests` — which cannot build a `ReducerContext` — can cover the two
+/// rules that matter: an occupied cell is never handed back, and what comes back is ordered
+/// by distance from home so the pocket grows outward rather than in scan order.
+///
+/// `is_free` answers for ONE cell, so the caller may back it with anything: a live
+/// `cell_occupied` probe in the reducer, a fixture set in a test. The home cell itself is
+/// never offered — it already holds the home planet. Candidates are distinct cells, so the
+/// caller may insert them in any order or all at once; nothing here depends on the caller
+/// reading its own writes back.
+fn starter_cluster_cells(
+    home_x: i32,
+    home_y: i32,
+    radius: i32,
+    wanted: u32,
+    is_free: impl Fn(i32, i32) -> bool,
+) -> Vec<(i32, i32)> {
+    let r2 = (radius * radius) as i64;
+    let mut candidates: Vec<(i32, i32, i64)> = Vec::new();
+    for dx in -radius..=radius {
+        for dy in -radius..=radius {
+            if dx == 0 && dy == 0 { continue; }
+            let d2 = (dx * dx + dy * dy) as i64;
+            if d2 > r2 { continue; }
+            candidates.push((home_x + dx, home_y + dy, d2));
+        }
+    }
+    // Stable: cells at equal distance tie-break on the dx-outer / dy-inner order they were
+    // pushed in above. `sort_unstable_by_key` would silently change which cells a starter
+    // pocket gets, with nothing to catch it.
+    candidates.sort_by_key(|c| c.2);
+    let mut picked = Vec::new();
+    for (x, y, _) in candidates {
+        if picked.len() as u32 >= wanted { break; }
+        if is_free(x, y) {
+            picked.push((x, y));
+        }
+    }
+    picked
+}
+
 /// Make `pos` the owner's home planet and guarantee a fair starter pocket of neutral
 /// planets around it. The galaxy is already generated, so this only claims the home tile
 /// (which already exists, since spawns land on existing planets) and tops up nearby
 /// neutral planets if the surrounding arm is too sparse.
-fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: u64) {
+///
+/// Errs only if `pos` is not an existing planet AND already holds some other body — a base,
+/// a comet, a sun. `find_spawn_planet` never returns such a cell today, so this is not
+/// reachable in practice, but a home planet is never worth silently dropping: failing here
+/// rolls back the whole join/respawn transaction so the caller retries into a different spot
+/// instead of leaving a player with no home planet at all.
+fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: u64) -> Result<(), String> {
     let (gcx, gcy) = galaxy_center(ctx, galaxy_id);
     // Claim (or create) the home planet — never steal another player's planet.
     if let Some(existing) = ctx.db.planet().planet_pos().filter((pos.x, pos.y)).next() {
@@ -2638,6 +2709,9 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
             });
         }
     } else {
+        if cell_occupied(ctx, pos.x, pos.y) {
+            return Err("Home cell is occupied".to_string());
+        }
         insert_planet(ctx, Planet {
             planet_id: 0,
             owner_key: owner_key_of(Some(owner)),
@@ -2657,19 +2731,7 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
     let r2 = (r * r) as i64;
     let x_min = pos.x - r;
     let x_max = pos.x + r;
-    let mut occupied: HashSet<(i32, i32)> = ctx.db.planet().planet_pos()
-        .filter(x_min..=x_max)
-        .filter(|p| (p.position_y - pos.y).abs() <= r)
-        .map(|p| (p.position_x, p.position_y))
-        .collect();
-    // Never drop a starter planet on a sun's cell.
-    for s in ctx.db.sun2().sun_pos().filter(x_min..=x_max).filter(|s| (s.position_y - pos.y).abs() <= r) {
-        occupied.insert((s.position_x, s.position_y));
-    }
-    // Comets used to need excluding here: they were planet rows, so a starter pocket could
-    // be built out of bodies that vanish within the hour. They are their own table now, so
-    // this walk cannot see one. `cell_occupied` still keeps anything from landing on one.
-    let mut neutral_nearby = ctx.db.planet().planet_pos()
+    let neutral_nearby = ctx.db.planet().planet_pos()
         .filter(x_min..=x_max)
         .filter(|p| {
             if p.owner_id.is_some() { return false; }
@@ -2680,19 +2742,13 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
         .count() as u32;
 
     if neutral_nearby < STARTER_CLUSTER_MIN_PLANETS {
-        let mut candidates: Vec<(i32, i32, i64)> = Vec::new();
-        for dx in -r..=r {
-            for dy in -r..=r {
-                if dx == 0 && dy == 0 { continue; }
-                let d2 = (dx * dx + dy * dy) as i64;
-                if d2 > r2 { continue; }
-                candidates.push((pos.x + dx, pos.y + dy, d2));
-            }
-        }
-        candidates.sort_by_key(|c| c.2);
-        for (x, y, _) in candidates {
-            if neutral_nearby >= STARTER_CLUSTER_MIN_PLANETS { break; }
-            if occupied.contains(&(x, y)) { continue; }
+        // `cell_occupied` per candidate rather than a hand-built occupied set: at most
+        // (2r+1)^2 point lookups, cheaper than the `planet_pos`/`sun_pos` prefix scans this
+        // replaced, and the one check that also keeps a starter planet off a base's or a
+        // comet's cell — the earlier set only ever excluded planets and suns.
+        let wanted = STARTER_CLUSTER_MIN_PLANETS - neutral_nearby;
+        let cells = starter_cluster_cells(pos.x, pos.y, r, wanted, |x, y| !cell_occupied(ctx, x, y));
+        for (x, y) in cells {
             insert_planet(ctx, Planet {
                 planet_id: 0,
                 owner_key: unowned_key(),
@@ -2704,10 +2760,9 @@ fn establish_home(ctx: &ReducerContext, pos: &Vec2, owner: Identity, galaxy_id: 
                 last_update_tick: ctx.timestamp,
                 galaxy_id,
             });
-            occupied.insert((x, y));
-            neutral_nearby += 1;
         }
     }
+    Ok(())
 }
 
 /// Returns (materialized_count, new_last_update_tick).
@@ -5833,14 +5888,18 @@ fn disk_offset_from_rolls(u1: f64, u2: f64, radius: i32) -> (i32, i32) {
     (dx, dy)
 }
 
-/// Whether a body already stands on the exact cell (x, y). Planets and suns share the
-/// grid, so both must be checked. A point lookup on each position index — both columns are
-/// in the key, so nothing is filtered in Rust.
+/// Whether a body already stands on the exact cell (x, y): a planet, a sun, a base, a
+/// comet, or a black hole. Every placement path — galaxy generation, galaxy centre
+/// selection, comet spawning, base raising, the starter cluster — must answer this the
+/// same way, or two bodies end up sharing a cell. A point lookup on each position index,
+/// including `black_hole_pos` — every column pair is in the key, so nothing is filtered
+/// in Rust.
 fn cell_occupied(ctx: &ReducerContext, x: i32, y: i32) -> bool {
     ctx.db.planet().planet_pos().filter((x, y)).next().is_some()
         || ctx.db.sun2().sun_pos().filter((x, y)).next().is_some()
         || ctx.db.base().base_pos().filter((x, y)).next().is_some()
         || ctx.db.meteorite2().meteorite_pos().filter((x, y)).next().is_some()
+        || ctx.db.black_hole().black_hole_pos().filter((x, y)).next().is_some()
 }
 
 /// The galaxy whose disk contains `(x, y)`, or `None` out in deep space.
@@ -5856,15 +5915,6 @@ fn galaxy_containing(ctx: &ReducerContext, x: i32, y: i32) -> Option<u64> {
         let dy = (y - g.center_y) as i64;
         dx * dx + dy * dy <= r * r
     }).map(|g| g.galaxy_id)
-}
-
-/// Whether a base may be raised on `(x, y)`.
-///
-/// `cell_occupied` covers planets, suns and other bases. A black hole sits on a cell no
-/// planet ever occupies, so it needs its own check or a base could be raised on top of one.
-fn cell_free_for_base(ctx: &ReducerContext, x: i32, y: i32) -> bool {
-    !cell_occupied(ctx, x, y)
-        && !ctx.db.black_hole().iter().any(|bh| bh.position_x == x && bh.position_y == y)
 }
 
 /// Place one meteorite on a free cell of `galaxy`, alive for `lifetime_ms`, and arm its
@@ -6099,11 +6149,19 @@ pub fn process_meteorite_expiry_v2(ctx: &ReducerContext, job: MeteoriteExpirySch
 /// `lifetime_ms` to live (0 = the standard METEORITE_LIFETIME_MS). Lets an operator run a
 /// shower or a short-fuse event, and lets the e2e suite watch a full spawn-to-payout cycle
 /// without waiting an hour. Gated because meteorites mint credits.
+///
+/// Requires `ready`, like `process_meteorite_spawn`. Without it a comet could land in a band
+/// `process_galaxy_gen` has not walked yet, and that band's own occupancy check does not
+/// (cannot) know about a comet placed after the band's snapshot was taken — the next
+/// generation tick would then drop a planet or sun on top of it.
 #[reducer]
 pub fn spawn_meteorite(ctx: &ReducerContext, galaxy_id: u64, lifetime_ms: u64) -> Result<(), String> {
     require_service(ctx)?;
     let galaxy = ctx.db.galaxy().galaxy_id().find(galaxy_id)
         .ok_or("No such galaxy")?;
+    if !galaxy.ready {
+        return Err("Galaxy is still generating".to_string());
+    }
     let lifetime = if lifetime_ms == 0 { METEORITE_LIFETIME_MS } else { lifetime_ms };
     match try_spawn_meteorite(ctx, &galaxy, lifetime) {
         Some(_) => Ok(()),
@@ -6505,7 +6563,7 @@ fn respawn_player(ctx: &ReducerContext, p: Player) -> Result<(), String> {
         pp.last_seen_log_id = 0;
         pp.last_seen_chat_id = 0;
     });
-    establish_home(ctx, &home_pos, sender, galaxy_id);
+    establish_home(ctx, &home_pos, sender, galaxy_id)?;
     recount_planets(ctx, sender);
     Ok(())
 }
@@ -6630,7 +6688,7 @@ fn play_as_guest_inner(
         cpu: 0,
         cpu_tick_ms: 0,
     });
-    establish_home(ctx, &home_pos, sender, galaxy_id);
+    establish_home(ctx, &home_pos, sender, galaxy_id)?;
     recount_planets(ctx, sender);
 
     // Record this device's fingerprint so future guest creations are capped. Only for a
@@ -7095,7 +7153,7 @@ fn raise_base_as(
 ) -> Result<(), String> {
     let _player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
-    if !cell_free_for_base(ctx, target_x, target_y) {
+    if cell_occupied(ctx, target_x, target_y) {
         return Err("Something is already on that cell".to_string());
     }
     // One unclaimed base per player. Raising is free and instant, so without this a player

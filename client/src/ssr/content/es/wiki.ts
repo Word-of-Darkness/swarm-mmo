@@ -148,6 +148,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <p>Arrastra desde uno de tus planetas hasta una casilla vacía. Eso alza una base <b>neutral</b> con ${b.baseNeutralGarrison} supersondas de guarnición. Alzarla no cuesta nada y no envía nada, y la base no es tuya: no pertenece a nadie hasta que alguien la toma.</p>
 <p>Tomarla es un ataque normal. Envía más que su guarnición y lo que sobre se convierte en tu guarnición, que con la conversión fija son unas <b>${b.baseCaptureProbes} sondas</b>. Cualquiera puede hacerlo, incluido un jugador que no la alzó, así que una base alzada al alcance de un enemigo es una base que quizás le estés regalando.</p>
 <p>Solo puedes tener una base sin reclamar a la vez. Toma la que alzaste, o piérdela ante otro, antes de alzar otra.</p>
+<p>Mientras siga en pie, nada más se coloca jamás en su casilla: ni un planeta ni un sol que genere la galaxia, ni un meteorito.</p>
 <h2>Mantenimiento y energía</h2>
 <p>Una base consume <b>tantas supersondas por minuto como su nivel</b> y paga <b>la misma cantidad en energía</b>: una supersonda entra, una energía sale. Una base de nivel 1 gasta 1 y paga 1; una de nivel ${b.maxPlanetLevel} gasta ${b.maxPlanetLevel} y paga ${b.maxPlanetLevel}.</p>
 <p>La tecnología no se aplica a la propia base. Ninguna mejora cambia lo que consume, lo que paga, lo que cuesta un nivel, ni cómo pelea.</p>

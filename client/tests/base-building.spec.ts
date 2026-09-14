@@ -197,6 +197,24 @@ test.describe("Bases", () => {
     expect(err).toContain("already on that cell");
   });
 
+  test("raising is refused on a cell already holding a sun", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const [sun] = await querySql("SELECT position_x, position_y FROM sun2 LIMIT 1");
+    const x = Number(col(sun, "position_x", 0));
+    const y = Number(col(sun, "position_y", 1));
+    const err = await callAsPlayer(page, "raise_base", [x, y]);
+    expect(err).toContain("already on that cell");
+  });
+
+  test("raising is refused on a cell already holding a black hole", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const [galaxy] = await querySql("SELECT center_x, center_y FROM galaxy LIMIT 1");
+    const x = Number(col(galaxy, "center_x", 0));
+    const y = Number(col(galaxy, "center_y", 1));
+    const err = await callAsPlayer(page, "raise_base", [x, y]);
+    expect(err).toContain("already on that cell");
+  });
+
   test("capture needs more than the garrison, and the remainder carries", async ({ page }) => {
     test.setTimeout(180000); // a swarm has to fly, which can outlast the default timeout
     await enterGame(page, { freshIdentity: true });

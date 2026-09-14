@@ -148,6 +148,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <p>Zieh von einem deiner Planeten auf eine leere Zelle. Damit entsteht eine <b>neutrale</b> Basis mit ${b.baseNeutralGarrison} Supersonden. Das Errichten kostet nichts und schickt nichts, und die Basis gehört dir nicht: Sie gehört niemandem, bis sie jemand einnimmt.</p>
 <p>Sie einzunehmen ist ein gewöhnlicher Angriff. Schickst du mehr als ihre Garnison, wird der Rest deine Garnison, was bei der festen Umrechnung etwa <b>${b.baseCaptureProbes} Sonden</b> bedeutet. Das kann jede Person, auch wer sie nicht errichtet hat: Eine Basis, die in Reichweite eines Feindes errichtet wird, ist also eine, die du ihm möglicherweise überlässt.</p>
 <p>Du kannst immer nur eine herrenlose Basis gleichzeitig haben. Nimm die ein, die du errichtet hast, oder verlier sie an jemand anderen, bevor du eine weitere errichtest.</p>
+<p>Solange sie steht, wird nichts anderes je auf ihrer Zelle platziert: kein Planet und keine Sonne, die eine Galaxie erzeugt, und kein Meteorit.</p>
 <h2>Unterhalt und Energie</h2>
 <p>Eine Basis verzehrt <b>pro Minute so viele Supersonden, wie sie Stufen hat</b>, und zahlt <b>dieselbe Zahl in Energie</b>: eine Supersonde rein, eine Energie raus. Eine Basis auf Stufe 1 verbraucht 1 und zahlt 1, eine auf Stufe ${b.maxPlanetLevel} verbraucht ${b.maxPlanetLevel} und zahlt ${b.maxPlanetLevel}.</p>
 <p>Keine Technologie gilt für eine Basis selbst. Kein Upgrade ändert, was sie verzehrt, was sie zahlt, was eine Stufe kostet, oder wie sie kämpft.</p>

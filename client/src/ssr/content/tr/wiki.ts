@@ -149,6 +149,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
 <p>Gezegenlerinden birinden boş bir kareye sürükle. Bu, ${b.baseNeutralGarrison} süper sonda tutan <b>sahipsiz</b> bir üs kurar. Kurmak hiçbir şeye mal olmaz ve hiçbir şey yollamaz; üs de senin değildir, birisi onu alana kadar kimsenin değildir.</p>
 <p>Onu almak sıradan bir saldırıdır. Garnizonundan fazlasını yolla, kalanı senin garnizonun olur; bu da sabit dönüşüm oranında yaklaşık <b>${b.baseCaptureProbes} sonda</b> demektir. Bunu herkes yapabilir, kurmayan bir oyuncu dâhil, yani bir düşmanın erişimindeki bir yerde kurulan bir üs, ona teslim ediyor olabileceğin bir üstür.</p>
 <p>Aynı anda yalnızca bir sahipsiz üsün olabilir. Bir başkasını kurmadan önce kurduğunu al, ya da başkasına kaptır.</p>
+<p>O ayakta olduğu sürece, karesine başka hiçbir şey yerleştirilmez: galaksinin oluşturduğu bir gezegen ya da güneş de, bir göktaşı da.</p>
 <h2>Bakım ve enerji</h2>
 <p>Bir üs her dakika <b>seviyesi kadar süper sonda yakar</b> ve <b>aynı sayıda enerji öder</b>: bir süper sonda girer, bir enerji çıkar. 1. seviye bir üs 1 yer ve 1 öder; ${b.maxPlanetLevel}. seviye bir üs ${b.maxPlanetLevel} yer ve ${b.maxPlanetLevel} öder.</p>
 <p>Hiçbir teknoloji bir üsü etkilemez. Hiçbir yükseltme onun ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ya da nasıl savaştığını değiştirmez.</p>

@@ -195,6 +195,10 @@ const tablesSchema = __schema({
       { accessor: 'galaxy_id', name: 'black_hole_galaxy_id_idx_btree', algorithm: 'btree', columns: [
         'galaxyId',
       ] },
+      { accessor: 'black_hole_pos', name: 'black_hole_position_x_position_y_idx_btree', algorithm: 'btree', columns: [
+        'positionX',
+        'positionY',
+      ] },
     ],
     constraints: [
       { name: 'black_hole_galaxy_id_key', constraint: 'unique', columns: ['galaxyId'] },

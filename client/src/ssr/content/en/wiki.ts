@@ -147,6 +147,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <p>Drag from one of your planets onto an empty cell. That raises a <b>neutral</b> base holding ${b.baseNeutralGarrison} super-probes. Raising costs nothing and sends nothing, and the base is not yours: it belongs to nobody until somebody takes it.</p>
 <p>Taking it is an ordinary attack. Send more than its garrison and the remainder becomes your garrison, which at the flat conversion means about <b>${b.baseCaptureProbes} probes</b>. Anyone can do this, including a player who did not raise it, so a base raised within reach of an enemy is a base you may be handing them.</p>
 <p>You can only have one unclaimed base at a time. Take the one you raised, or lose it to somebody else, before raising another.</p>
+<p>While it stands, nothing else is ever placed on its cell: not a planet or sun the galaxy generates, and not a meteorite.</p>
 <h2>Upkeep and energy</h2>
 <p>A base burns <b>its level in super-probes every minute</b> and pays <b>the same number in energy</b>: one super-probe in, one energy out. A level-1 base eats 1 and pays 1; a level-${b.maxPlanetLevel} base eats ${b.maxPlanetLevel} and pays ${b.maxPlanetLevel}.</p>
 <p>No tech applies to a base itself. No upgrade changes what it burns, what it pays, what a level costs, or how it fights.</p>

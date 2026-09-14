@@ -194,9 +194,9 @@
         // by the type, not by this test — to make it stack, someone would have to change
         // the return type of a function with over a dozen call sites, and every one would
         // refuse to compile. The second half is enforced HERE, negatively: unlike suns,
-        // bases have no separation rule, and `cell_free_for_base` tests occupancy and black
-        // holes only. If someone ever adds a spacing guard, this comment is where they find
-        // out it was a decision.
+        // bases have no separation rule, and `cell_occupied` only refuses the exact cell.
+        // If someone ever adds a spacing guard, this comment is where they find out it was
+        // a decision.
         assert!(SUN_MIN_SEPARATION > 2 * SUN_RADIUS, "suns are still kept apart");
         // Two level-10 bases three cells apart both cover the midpoint. Geometry only — the
         // gate's answer for a body standing there is a bool, so it is the same either way.
@@ -271,6 +271,59 @@
         // off GALAXY_MIN_SEPARATION, so this one invariant is what keeps disks apart.
         assert!(GALAXY_MIN_SEPARATION > 2 * GALAXY_RADIUS);
         assert_eq!(GALAXY_MARGIN, GALAXY_MIN_SEPARATION - 2 * GALAXY_RADIUS);
+    }
+
+    // ── starter_cluster_cells ───────────────────────────────────────────────
+
+    #[test]
+    fn starter_cluster_cells_never_returns_an_occupied_cell() {
+        // The whole point of extracting this: a base, a comet, a sun standing anywhere in
+        // the pocket must never receive a starter planet.
+        let occupied: HashSet<(i32, i32)> = [(1, 0), (0, 1), (-1, 0), (2, 1)].into_iter().collect();
+        let cells = starter_cluster_cells(0, 0, 5, 6, |x, y| !occupied.contains(&(x, y)));
+        for (x, y) in &cells {
+            assert!(
+                !occupied.contains(&(*x, *y)),
+                "handed back occupied cell ({x},{y})"
+            );
+        }
+        assert_eq!(cells.len(), 6, "plenty of free cells within radius 5, should hit `wanted`");
+    }
+
+    #[test]
+    fn starter_cluster_cells_never_offers_the_home_cell() {
+        let cells = starter_cluster_cells(0, 0, 5, 6, |_, _| true);
+        assert!(!cells.contains(&(0, 0)), "home cell already holds the home planet");
+    }
+
+    #[test]
+    fn starter_cluster_cells_are_ordered_nearest_first() {
+        let cells = starter_cluster_cells(0, 0, 5, 6, |_, _| true);
+        let mut prev_d2 = 0i64;
+        for (x, y) in &cells {
+            let d2 = (*x as i64) * (*x as i64) + (*y as i64) * (*y as i64);
+            assert!(d2 >= prev_d2, "cell ({x},{y}) is closer than one already returned");
+            prev_d2 = d2;
+        }
+    }
+
+    #[test]
+    fn starter_cluster_cells_stops_at_wanted() {
+        let cells = starter_cluster_cells(0, 0, 5, 3, |_, _| true);
+        assert_eq!(cells.len(), 3);
+    }
+
+    #[test]
+    fn starter_cluster_cells_returns_empty_when_wanted_is_zero() {
+        let cells = starter_cluster_cells(0, 0, 5, 0, |_, _| true);
+        assert!(cells.is_empty());
+    }
+
+    #[test]
+    fn starter_cluster_cells_returns_fewer_than_wanted_when_the_disk_is_full() {
+        // Never loops looking for a cell that is not there — it simply returns what it found.
+        let cells = starter_cluster_cells(0, 0, 5, 999, |_, _| false);
+        assert!(cells.is_empty());
     }
 
     // ─── feature subscription tests ───────────────────────────────────────
