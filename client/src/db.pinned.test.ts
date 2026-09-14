@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPinnedQueries } from "./db";
+import { buildAllianceSunQuery, buildDialTargetQuery, buildOwnBodiesQueries } from "./db";
 import { SUN_RADIUS } from "./constants";
 
 /**
@@ -12,95 +12,92 @@ import { SUN_RADIUS } from "./constants";
  * emptied the selection. A player who selected 967 planets sent from 121.
  *
  * So the property under test is not the exact SQL, it is that a thousand selected bodies cost
- * the same query text as one.
+ * the same query text as one — which for these three builders is trivially true, since none of
+ * them takes per-body data as an argument at all any more. What is worth pinning instead is the
+ * three-way split itself: each builder's shape is a function of only the one thing that should
+ * move it (identity, alliance membership, or dial target), so a change to something else can
+ * never force it to re-subscribe.
  */
 
 const ME = "aa".repeat(32);
 const MATE = "bb".repeat(32);
 
-describe("buildPinnedQueries", () => {
-  it("holds nothing when there is no selection and no dial target", () => {
-    const { signature, queries } = buildPinnedQueries(false, ME, [ME], null);
-    expect(queries).toEqual([]);
-    // An empty signature is what `SubscriptionSlot.swap` treats as "release"; a non-empty one
-    // for an empty query list would leave the slot memoising a shape it does not hold.
-    expect(signature).toBe("");
+describe("buildOwnBodiesQueries", () => {
+  it("holds nothing for a client that has not resolved an identity yet", () => {
+    expect(buildOwnBodiesQueries("")).toEqual({ signature: "", queries: [] });
   });
 
-  it("scopes the planet half to self and the sun half to the alliance", () => {
-    const { queries } = buildPinnedQueries(true, ME, [ME, MATE], null);
+  it("scopes both queries to self alone", () => {
+    const { queries } = buildOwnBodiesQueries(ME);
     expect(queries).toEqual([
       `SELECT * FROM planet WHERE owner_key = x'${ME}'`,
-      `SELECT * FROM sun2 WHERE owner_key = x'${ME}' OR owner_key = x'${MATE}'`,
+      `SELECT * FROM sun2 WHERE owner_key = x'${ME}'`,
     ]);
   });
 
-  it("includes self in the sun scope even when the caller leaves it out", () => {
-    // A clanless player's alliance is just themselves, and their own suns grant the bonus.
-    const { queries } = buildPinnedQueries(true, ME, [], null);
-    expect(queries[1]).toBe(`SELECT * FROM sun2 WHERE owner_key = x'${ME}'`);
+  it("gives the same non-empty signature every time, for any identity", () => {
+    // The whole point: this shape never changes once armed, so re-arming with the same
+    // identity must never look like a change to `SubscriptionSlot`.
+    const a = buildOwnBodiesQueries(ME);
+    const b = buildOwnBodiesQueries(ME);
+    expect(a).toEqual(b);
+    expect(a.signature).not.toBe("");
+  });
+});
+
+describe("buildAllianceSunQuery", () => {
+  it("holds nothing for a clanless player (self is covered by buildOwnBodiesQueries)", () => {
+    expect(buildAllianceSunQuery(ME, [ME])).toEqual({ signature: "", queries: [] });
+    expect(buildAllianceSunQuery(ME, [])).toEqual({ signature: "", queries: [] });
   });
 
-  it("costs the same query text for one selected body as for a thousand", () => {
-    // The regression itself. The pin no longer takes ids at all, so the only way this can
-    // start growing again is a caller passing per-body data back in.
-    const one = buildPinnedQueries(true, ME, [ME], null);
-    const many = buildPinnedQueries(true, ME, [ME], null);
-    expect(many).toEqual(one);
-    const longest = Math.max(...one.queries.map((q) => q.length));
-    // The limit that was being crossed is measured in kilobytes; a couple of hundred
-    // characters leaves no room for the old failure to come back unnoticed.
-    expect(longest).toBeLessThan(200);
+  it("excludes self even when the caller includes it", () => {
+    const { queries } = buildAllianceSunQuery(ME, [ME, MATE]);
+    expect(queries).toEqual([`SELECT * FROM sun2 WHERE owner_key = x'${MATE}'`]);
   });
 
-  it("bounds the alliance sun query by MAX_CLAN_MEMBERS-worth of owners", () => {
+  it("bounds the query by MAX_CLAN_MEMBERS-worth of OTHER owners", () => {
+    // MAX_CLAN_MEMBERS is 10 including self, so at most 9 others.
     const mates = Array.from({ length: 9 }, (_, i) => String(i).repeat(64));
-    const { queries } = buildPinnedQueries(true, ME, [ME, ...mates], null);
-    expect(queries[1].split(" OR ")).toHaveLength(10);
-    expect(queries[1].length).toBeLessThan(1000);
+    const { queries } = buildAllianceSunQuery(ME, [ME, ...mates]);
+    expect(queries[0].split(" OR ")).toHaveLength(9);
+    expect(queries[0].length).toBeLessThan(1000);
   });
 
   it("de-duplicates and orders owners so one alliance is one shape", () => {
     // Membership arrives from a Set whose iteration order is insertion order, so two clients
     // in the same clan would otherwise build different signatures for the same subscription.
-    const a = buildPinnedQueries(true, ME, [MATE, ME, MATE], null);
-    const b = buildPinnedQueries(true, ME, [ME, MATE], null);
+    const a = buildAllianceSunQuery(ME, [MATE, ME, MATE]);
+    const b = buildAllianceSunQuery(ME, [ME, MATE]);
     expect(a).toEqual(b);
   });
 
-  it("keeps the dial target as one position box, not an owner query", () => {
-    // The target can belong to anybody, and what its defended garrison quotes is the suns
-    // friendly to ITS owner, so no owner-scoped query of ours would find them.
-    const { queries } = buildPinnedQueries(true, ME, [ME], { x: 100, y: -40 });
-    expect(queries).toHaveLength(3);
-    expect(queries[2]).toBe(
+  it("only changes shape when the (self-excluded) owner set changes", () => {
+    const bare = buildAllianceSunQuery(ME, [ME, MATE]).signature;
+    expect(buildAllianceSunQuery(ME, [MATE, ME]).signature).toBe(bare);
+    const third = "cc".repeat(32);
+    expect(buildAllianceSunQuery(ME, [ME, MATE, third]).signature).not.toBe(bare);
+  });
+});
+
+describe("buildDialTargetQuery", () => {
+  it("holds nothing when there is no target", () => {
+    expect(buildDialTargetQuery(null)).toEqual({ signature: "", queries: [] });
+  });
+
+  it("builds one position box around the target", () => {
+    const { queries } = buildDialTargetQuery({ x: 100, y: -40 });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toBe(
       `SELECT * FROM sun2 WHERE position_x >= ${100 - SUN_RADIUS} AND position_x <= ${100 + SUN_RADIUS}`
       + ` AND position_y >= ${-40 - SUN_RADIUS} AND position_y <= ${-40 + SUN_RADIUS}`,
     );
   });
 
-  it("holds the dial target's suns even with nothing selected", () => {
-    // The dial can outlive the selection that opened it: a percentage send clears the
-    // selection while the ring is still up, and the capture mark refreshes every second off
-    // the target's garrison.
-    const { signature, queries } = buildPinnedQueries(false, ME, [ME], { x: 4, y: 5 });
-    expect(queries).toHaveLength(1);
-    expect(queries[0]).toContain("position_x");
-    expect(signature).not.toBe("");
-  });
-
-  it("gives the same signature whatever the selection, and a new one per target", () => {
-    // What stops a selection built up one box at a time from re-subscribing per box.
-    const bare = buildPinnedQueries(true, ME, [ME], null).signature;
-    expect(buildPinnedQueries(true, ME, [ME], null).signature).toBe(bare);
-    expect(buildPinnedQueries(true, ME, [ME], { x: 1, y: 2 }).signature).not.toBe(bare);
-    expect(buildPinnedQueries(true, ME, [ME], { x: 1, y: 2 }).signature)
-      .not.toBe(buildPinnedQueries(true, ME, [ME], { x: 1, y: 3 }).signature);
-  });
-
-  it("holds nothing for a client that has not resolved an identity yet", () => {
-    // `updatePinnedSubscriptions` bails before this on an empty `primaryIdentity`, but the
-    // builder must not emit `owner_key = x''` if that guard is ever moved.
-    expect(buildPinnedQueries(true, "", [], null).queries).toEqual([]);
+  it("gives a new signature per target position", () => {
+    const a = buildDialTargetQuery({ x: 1, y: 2 }).signature;
+    const b = buildDialTargetQuery({ x: 1, y: 3 }).signature;
+    expect(a).not.toBe(b);
+    expect(buildDialTargetQuery({ x: 1, y: 2 }).signature).toBe(a);
   });
 });

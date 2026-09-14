@@ -59,15 +59,18 @@ test.describe("Suns", () => {
     await expect(page.locator("canvas")).toBeVisible();
   });
 
-  test("player sun_count field defaults to zero", async ({ page }) => {
+  test("a fresh player has no suns", async ({ page }) => {
     await enterGame(page);
     await page.waitForTimeout(2000);
 
-    // Query player table for sun_count
-    const players = await querySql("SELECT sun_count FROM player WHERE eliminated = false");
+    // sun_count lives on player_score, not player (see write_planet_count in lib.rs), and
+    // the row is only created lazily on the first count change or energy payout, so a
+    // fresh player has none at all yet. Absence IS the zero.
+    const players = await querySql("SELECT identity FROM player WHERE eliminated = false");
     expect(players.length).toBeGreaterThan(0);
 
-    for (const row of players) {
+    const scores = await querySql("SELECT sun_count FROM player_score");
+    for (const row of scores) {
       const sunCount = Array.isArray(row) ? row[0] : row.sun_count;
       expect(Number(sunCount)).toBe(0);
     }

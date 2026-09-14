@@ -491,6 +491,21 @@ pub struct Player {
     #[index(btree)]
     pub eliminated: bool,
     pub verified: bool,
+
+    /// Retired. Capture counts now live on `PlayerScore`, because rewriting them here
+    /// rewrote a row every client is subscribed to (`SELECT * FROM player WHERE
+    /// eliminated = false`) on every ownership change in the game, not once a minute per
+    /// sun owner like `total_energy` — capture is the core game loop. This column keeps
+    /// whatever it last held; dropping it in place is a schema change SpacetimeDB
+    /// refuses, and replacing `player` — the most central public table — for two dead
+    /// scalars is not worth the copy. See `total_energy` just below for the same
+    /// reasoning the first time it was applied.
+    ///
+    /// Still READ, in one place each: `planet_count_of` / `sun_count_of` fall back to
+    /// these when a player has no `player_score` row yet, which is every pre-migration
+    /// player until `migrate_player_counts_split` runs. Nothing writes them any more, so
+    /// they can only go stale downwards, and the fallback is only consulted when there is
+    /// nothing newer.
     pub planet_count: u32,
     pub sun_count: u32,
 
@@ -605,11 +620,26 @@ pub struct PlayerPrivate {
 ///
 /// A missing row reads as zero — see `total_energy_of`, which falls back to the retired
 /// column so a player who has earned nothing since the split still ranks correctly.
+///
+/// `planet_count` and `sun_count` moved here from `player` for the same reason
+/// `total_energy` did: capture is the core game loop, and rewriting a column on the
+/// public `player` row broadcasts a full row to every connected client on every capture,
+/// not once a minute per sun owner but on every ownership change in the game. See
+/// `Player.planet_count` for the retired column and `planet_count_of` / `sun_count_of`
+/// for the same read-through fallback `total_energy_of` uses.
+///
+/// Declared last, with `#[default(0)]`, so adding them is a non-breaking migration; see
+/// `Galaxy.created_at` for why a column added in the middle will not publish. Existing
+/// rows are then corrected by `migrate_player_counts_split`.
 #[table(accessor = player_score, public)]
 pub struct PlayerScore {
     #[primary_key]
     pub identity: Identity,
     pub total_energy: u64,
+    #[default(0)]
+    pub planet_count: u32,
+    #[default(0)]
+    pub sun_count: u32,
 }
 
 /// Burst-rate meter, one row per account, keyed on the PRIMARY identity so a player on
@@ -3540,37 +3570,86 @@ fn countable_planets(owned_ids: impl Iterator<Item = u64>) -> u32 {
 /// Recount owned suns for a player and update their sun_count.
 fn recount_suns(ctx: &ReducerContext, player_id: Identity) {
     let count = owned_sun_ids(ctx, player_id).count() as u32;
-    if let Some(p) = ctx.db.player().identity().find(player_id) {
-        // Same no-op guard as `write_planet_count` — see there.
-        if p.sun_count != count {
-            ctx.db.player().identity().update(Player {
-                sun_count: count,
-                ..p
-            });
-        }
-    }
-    // Outside the guard on purpose: a player whose sun count is unchanged may still have an
-    // unclaimed sun quest, which is exactly the case on the backfill path.
+    write_sun_count(ctx, player_id, count);
+    // Outside the write's no-op guard on purpose: a player whose sun count is unchanged may
+    // still have an unclaimed sun quest, which is exactly the case on the backfill path.
     evaluate_quests(ctx, player_id);
+}
+
+/// This player's planet count, wherever it currently lives: the `player_score` row once
+/// `write_planet_count` has reached them, or the retired `player` column for anyone still
+/// waiting on `migrate_player_counts_split`. Mirrors `total_energy_of`.
+fn planet_count_of(ctx: &ReducerContext, player_id: Identity) -> u32 {
+    if let Some(score) = ctx.db.player_score().identity().find(player_id) {
+        return score.planet_count;
+    }
+    ctx.db.player().identity().find(player_id).map_or(0, |p| p.planet_count)
+}
+
+/// This player's sun count. See `planet_count_of`.
+fn sun_count_of(ctx: &ReducerContext, player_id: Identity) -> u32 {
+    if let Some(score) = ctx.db.player_score().identity().find(player_id) {
+        return score.sun_count;
+    }
+    ctx.db.player().identity().find(player_id).map_or(0, |p| p.sun_count)
 }
 
 /// Write `count` to the player's `planet_count`, skipping the write when it already matches.
 ///
-/// `player` is public and every connected client subscribes to it, so an update fans the whole
-/// row out to everyone. Several callers recount defensively on paths that cannot change the
-/// count — an automated upgrade changes a planet's level, never who owns it — and those used
-/// to pay a world-wide broadcast for an identical value. Drift still self-heals, because a
-/// genuinely different count is still written.
+/// Lives on `player_score`, not `player`: `player` is public and every connected client
+/// subscribes to it whole (`SELECT * FROM player WHERE eliminated = false`), and capture
+/// — the write path here — is the core game loop over hundreds of thousands of planets, so
+/// rewriting it on `player` fanned a full row out to every connected client on every
+/// capture. `player_score` is subscribed only by the owner (permanently) and by whoever has
+/// the player card or leaderboard open — see `PlayerScore` and `total_energy`, which moved
+/// for the same reason first.
+///
+/// Several callers recount defensively on paths that cannot change the count — an
+/// automated upgrade changes a planet's level, never who owns it — and those used to pay a
+/// broadcast for an identical value even before the move; the no-op guard is what stops
+/// that. Drift still self-heals, because a genuinely different count is still written.
+///
+/// Skips players with no `player` row at all — `recount_planets` is never called with
+/// anything else, but this keeps the same safety the old direct-`player`-update version had
+/// for free, rather than materializing a `player_score` row for an identity that isn't a
+/// player.
 fn write_planet_count(ctx: &ReducerContext, player_id: Identity, count: u32) {
-    if let Some(p) = ctx.db.player().identity().find(player_id) {
-        if p.planet_count == count {
+    write_player_count(ctx, player_id, count, true);
+}
+
+/// Write `count` to the player's `sun_count`. Same reasoning and same guards as
+/// `write_planet_count`.
+fn write_sun_count(ctx: &ReducerContext, player_id: Identity, count: u32) {
+    write_player_count(ctx, player_id, count, false);
+}
+
+/// Shared body of `write_planet_count` / `write_sun_count`: they differ only in which field
+/// of `PlayerScore` they touch, so the seed-or-update logic lives here once. `is_planet`
+/// picks the field; a closure would do the same job less legibly given `PlayerScore` is a
+/// plain struct-update target rather than something with per-field lenses.
+fn write_player_count(ctx: &ReducerContext, player_id: Identity, count: u32, is_planet: bool) {
+    let Some(player) = ctx.db.player().identity().find(player_id) else { return };
+    if let Some(score) = ctx.db.player_score().identity().find(player_id) {
+        let unchanged = if is_planet { score.planet_count == count } else { score.sun_count == count };
+        if unchanged {
             return;
         }
-        ctx.db.player().identity().update(Player {
-            planet_count: count,
-            ..p
+        ctx.db.player_score().identity().update(if is_planet {
+            PlayerScore { planet_count: count, ..score }
+        } else {
+            PlayerScore { sun_count: count, ..score }
         });
+        return;
     }
+    // No player_score row yet: seed one from whatever this player already holds under the
+    // retired columns, the same carry-across `add_total_energy` does for total_energy, so a
+    // pre-migration player's other count is not reset to zero by this write.
+    ctx.db.player_score().insert(PlayerScore {
+        identity: player_id,
+        total_energy: player.total_energy,
+        planet_count: if is_planet { count } else { player.planet_count },
+        sun_count: if is_planet { player.sun_count } else { count },
+    });
 }
 
 /// Planet ids owned by `player_id`.
@@ -3676,14 +3755,18 @@ fn evaluate_quests(ctx: &ReducerContext, player_id: Identity) {
     if QUEST_KINDS.iter().all(|kind| done.contains(kind)) {
         return;
     }
-    let Some(player) = ctx.db.player().identity().find(player_id) else {
+    if ctx.db.player().identity().find(player_id).is_none() {
         return;
-    };
+    }
+    // Read through `planet_count_of`/`sun_count_of` rather than the `player` row directly:
+    // both counts live on `player_score` now (see `write_planet_count`).
+    let planet_count = planet_count_of(ctx, player_id);
+    let sun_count = sun_count_of(ctx, player_id);
     for kind in QUEST_KINDS {
         if done.contains(&kind) {
             continue;
         }
-        let satisfied = quest_satisfied(kind, player.planet_count, player.sun_count, || {
+        let satisfied = quest_satisfied(kind, planet_count, sun_count, || {
             owned_planets(ctx, player_id).iter().map(|p| p.level).max().unwrap_or(0)
         });
         if satisfied {
@@ -3935,6 +4018,7 @@ const MIGRATION_TECH_QUADRATIC: &str = "2026-08-tech-quadratic-reset";
 const MIGRATION_OWNER_KEY_BACKFILL: &str = "2026-08-owner-key-backfill";
 const MIGRATION_PLAYER_SCORE_SPLIT: &str = "2026-08-player-score-split";
 const MIGRATION_BLACK_HOLE_INSTABILITY: &str = "2026-08-black-hole-instability";
+const MIGRATION_PLAYER_COUNTS_SPLIT: &str = "2026-09-player-counts-split";
 
 /// Has a named one-time migration already been applied?
 fn migration_done(ctx: &ReducerContext, name: &str) -> bool {
@@ -4253,10 +4337,16 @@ fn add_total_energy(ctx: &ReducerContext, player_id: Identity, gain: u64) {
         });
         return;
     }
-    let legacy = ctx.db.player().identity().find(player_id).map_or(0, |p| p.total_energy);
+    let player = ctx.db.player().identity().find(player_id);
+    let legacy_energy = player.as_ref().map_or(0, |p| p.total_energy);
+    // Carry the OTHER retired columns across too, for the same reason: this seeds the row
+    // once, so whichever of total_energy/planet_count/sun_count reaches it first must not
+    // reset the others to zero for whoever asks next.
     ctx.db.player_score().insert(PlayerScore {
         identity: player_id,
-        total_energy: legacy.saturating_add(gain),
+        total_energy: legacy_energy.saturating_add(gain),
+        planet_count: player.as_ref().map_or(0, |p| p.planet_count),
+        sun_count: player.as_ref().map_or(0, |p| p.sun_count),
     });
 }
 
@@ -7775,6 +7865,17 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
                 home_y: 0,
                 ..p
             });
+            // The counts above are the retired `player` columns; the live ones on
+            // `player_score` need the same reset; direct writes, not `write_planet_count` /
+            // `write_sun_count`, because every player here already lost their planets and
+            // suns to the table clears just above, so there is nothing left to recount.
+            if let Some(score) = ctx.db.player_score().identity().find(pid) {
+                ctx.db.player_score().identity().update(PlayerScore {
+                    planet_count: 0,
+                    sun_count: 0,
+                    ..score
+                });
+            }
             update_private(ctx, pid, |pp| {
                 pp.has_interacted = false;
                 pp.last_seen_log_id = 0;

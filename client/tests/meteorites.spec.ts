@@ -402,9 +402,15 @@ test.describe("Meteorites", () => {
     expect(galaxyId).not.toBe("");
 
     // A meteorite spawns neutral, so what this pins is the denominator: adding one must
-    // not move any player's credited planet count.
+    // not move any player's credited planet count. planet_count lives on player_score now,
+    // not player (see write_planet_count in lib.rs), joined back to player for the
+    // eliminated filter.
     const readCounts = async () => {
-      const rows = await querySql("SELECT identity, planet_count FROM player WHERE eliminated = false");
+      const rows = await querySql(
+        "SELECT player.identity, player_score.planet_count FROM player " +
+          "JOIN player_score ON player.identity = player_score.identity " +
+          "WHERE player.eliminated = false",
+      );
       return rows.map((r) => `${col(r, "identity", 0)}:${col(r, "planet_count", 1)}`).sort().join(",");
     };
     const before = await readCounts();

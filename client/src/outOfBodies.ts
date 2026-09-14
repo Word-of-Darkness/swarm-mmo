@@ -5,11 +5,11 @@
  * a player in this state can still rebuild from a sun or simply restart, but nothing tells
  * them that unless something asks this question and shows them the door.
  *
- * `planetCount` and `sunCount` come from the player row (server-maintained by
+ * `planetCount` and `sunCount` come from `player_score` (server-maintained by
  * `recount_planets`/`recount_suns`, never a live scan), and are what `holdsNothing` should
  * read rather than the viewport-scoped `planet`/`sun2` caches — see `useOutOfBodies.ts` for
- * why. Black holes, bases and comets have no counter on the player row, so those three are
- * booleans, resolved by scanning the whole-table subscriptions the client already holds.
+ * why. Black holes, bases and comets have no counter, so those three are booleans, resolved
+ * by scanning the whole-table subscriptions the client already holds.
  */
 export type Holdings = {
   planetCount: number;

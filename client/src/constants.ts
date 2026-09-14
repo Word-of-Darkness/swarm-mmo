@@ -137,7 +137,7 @@ import { serverNow } from "./serverClock";
 //   COSMETIC_LOD_ZOOM ... 0.4     below it, per-body cosmetic skins stop drawing
 //   PLANET_GAUGE_LOD .... 0.33    below it, the planet level gauge stops drawing
 //   ZOOMED_OUT_GRID ..... 0.12    below it, the minimap: bodies become squares
-//   GALAXY_VIEW_ZOOM .... 0.03    below it, the galaxy-cluster view: no planets
+//   GALAXY_VIEW_ZOOM .... 0.06    below it, the galaxy-cluster view: no planets
 //   GALAXY_DISK_ZOOM .... 0.002   below it, the galaxy-disk view: one disk per galaxy
 //   MIN_ZOOM ............ 0.0002  furthest out
 //
@@ -155,7 +155,14 @@ export const ZOOMED_OUT_GRID_THRESHOLD = 0.12;
 // Galaxy-cluster view: the whole world of galaxies is visible at once, so planets (far
 // too many and sub-pixel at this scale) are neither drawn nor streamed — only suns and
 // black holes are.
-export const GALAXY_VIEW_ZOOM = 0.03;
+//
+// Raised from 0.03 to 0.06: at 0.03 a typical viewport's planet-scale tiling spans several
+// galaxy-widths of planets for a screen where each one is a sub-pixel square, which was the
+// single largest snapshot a client could ask for. Doubling the threshold quarters the
+// streamed area in that band. `zoomedOutBodySize` below is unaffected either way — its
+// floor only departs from the constant sun/black-hole size below zoom ~0.027, under both
+// values this constant has held.
+export const GALAXY_VIEW_ZOOM = 0.06;
 // In the galaxy-cluster view, suns/black holes are floored to this many *screen* pixels
 // (dividing by zoom) so each galaxy still reads as a cluster of dots when zoomed far out.
 export const GALAXY_ENTITY_MIN_PX = 3;

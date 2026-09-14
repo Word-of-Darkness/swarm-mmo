@@ -30,6 +30,7 @@ import {
 import { TECH_BRANCHES, unmetPrerequisite } from "./techTree";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
+import { planetAndSunCountOf } from "./dbHelpers";
 
 /** What a multiplying tech reads as at `level`: "1.05". */
 const multiplier = (perLevel: number, level: number) =>
@@ -43,7 +44,7 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
   const t = useT();
   const [confirmReset, setConfirmReset] = useState(false);
 
-  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_tech]);
+  useDbChange([conn.db.player, conn.db.player_private, conn.db.player_score, conn.db.player_tech]);
 
   const player = [...conn.db.player.iter()].find(
     (p) => hexOf(p.identity) === myIdentity
@@ -54,6 +55,9 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
   );
   const energy = priv?.energy ?? 0n;
   const credits = priv?.credits ?? 0n;
+  // sunCount lives on player_score now (see write_planet_count in lib.rs); always this
+  // device's own row, already held by the always-on phase-2 subscription in db.ts.
+  const sunCount = player ? planetAndSunCountOf(conn, myIdentity, player).sunCount : 0;
 
   return (
     <SidePanel title={t("panel.tech")} open={open} onClose={onClose}>
@@ -97,9 +101,9 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
           <div>
             <div style={{ color: TEXT_MUTED, fontSize: "0.75rem", fontWeight: 600, marginBottom: 6 }}>
               Energy: {Number(energy).toLocaleString()}
-              {player.sunCount > 0 && (
+              {sunCount > 0 && (
                 <span style={{ color: TEXT_GHOST, fontWeight: 400 }}>
-                  {" "}(+{(player.sunCount * sunEnergyPerTick(player.collapseCount)).toLocaleString()}/min)
+                  {" "}(+{(sunCount * sunEnergyPerTick(player.collapseCount)).toLocaleString()}/min)
                 </span>
               )}
             </div>

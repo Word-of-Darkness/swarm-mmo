@@ -455,6 +455,8 @@ export type PlayerQuestRetired = __Infer<typeof PlayerQuestRetired>;
 export const PlayerScore = __t.object("PlayerScore", {
   identity: __t.identity(),
   totalEnergy: __t.u64(),
+  planetCount: __t.u32(),
+  sunCount: __t.u32(),
 });
 export type PlayerScore = __Infer<typeof PlayerScore>;
 

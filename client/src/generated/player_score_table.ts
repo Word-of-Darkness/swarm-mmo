@@ -13,4 +13,6 @@ import {
 export default __t.row({
   identity: __t.identity().primaryKey(),
   totalEnergy: __t.u64().name("total_energy"),
+  planetCount: __t.u32().name("planet_count"),
+  sunCount: __t.u32().name("sun_count"),
 });

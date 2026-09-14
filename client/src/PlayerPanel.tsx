@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { DbConnection } from "./generated";
 import { useT } from "./i18n";
 import SidePanel from "./SidePanel";
@@ -10,8 +11,9 @@ import {
   TONE_SUCCESS,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
-import { findPlayerByHex, isVerifiedHex } from "./dbHelpers";
+import { findPlayerByHex, isVerifiedHex, planetAndSunCountOf } from "./dbHelpers";
 import { hexOf } from "./identityHex";
+import { updateViewedPlayerScoreSubscription } from "./db";
 
 interface Props {
   conn: DbConnection;
@@ -25,13 +27,27 @@ interface Props {
 export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, onClose, onFocusMap }: Props) {
   const t = useT();
   // Previously this registered its own row callbacks and called setState straight
-  // from `player.onUpdate`. That table carries totalEnergy/planetCount/sunCount,
-  // which the server rewrites on its tick, so the panel re-rendered once per row
-  // update — the only unthrottled DB-to-render path in the app. `useDbChange`
-  // coalesces the same events into one render per 200 ms. It also registers update
-  // callbacks for the clan tables, which the hand-rolled version never did (while
-  // still removing `player.removeOnUpdate`).
-  useDbChange([conn.db.player, conn.db.clan2, conn.db.clan_member2, conn.db.clan_invite2]);
+  // from `player.onUpdate`, which the server rewrote on its tick, so the panel
+  // re-rendered once per row update — the only unthrottled DB-to-render path in the
+  // app. `useDbChange` coalesces the same events into one render per 200 ms. It also
+  // registers update callbacks for the clan tables, which the hand-rolled version
+  // never did (while still removing `player.removeOnUpdate`). `player_score` carries
+  // totalEnergy/planetCount/sunCount now (see `write_planet_count` in lib.rs).
+  useDbChange([
+    conn.db.player,
+    conn.db.player_score,
+    conn.db.clan2,
+    conn.db.clan_member2,
+    conn.db.clan_invite2,
+  ]);
+
+  // planetCount/sunCount live on player_score now, subscribed only by its owner
+  // permanently (see the phase-2 set in db.ts) — so viewing anyone else needs its own
+  // subscription, held only while this panel is showing them.
+  useEffect(() => {
+    updateViewedPlayerScoreSubscription(viewedIdentity);
+    return () => updateViewedPlayerScoreSubscription(null);
+  }, [viewedIdentity]);
 
   if (!viewedIdentity) return null;
 
@@ -41,6 +57,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
 
   const isMe = viewedIdentity === myIdentity;
   const username = player.username || "Guest";
+  const { planetCount } = planetAndSunCountOf(conn, viewedIdentity, player);
 
   // My clan info
   const myMembership = [...conn.db.clan_member2.iter()].find(
@@ -133,7 +150,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
       )}
 
       <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>
-        Planets: {player.planetCount.toLocaleString()}
+        Planets: {planetCount.toLocaleString()}
       </div>
 
       {player.collapseCount > 0 && (

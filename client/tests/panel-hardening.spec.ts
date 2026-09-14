@@ -124,10 +124,11 @@ test.describe("Panels", () => {
     await expect(page.locator(".side-panel").getByText("Player", { exact: true })).toBeVisible();
     await expect(page.locator(".side-panel")).toContainText(name.replace(/^\[.*?\]\s*/, ""));
 
-    // planet_count is a cached mirror the server recounts on every ownership change, and
-    // this is the only place a test reads it through the UI rather than out of SQL.
+    // planet_count is a cached mirror the server recounts on every ownership change (it
+    // lives on player_score, not player — see write_planet_count in lib.rs), and this is
+    // the only place a test reads it through the UI rather than out of SQL.
     const rowsForMe = await querySql(
-      `SELECT planet_count FROM player WHERE identity = x'${id}'`,
+      `SELECT planet_count FROM player_score WHERE identity = x'${id}'`,
     );
     if (rowsForMe.length === 1) {
       const count = Number(col(rowsForMe[0], "planet_count", 0));

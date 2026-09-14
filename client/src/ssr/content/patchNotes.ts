@@ -27,6 +27,10 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-09-14T11:52:24.000Z",
+    text: { en: "Zooming out switches to the cluster view of suns and black holes a step sooner now, so planets stop being drawn a little closer in than before.", de: "Beim Herauszoomen wechselt die Ansicht jetzt einen Schritt früher zur Cluster-Ansicht aus Sonnen und Schwarzen Löchern, Planeten werden also etwas früher ausgeblendet.", es: "Al alejar el zoom, la vista cambia ahora un paso antes a la vista de agrupación de soles y agujeros negros, por lo que los planetas dejan de dibujarse un poco antes que antes.", fr: "Le zoom arrière passe désormais un cran plus tôt à la vue en amas des soleils et des trous noirs, si bien que les planètes cessent d'être dessinées un peu plus tôt qu'avant.", tr: "Uzaklaştırma artık güneşler ve kara deliklerin küme görünümüne bir adım daha erken geçiyor, böylece gezegenler eskisinden biraz daha erken çizilmemeye başlıyor.", zh: "缩小视角时，现在会提前一级切换到只显示恒星和黑洞的星团视图，因此行星比以前更早地停止显示。" },
+  },
+  {
     at: "2026-09-14T11:12:17.000Z",
     text: { en: "Added a popup that appears when you hold no planets, suns, black holes, bases or meteorites, offering Restart for a fresh home system.", de: "Ein Popup hinzugefügt, das erscheint, wenn du keine Planeten, Sonnen, Schwarzen Löcher, Basen oder Meteoriten mehr besitzt, und Neustart für ein neues Heimatsystem anbietet.", es: "Se añadió un aviso que aparece cuando no tienes planetas, soles, agujeros negros, bases ni meteoritos, y ofrece Empezar de nuevo para un sistema natal nuevo.", fr: "Ajout d'une fenêtre qui apparaît quand il ne vous reste ni planète, ni soleil, ni trou noir, ni base, ni météorite, et propose de Recommencer pour un nouveau système natal.", tr: "Elinde hiç gezegen, güneş, kara delik, üs ya da göktaşı kalmadığında beliren ve yeni bir ana sistem için Baştan başla seçeneği sunan bir pencere eklendi.", zh: "新增一个弹窗：当你手中没有任何行星、恒星、黑洞、基地或陨石时出现，提供重新开始以获得新的母星系。" },
   },

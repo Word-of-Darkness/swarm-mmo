@@ -53,6 +53,9 @@ pub fn migration_update(ctx: &ReducerContext) {
     migrate_tech_quadratic_reset(ctx);
     migrate_backfill_owner_key(ctx);
     migrate_player_score_split(ctx);
+    // After the owner-key backfill: it recounts via `owned_planet_ids` / `owned_sun_ids`,
+    // which fall back to a full table scan until that migration has run.
+    migrate_player_counts_split(ctx);
     // Deliberately last of the tech-touching migrations: it derives from
     // `player_upgrade`, which `migrate_tech_quadratic_reset` above may have just zeroed.
     migrate_backfill_player_tech(ctx);
@@ -239,6 +242,12 @@ fn migrate_player_score_split(ctx: &ReducerContext) {
         ctx.db.player_score().insert(PlayerScore {
             identity: p.identity,
             total_energy: p.total_energy,
+            // Carried across too, exactly like total_energy: migrate_player_counts_split
+            // (just below) immediately recomputes both from the owner_key index and
+            // overwrites whatever is seeded here, so this only matters for a replay
+            // (already marker-guarded) or an interleaving this migration cannot see.
+            planet_count: p.planet_count,
+            sun_count: p.sun_count,
         });
         copied += 1;
         carried = carried.saturating_add(p.total_energy);
@@ -248,6 +257,46 @@ fn migrate_player_score_split(ctx: &ReducerContext) {
     log::info!(
         "{}: carried {} lifetime energy across {} players",
         MIGRATION_PLAYER_SCORE_SPLIT, carried, copied
+    );
+}
+
+/// Capture counts (`planet_count`, `sun_count`) moved off the public `player` row onto
+/// `PlayerScore`, for the same reason `total_energy` did (see `migrate_player_score_split`
+/// just above) — except capture is the core game loop over hundreds of thousands of
+/// planets, not a once-a-minute per-sun payout, so the broadcast this stops is the largest
+/// one in the module.
+///
+/// Recomputes from `planet` / `sun2` rather than copying the retired columns across. Between
+/// `publish` and this call there is a live gap (`scripts/publish-*.sh` runs them as separate
+/// transactions) during which a capture can already have called `write_planet_count` /
+/// `write_sun_count` and created a `player_score` row holding the TRUE post-deploy count for
+/// that one player; copying the pre-deploy `player` value over it here would stomp that
+/// fresh count with a stale one. Recomputing instead always lands on the true current
+/// count, whichever order the two land in.
+///
+/// Unlike `migrate_player_score_split`, this migration is idempotent by construction — a
+/// planet or sun recount converges to the same answer no matter how many times it runs, and
+/// `write_planet_count` / `write_sun_count` already no-op when the count is unchanged. The
+/// marker exists only to skip the rescan on every later boot, not for correctness.
+fn migrate_player_counts_split(ctx: &ReducerContext) {
+    if migration_done(ctx, MIGRATION_PLAYER_COUNTS_SPLIT) {
+        return;
+    }
+
+    let player_ids: Vec<Identity> = ctx.db.player().iter().map(|p| p.identity).collect();
+    let mut touched = 0usize;
+    for player_id in player_ids {
+        let planets = countable_planets(owned_planet_ids(ctx, player_id));
+        let suns = owned_sun_ids(ctx, player_id).count() as u32;
+        write_planet_count(ctx, player_id, planets);
+        write_sun_count(ctx, player_id, suns);
+        touched += 1;
+    }
+
+    mark_migration_done(ctx, MIGRATION_PLAYER_COUNTS_SPLIT);
+    log::info!(
+        "{}: recounted planets and suns for {} players",
+        MIGRATION_PLAYER_COUNTS_SPLIT, touched
     );
 }
 

@@ -57,9 +57,13 @@ const PAN_STEPS: Array<[string, number]> = [
   ["d", 900], ["s", 900], ["a", 1800], ["w", 1800],
 ];
 
-/** A zoom just inside the planet-scale band (GALAXY_VIEW_ZOOM is 0.03), where planets still
- *  stream and a few hundred of them fit on screen at once. */
-const MARQUEE_ZOOM = 0.032;
+/** A zoom just inside the planet-scale band (GALAXY_VIEW_ZOOM is 0.06), where planets still
+ *  stream and a few hundred of them fit on screen at once. Same ~7% margin above the
+ *  threshold GALAXY_VIEW_ZOOM held when this was tuned at 0.03; a more zoomed-in view here
+ *  covers less area per pan step, so if the accumulation loop below stops reaching
+ *  MIN_SELECTED within PAN_STEPS's fixed budget, lengthen that list before lowering
+ *  MIN_SELECTED — the threshold itself is the regression this file guards. */
+const MARQUEE_ZOOM = 0.064;
 
 /** Below GALAXY_VIEW_ZOOM: the galaxy-cluster view, where db.ts holds no planet tiles at all. */
 const CLUSTER_ZOOM = 0.02;

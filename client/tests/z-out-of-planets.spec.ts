@@ -11,7 +11,7 @@ import { col, execSql, identityOf } from "./helpers/db";
  * holdings here: gifting is disabled server-side (`GIFTING_ENABLED` in command.rs), and
  * eliminating the player (the only other route to zero planets) would make the popup's own
  * precondition — a live, non-eliminated player — false along with it. So this seeds the
- * condition directly through the counter the popup actually reads, `player.planet_count`
+ * condition directly through the counter the popup actually reads, `player_score.planet_count`
  * (see `useOutOfBodies.ts` for why that counter, not a live scan of the `planet` table, is
  * what the popup trusts), the same way `z-lifecycle.spec.ts` seeds garrisons no quest could
  * grant in a reasonable number of reducer calls.
@@ -38,7 +38,7 @@ test.describe.serial("Out of planets popup", () => {
     const dialog = page.getByTestId("out-of-planets");
     await expect(dialog).toHaveCount(0);
 
-    await execSql(`UPDATE player SET planet_count = 0, sun_count = 0 WHERE identity = x'${id}'`);
+    await execSql(`UPDATE player_score SET planet_count = 0, sun_count = 0 WHERE identity = x'${id}'`);
     await expect(dialog).toBeVisible();
 
     // GameCanvas would otherwise also treat this Escape as "back out one layer" (clear the
@@ -67,7 +67,7 @@ test.describe.serial("Out of planets popup", () => {
     await confirm.click();
 
     await expect.poll(async () => {
-      const rows = await querySql(`SELECT planet_count FROM player WHERE identity = x'${id}'`);
+      const rows = await querySql(`SELECT planet_count FROM player_score WHERE identity = x'${id}'`);
       return rows.length ? Number(col(rows[0], "planet_count", 0)) : -1;
     }, { timeout: 20000 }).toBe(1);
 

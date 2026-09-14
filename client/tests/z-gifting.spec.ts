@@ -50,16 +50,20 @@ async function ownerKeyOf(table: string, key: string, id: number): Promise<strin
   return hex(col(rows[0], "owner_key", 0));
 }
 
+// planet_count / sun_count live on player_score, not player: see write_planet_count in
+// lib.rs. A missing row (nobody has captured or lost anything yet) reads as zero.
 async function planetCountOf(identity: string): Promise<number> {
   const rows = await querySql(
-    `SELECT planet_count FROM player WHERE identity = x'${identity}'`,
+    `SELECT planet_count FROM player_score WHERE identity = x'${identity}'`,
   );
-  return Number(col(rows[0], "planet_count", 0));
+  return rows.length ? Number(col(rows[0], "planet_count", 0)) : 0;
 }
 
 async function sunCountOf(identity: string): Promise<number> {
-  const rows = await querySql(`SELECT sun_count FROM player WHERE identity = x'${identity}'`);
-  return Number(col(rows[0], "sun_count", 0));
+  const rows = await querySql(
+    `SELECT sun_count FROM player_score WHERE identity = x'${identity}'`,
+  );
+  return rows.length ? Number(col(rows[0], "sun_count", 0)) : 0;
 }
 
 async function logCount(identity: string, logType: string): Promise<number> {

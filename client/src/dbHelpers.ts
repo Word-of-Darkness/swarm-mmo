@@ -31,6 +31,34 @@ export function findPlayerPrivateByHex(conn: DbConnection, identityHex: string) 
 }
 
 /**
+ * Find a player_score row by identity hex, or undefined if there is none.
+ */
+export function findPlayerScoreByHex(conn: DbConnection, identityHex: string) {
+  for (const s of conn.db.player_score.iter()) {
+    if (hexOf(s.identity) === identityHex) return s;
+  }
+  return undefined;
+}
+
+/**
+ * This player's planet and sun counts, wherever they currently live: the `player_score`
+ * row if it has been subscribed and reached, or the retired `player` columns otherwise.
+ * Mirrors the server's own `planet_count_of` / `sun_count_of` fallback, for a client that
+ * has not (yet) subscribed the `player_score` row behind a capture that already happened
+ * server-side — the row it falls back to, `player`, is always held.
+ */
+export function planetAndSunCountOf(
+  conn: DbConnection,
+  identityHex: string,
+  player: { planetCount: number; sunCount: number },
+): { planetCount: number; sunCount: number } {
+  const score = findPlayerScoreByHex(conn, identityHex);
+  return score
+    ? { planetCount: score.planetCount, sunCount: score.sunCount }
+    : { planetCount: player.planetCount, sunCount: player.sunCount };
+}
+
+/**
  * Find the clan_member row for the given player identity, or undefined if the
  * player is not in a clan. Centralizes the "my clan membership" lookup that was
  * previously duplicated across several panels and the game canvas.

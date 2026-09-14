@@ -56,13 +56,20 @@ async function holdingsOf(identity: string): Promise<Holdings> {
 
 async function playerRow(identity: string) {
   const rows = await querySql(
-    `SELECT eliminated, planet_count, sun_count FROM player WHERE identity = x'${identity}'`,
+    `SELECT eliminated FROM player WHERE identity = x'${identity}'`,
   );
   expect(rows.length, "the player row vanished").toBe(1);
+  // planet_count / sun_count moved to player_score (see write_planet_count in lib.rs): the
+  // player table would otherwise broadcast a full row to every connected client on every
+  // capture. A missing player_score row (nobody has captured or lost anything yet) reads
+  // as zero, mirroring how the server itself falls back for a pre-migration player.
+  const scoreRows = await querySql(
+    `SELECT planet_count, sun_count FROM player_score WHERE identity = x'${identity}'`,
+  );
   return {
     eliminated: col(rows[0], "eliminated", 0) as boolean,
-    planetCount: Number(col(rows[0], "planet_count", 1)),
-    sunCount: Number(col(rows[0], "sun_count", 2)),
+    planetCount: scoreRows.length ? Number(col(scoreRows[0], "planet_count", 0)) : 0,
+    sunCount: scoreRows.length ? Number(col(scoreRows[0], "sun_count", 1)) : 0,
   };
 }
 

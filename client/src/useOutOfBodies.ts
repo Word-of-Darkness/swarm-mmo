@@ -1,5 +1,5 @@
 import { DbConnection } from "./generated";
-import { findPlayerByHex } from "./dbHelpers";
+import { findPlayerByHex, planetAndSunCountOf } from "./dbHelpers";
 import { hexKey, identityIs } from "./identityHex";
 import { useDbChange } from "./useDbChange";
 import { holdsNothing } from "./outOfBodies";
@@ -13,15 +13,23 @@ import { holdsNothing } from "./outOfBodies";
  * owner-scoped while the Command Center or Focus panel happens to be open. A player who
  * has simply panned away from their empire has zero owned rows in either cache, which is
  * a cache miss, not a holdings fact (the same distinction `GameCanvas.focusIdentity`
- * draws when its own scan comes up empty). `player.planetCount`/`sunCount` are
- * server-maintained counters instead, always current and always subscribed.
+ * draws when its own scan comes up empty). `planetCount`/`sunCount` on `player_score` are
+ * server-maintained counters instead, always current and — for this device's own
+ * identity, the only one this hook ever asks about — always subscribed (the always-on
+ * phase-2 query in db.ts).
  *
  * Black holes, bases and comets have no such counter, but all three tables are subscribed
  * whole regardless of viewport (see `db.ts`'s phase-2 subscription list), so scanning them
  * for the local identity is exact.
  */
 export function useOutOfBodies(conn: DbConnection, myIdentity: string): boolean {
-  useDbChange([conn.db.player, conn.db.black_hole, conn.db.base, conn.db.meteorite2]);
+  useDbChange([
+    conn.db.player,
+    conn.db.player_score,
+    conn.db.black_hole,
+    conn.db.base,
+    conn.db.meteorite2,
+  ]);
 
   const player = findPlayerByHex(conn, myIdentity);
   if (!player) return holdsNothing(null);
@@ -41,8 +49,7 @@ export function useOutOfBodies(conn: DbConnection, myIdentity: string): boolean 
   }
 
   return holdsNothing({
-    planetCount: player.planetCount,
-    sunCount: player.sunCount,
+    ...planetAndSunCountOf(conn, myIdentity, player),
     ownsBlackHole,
     ownsBase,
     ownsComet,

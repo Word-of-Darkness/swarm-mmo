@@ -364,6 +364,9 @@ export function connect() {
       for (const slot of allSubscriptionSlots) slot.reset();
       currentBounds = INVALID_BOUNDS;
       currentTileChunks = null;
+      // The latch is per-connection too: a fresh socket holds nothing yet, whatever this
+      // session had armed before. The next selection or drag re-arms it.
+      ownBodiesArmed = false;
       const selfHex = assertHex(identity.toHexString());
       const wasReconnect = isReconnect;
       // Phase 1: resolve this device's primary identity from identity_link
@@ -403,6 +406,14 @@ export function connect() {
             .onError(() => failInitialSubscription("Initial data"))
             .subscribe([
               "SELECT * FROM player WHERE eliminated = false",
+              // This device's own capture counts (planet_count, sun_count). They used to
+              // live on `player` itself, but capture is the core game loop over hundreds of
+              // thousands of planets, so rewriting them there broadcast a full row to every
+              // connected client on every capture. Scoped to self for the same churn reason
+              // `player_private` is: the leaderboard panel holds the whole table for anyone
+              // else's number (see `setLeaderboardSubscription`), and the player card holds
+              // one more row for whichever other player it is looking at.
+              `SELECT * FROM player_score WHERE identity = x'${primaryHex}'`,
               // Owner-only companion row (energy, credits, unread markers, ...).
               // Scoped to self so its churn never fans out to other clients.
               `SELECT * FROM player_private WHERE identity = x'${primaryHex}'`,
@@ -974,9 +985,27 @@ const tileSubscription = new TiledSubscription("Tile");
 // also invalidates the coverage hysteresis: `currentBounds` would otherwise keep reporting
 // that the viewport is covered by rows that stopped streaming.
 const clusterSubscription = new SubscriptionSlot("Cluster", () => { currentBounds = INVALID_BOUNDS; });
-// Specific planets/suns kept in cache regardless of the viewport (see
-// `updatePinnedSubscriptions`), so an off-screen attack source stays launchable.
-const pinnedSubscription = new SubscriptionSlot("Pinned");
+// The player's own planets and suns, kept in cache regardless of the viewport once a
+// selection or drag first arms it (see `updatePinnedSubscriptions`), so an off-screen
+// attack source stays launchable. Split from the alliance/dial-target queries below
+// because it is the big, stable one: every selection and drag toggle used to re-swap it
+// along with them, which cost the player's whole empire on every toggle even though the
+// shape never actually changed. Latched instead — see `ownBodiesArmed`.
+const ownBodiesSubscription = new SubscriptionSlot("Own bodies");
+// The OTHER alliance members' suns a tech bonus can be granted by (self is already covered
+// by `ownBodiesSubscription`). Re-keyed only when clan membership changes, so this also
+// stops re-swapping on a selection toggle.
+const allianceSunSubscription = new SubscriptionSlot("Alliance sun");
+// The attack dial's current target: one position box of suns friendly to whoever owns it.
+// Genuinely volatile — it changes with the dial, not with the (latched) selection — so
+// unlike the two above this one keeps swapping freely; it is cheap enough to.
+const dialTargetSubscription = new SubscriptionSlot("Dial target");
+// Whether `ownBodiesSubscription` (and `allianceSunSubscription`) have ever been armed
+// this connection. Latched rather than tracked live off "is anything selected right now":
+// that is the entire point of the split (see `updatePinnedSubscriptions`) — a selection
+// that empties and refills must not re-subscribe the player's whole empire each time. Reset
+// to false alongside the other subscription state on reconnect.
+let ownBodiesArmed = false;
 // Every sun of one galaxy, while its black-hole menu is open (see
 // `updateGalaxySunSubscription`), so the collapse gate counts the galaxy and not the
 // viewport.
@@ -997,103 +1026,147 @@ const chatSubscription = new SubscriptionSlot("Chat");
 // zoom too (see `updateClanAutomationSubscription`). My own rows and endpoints come
 // from the always-on phase-2 queries; this is the clan-scoped remainder.
 const clanAutomationSubscription = new SubscriptionSlot("Clan automation");
+// The one other player's capture counts the player card is currently showing (see
+// `updateViewedPlayerScoreSubscription`). The always-on phase-2 query already covers this
+// device's own row; this is only ever the remainder for somebody else's.
+const viewedPlayerScoreSubscription = new SubscriptionSlot("Viewed player score");
 
 const allSubscriptionSlots = [
   tileSubscription,
   clusterSubscription,
-  pinnedSubscription,
+  ownBodiesSubscription,
+  allianceSunSubscription,
+  dialTargetSubscription,
   galaxySunSubscription,
   commandCenterSubscription,
   focusSubscription,
   leaderboardSubscription,
   chatSubscription,
   clanAutomationSubscription,
+  viewedPlayerScoreSubscription,
 ];
 
 /**
- * The queries that keep a selection cached, and the signature identifying their shape.
+ * The queries that pin the player's own planets and suns, once armed (see
+ * `updatePinnedSubscriptions`), and the constant signature identifying that shape.
  *
  * Owner-scoped rather than per-id, and that is the whole point. This used to name every
- * selected planet (`planet_id = a OR planet_id = b OR ...`) and, beside it, one
- * `SUN_RADIUS` bounding box per selected body so the suns its tech bonuses come from were
- * held too. Both grew with the selection, the boxes at about 130 characters each, and past
- * roughly 800 bodies the pair crossed SpacetimeDB's maximum query length. The server then
- * refused the whole subscription, the client logged a warning, and the next time the camera
- * moved every selected body left the cache and was pruned from the selection: a player who
- * selected 967 planets sent from 121.
+ * selected planet (`planet_id = a OR planet_id = b OR ...`), which grew with the
+ * selection and past roughly 800 bodies crossed SpacetimeDB's maximum query length: the
+ * server refused the whole subscription, and the next time the camera moved every selected
+ * body left the cache and was pruned from the selection. A player who selected 967 planets
+ * sent from 121.
  *
- * Every body that can be selected or dragged is the player's own, so one query per owner
- * covers any number of them in constant text. Suns are scoped to the alliance rather than to
- * self because a tech bonus is granted by any sun the player's clan holds
- * (`friendlySunsForOwner`), and `MAX_CLAN_MEMBERS` bounds that at eleven owners.
+ * One query per owner covers any number of bodies in constant text, which is what makes the
+ * signature constant too — it says nothing about WHICH bodies are selected, only that
+ * something is (see `updatePinnedSubscriptions` for why "is" is itself latched rather than
+ * live).
  *
- * `targetArea` stays a position box, and stays one box. The attack dial's target can belong to
- * anybody, and what its defended garrison quotes is the suns friendly to ITS owner, so no
- * owner-scoped query would find them.
- *
- * Pure and exported for `db.pinned.test.ts`: the queries are a function of the arguments
- * alone, which is what makes the growth-with-selection regression testable without a
- * connection.
+ * Pure and exported for `db.pinned.test.ts`.
  */
-export function buildPinnedQueries(
-  active: boolean,
+export function buildOwnBodiesQueries(myHex: string): { signature: string; queries: string[] } {
+  if (myHex === "") return { signature: "", queries: [] };
+  return {
+    signature: "self",
+    queries: [
+      `SELECT * FROM planet WHERE owner_key = x'${myHex}'`,
+      `SELECT * FROM sun2 WHERE owner_key = x'${myHex}'`,
+    ],
+  };
+}
+
+/**
+ * The queries that pin the OTHER members of the player's alliance's suns, and the
+ * signature identifying that shape.
+ *
+ * Self is deliberately excluded: `buildOwnBodiesQueries` already covers the player's own
+ * suns permanently once armed, and including self here too would hold the same rows
+ * twice for no reason. A tech bonus is granted by any sun the player's clan holds
+ * (`friendlySunsForOwner`), and `MAX_CLAN_MEMBERS` bounds this at ten other owners.
+ *
+ * The signature is the sorted, de-duplicated, self-excluded owner set, so this only
+ * re-subscribes when clan membership actually changes — never on a selection or drag
+ * toggle, which is the point of splitting it out of the old combined pin.
+ *
+ * Pure and exported for `db.pinned.test.ts`.
+ */
+export function buildAllianceSunQuery(
   myHex: string,
   allianceHexes: string[],
+): { signature: string; queries: string[] } {
+  const others = [...new Set(allianceHexes)].filter((hex) => hex !== "" && hex !== myHex).sort();
+  if (others.length === 0) return { signature: "", queries: [] };
+  return {
+    signature: others.join(","),
+    queries: [`SELECT * FROM sun2 WHERE ${others.map((hex) => `owner_key = x'${hex}'`).join(" OR ")}`],
+  };
+}
+
+/**
+ * The query that pins the attack dial's current target — one position box of suns
+ * friendly to whoever owns it — and the signature identifying that shape.
+ *
+ * The target can belong to anybody, and what its defended garrison quotes is the suns
+ * friendly to ITS owner, so no owner-scoped query would find them; a position box is the
+ * only shape that works. The bounding box of the radius, not the circle: `nearFriendlySun`
+ * still applies the circular test, so the corners cost a few extra rows and change no
+ * answer.
+ *
+ * Unlike the two queries above, this one is genuinely volatile — it moves with the dial,
+ * not with the (latched) selection — so it is left free to swap on every change; a single
+ * small box is cheap enough to re-subscribe often.
+ *
+ * Pure and exported for `db.pinned.test.ts`.
+ */
+export function buildDialTargetQuery(
   targetArea: { x: number; y: number } | null,
 ): { signature: string; queries: string[] } {
-  // Self included whether or not the caller passed it: a clanless player's alliance is just
-  // themselves, and the sun bonus a player's own sun grants is the common case.
-  const owners = [...new Set([myHex, ...allianceHexes])].filter((hex) => hex !== "").sort();
-  const queries: string[] = [];
-  if (active && myHex !== "") {
-    // The planet half is self-scoped: a clanmate's planets are not selectable here, so
-    // widening it would stream an ally's whole empire for nothing.
-    queries.push(`SELECT * FROM planet WHERE owner_key = x'${myHex}'`);
-    queries.push(
-      `SELECT * FROM sun2 WHERE ${owners.map((hex) => `owner_key = x'${hex}'`).join(" OR ")}`,
-    );
-  }
-  if (targetArea) {
-    // The bounding box of the radius, not the circle: `nearFriendlySun` still applies the
-    // circular test, so the corners cost a few extra rows and change no answer.
-    const { x, y } = targetArea;
-    queries.push(
+  if (!targetArea) return { signature: "", queries: [] };
+  const { x, y } = targetArea;
+  return {
+    signature: `${x},${y}`,
+    queries: [
       `SELECT * FROM sun2 WHERE position_x >= ${x - SUN_RADIUS} AND position_x <= ${x + SUN_RADIUS}`
       + ` AND position_y >= ${y - SUN_RADIUS} AND position_y <= ${y + SUN_RADIUS}`,
-    );
-  }
-  return {
-    // Deliberately says nothing about WHICH bodies are selected, only that something is. Adding
-    // or removing one no longer changes the shape, so a selection being built up a box at a
-    // time re-subscribes once instead of once per box.
-    signature: queries.length === 0
-      ? ""
-      : `own:${active ? owners.join(",") : ""}|t:${targetArea ? `${targetArea.x},${targetArea.y}` : ""}`,
-    queries,
+    ],
   };
 }
 
 /** The pin's current query shape, for the e2e suite. Same TEST_HOOKS gate as
- *  `__spacetimeDbConn`; a spec reads it to tell "the pin holds this" from "the pin is dead". */
+ *  `__spacetimeDbConn`; a spec reads it to tell "the pin holds this" from "the pin is dead".
+ *  Fed by `ownBodiesSubscription`'s signature alone: once armed it is a constant non-empty
+ *  string for the rest of the connection (see `updatePinnedSubscriptions`), which is
+ *  exactly "is a selection pin active" — the alliance and dial-target signatures answer
+ *  narrower questions nothing outside this module needs to ask. */
 function publishPinnedSignatureForTests(signature: string) {
   if (!TEST_HOOKS || typeof window === "undefined") return;
   (window as unknown as Record<string, string>).__pinnedSignature = signature;
 }
 
 /**
- * Keep the player's own planets and their alliance's suns subscribed regardless of the
- * viewport, so a selected attack source stays in the local cache after the camera pans away
- * from it. Without this, an out-of-view source planet is evicted, its selection entry is
- * pruned as "stale", and no attack can be launched from it.
+ * Keep the player's own planets and suns, their alliance's suns, and the attack dial's
+ * target subscribed regardless of the viewport, so a selected attack source stays in the
+ * local cache after the camera pans away from it. Without this, an out-of-view source
+ * planet is evicted, its selection entry is pruned as "stale", and no attack can be
+ * launched from it.
  *
- * `active` is "there is something to keep": any selection, or a drag in progress. An inactive
- * pin with no dial target clears, so nothing is held for a player who has selected nothing.
- * `targetArea` is the position of the open dial's target, whose surrounding suns decide what
- * its defended garrison quotes.
+ * Three independent slots, not one. They used to be a single combined subscription, and
+ * every toggle of `active` — a selection or drag starting or ending — re-signed and
+ * re-swapped the WHOLE thing, because `SubscriptionSlot.swap` replaces its entire query
+ * list on any signature change. That cost the player's whole empire (and their alliance's
+ * suns) on every toggle, even though the shape never actually changed: `active` only ever
+ * chose between "nothing" and the one constant shape `buildOwnBodiesQueries` always
+ * builds.
  *
- * Call whenever the selection, the alliance or the dial target changes. A no-op fast path
- * skips re-subscription when the shape is unchanged, and the shape no longer depends on which
- * bodies are selected.
+ * So `active` now only decides whether to ARM `ownBodiesSubscription` and
+ * `allianceSunSubscription` for the first time this connection (`ownBodiesArmed`); once
+ * armed, both stay subscribed for the rest of the session regardless of later selection
+ * changes — the rows are the player's own (or their allies'), and are wanted again within
+ * seconds. `dialTargetSubscription` is the one genuinely volatile piece, so it alone keeps
+ * swapping freely with `targetArea`.
+ *
+ * Call whenever the selection, the alliance or the dial target changes. Every slot no-ops
+ * on an unchanged shape, so calling this on every render is fine.
  */
 export function updatePinnedSubscriptions(
   active: boolean,
@@ -1104,15 +1177,28 @@ export function updatePinnedSubscriptions(
   // than subscribe to somebody else's empire; the next selection change calls this again.
   // Same guard, for the same reason, as `setCommandCenterSubscription`.
   if (!primaryIdentity) {
-    pinnedSubscription.swap("", []);
+    ownBodiesSubscription.swap("", []);
+    allianceSunSubscription.swap("", []);
+    dialTargetSubscription.swap("", []);
     publishPinnedSignatureForTests("");
     return;
   }
-  const { signature, queries } = buildPinnedQueries(
-    active, assertHex(primaryIdentity), allianceHexes, targetArea,
-  );
-  pinnedSubscription.swap(signature, queries);
-  publishPinnedSignatureForTests(signature);
+  const myHex = assertHex(primaryIdentity);
+
+  if (active && !ownBodiesArmed) ownBodiesArmed = true;
+
+  if (ownBodiesArmed) {
+    const own = buildOwnBodiesQueries(myHex);
+    ownBodiesSubscription.swap(own.signature, own.queries);
+    const alliance = buildAllianceSunQuery(myHex, allianceHexes);
+    allianceSunSubscription.swap(alliance.signature, alliance.queries);
+    publishPinnedSignatureForTests(own.signature);
+  } else {
+    publishPinnedSignatureForTests("");
+  }
+
+  const dial = buildDialTargetQuery(targetArea);
+  dialTargetSubscription.swap(dial.signature, dial.queries);
 }
 
 /**
@@ -1131,6 +1217,23 @@ export function updateGalaxySunSubscription(galaxyId: bigint | null) {
   galaxySunSubscription.swap(
     galaxyId === null ? "" : `g:${galaxyId}`,
     galaxyId === null ? [] : [`SELECT * FROM sun2 WHERE galaxy_id = ${galaxyId}`],
+  );
+}
+
+/**
+ * Keep the currently-viewed player's `player_score` row subscribed, so the player card can
+ * show their planet and sun counts. Pass null to release.
+ *
+ * Never subscribes for this device's own identity: the always-on phase-2 query already
+ * holds that row for the whole session, and a second subscription over the same row would
+ * pay for a snapshot the client already has.
+ */
+export function updateViewedPlayerScoreSubscription(identityHex: string | null) {
+  const self = getConnectedIdentity();
+  const target = identityHex && identityHex !== self ? identityHex : null;
+  viewedPlayerScoreSubscription.swap(
+    target === null ? "" : `p:${target}`,
+    target === null ? [] : [`SELECT * FROM player_score WHERE identity = x'${target}'`],
   );
 }
 
@@ -1288,30 +1391,61 @@ export function setChatSubscription(enabled: boolean) {
   );
 }
 
-/** The six queries that stream one grid-unit box of the planet-scale world. */
-function bodyQueriesForBox(minX: number, maxX: number, minY: number, maxY: number): string[] {
-  return [
+/**
+ * The queries that stream one grid-unit box of the planet-scale world: always planets and
+ * sun-swarms, and `swarm` only when `includeSwarms` says the renderer will actually draw
+ * them at the current zoom/map mode.
+ *
+ * `swarm` is the highest-churn table in the module — a row is inserted on launch and
+ * deleted on arrival — and the default map does not draw planet swarms at all below
+ * `ZOOMED_OUT_GRID_THRESHOLD` (see `GameCanvas`'s `isZoomedOut`); the strategic and
+ * logistics maps draw them at every zoom instead, for the attack/supply lines and the
+ * under-attack blink. Between the cluster threshold and that grid threshold, in the
+ * default map, every launch and arrival in a tile used to stream to a client drawing none
+ * of it. `sun_swarm2` is left unconditional: it is drawn at every zoom regardless of map
+ * mode, and it is two orders of magnitude smaller than `swarm` besides.
+ */
+function bodyQueriesForBox(
+  minX: number, maxX: number, minY: number, maxY: number, includeSwarms: boolean,
+): string[] {
+  const queries = [
     `SELECT * FROM planet WHERE position_x >= ${minX} AND position_x < ${maxX} AND position_y >= ${minY} AND position_y < ${maxY}`,
+  ];
+  if (includeSwarms) {
     // Both endpoints of a swarm, because it is drawn as a line: it has to arrive whether
     // its source or its target is the part that is on screen.
-    `SELECT * FROM swarm WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
-    `SELECT * FROM swarm WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
+    queries.push(
+      `SELECT * FROM swarm WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
+      `SELECT * FROM swarm WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
+    );
+  }
+  queries.push(
     `SELECT * FROM sun2 WHERE position_x >= ${minX} AND position_x < ${maxX} AND position_y >= ${minY} AND position_y < ${maxY}`,
     `SELECT * FROM sun_swarm2 WHERE source_x >= ${minX} AND source_x < ${maxX} AND source_y >= ${minY} AND source_y < ${maxY}`,
     `SELECT * FROM sun_swarm2 WHERE target_x >= ${minX} AND target_x < ${maxX} AND target_y >= ${minY} AND target_y < ${maxY}`,
-  ];
+  );
+  return queries;
 }
 
 /**
  * Update viewport subscriptions from the current camera.
  * Call this from the render loop when the camera changes.
+ *
+ * `includeSwarms` is whether the renderer will actually draw planet swarms at the current
+ * zoom/map mode — see `bodyQueriesForBox`. It is baked into every tile's key, not just
+ * checked when a tile is first subscribed: `TiledSubscription.hold` only calls
+ * `queriesFor` for a NEWLY held key, so a tile already subscribed under the old value
+ * would otherwise keep its stale query shape forever after a map-mode switch that left the
+ * tile set itself unchanged. Baking it into the key makes that switch a key change too, so
+ * every held tile re-subscribes under the new shape exactly once.
  */
 export function updateChunkSubscriptions(
   camX: number,
   camY: number,
   viewWidth: number,
   viewHeight: number,
-  zoom: number
+  zoom: number,
+  includeSwarms: boolean,
 ) {
   if (!conn) return;
 
@@ -1385,17 +1519,21 @@ export function updateChunkSubscriptions(
     camX, camY, viewWidth, viewHeight, zoom, currentTileChunks,
   );
   currentTileChunks = tileChunks;
+  // `includeSwarms` rides along in the key (see this function's doc comment for why): a
+  // tile subscribed under one tiling, or one `includeSwarms` value, can then never be
+  // reused under another — both are a different key.
+  const swarmFlag = includeSwarms ? "1" : "0";
   tileSubscription.hold(
-    tiles.map((t) => `${tileChunks}:${t.tx},${t.ty}`),
+    tiles.map((t) => `${tileChunks}:${t.tx},${t.ty}:${swarmFlag}`),
     (key) => {
       // Parsed back from the key rather than captured, so the queries a tile holds are a
-      // function of the tile alone. A tile subscribed under one tiling can then never be
-      // reused under another: a different `tileChunks` is a different key.
-      const [chunks, coords] = key.split(":");
+      // function of the key alone.
+      const [chunks, coords, swarms] = key.split(":");
       const [tx, ty] = coords.split(",").map(Number);
       const box = tileGridBounds({ tx, ty }, Number(chunks));
       return bodyQueriesForBox(
         assertInt(box.minX), assertInt(box.maxX), assertInt(box.minY), assertInt(box.maxY),
+        swarms === "1",
       );
     },
   );

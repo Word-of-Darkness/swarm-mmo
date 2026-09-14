@@ -2383,7 +2383,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Throttled chunk subscription update (~2/sec)
       if (!lastChunkUpdate || now - lastChunkUpdate > 500) {
         lastChunkUpdate = now;
-        updateChunkSubscriptions(cam.x, cam.y, lw, lh, cam.zoom);
+        // Planet swarms are drawn on the default map only once zoomed in past
+        // ZOOMED_OUT_GRID_THRESHOLD (see isZoomedOut below and the swarm draw guard at
+        // "Draw swarms"), but at every zoom on the strategic/logistics maps, for the
+        // attack/supply lines and the under-attack blink. Below that threshold, in the
+        // default map, streaming them costs every launch and arrival in the tile for a
+        // screen drawing none of it.
+        const includeSwarms = cam.zoom >= ZOOMED_OUT_GRID_THRESHOLD || mapModeRef.current !== "default";
+        updateChunkSubscriptions(cam.x, cam.y, lw, lh, cam.zoom, includeSwarms);
       }
 
       // Clear

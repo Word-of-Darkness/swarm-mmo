@@ -50,10 +50,14 @@ async function ownedPlanetIds(hex: string): Promise<Set<string>> {
   return idSet(await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${hex}'`), "planet_id");
 }
 
-/** The server's own count, computed from `owner_id` — the ground truth to compare against. */
+/**
+ * The server's own count, computed from `owner_id` — the ground truth to compare against.
+ * Lives on `player_score`, not `player` (see `write_planet_count` in lib.rs); a spawned
+ * player always has a row there already, because `recount_planets` runs on spawn.
+ */
 async function reportedPlanetCount(hex: string): Promise<number> {
-  const rows = await querySql(`SELECT planet_count FROM player WHERE identity = x'${hex}'`);
-  expect(rows.length, "no player row for the connected identity").toBe(1);
+  const rows = await querySql(`SELECT planet_count FROM player_score WHERE identity = x'${hex}'`);
+  expect(rows.length, "no player_score row for the connected identity").toBe(1);
   return Number(col(rows[0], "planet_count", 0));
 }
 
@@ -100,7 +104,8 @@ test.describe("Ownership integrity", () => {
     const hex = await identityOf(page);
 
     const owned = idSet(await querySql(`SELECT sun_id FROM sun2 WHERE owner_key = x'${hex}'`), "sun_id");
-    const rows = await querySql(`SELECT sun_count FROM player WHERE identity = x'${hex}'`);
+    // sun_count lives on player_score now, not player — see reportedPlanetCount above.
+    const rows = await querySql(`SELECT sun_count FROM player_score WHERE identity = x'${hex}'`);
     expect(rows.length).toBe(1);
     expect(Number(col(rows[0], "sun_count", 0))).toBe(owned.size);
   });
