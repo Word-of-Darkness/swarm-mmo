@@ -19,6 +19,7 @@ import TopBar from "./TopBar";
 import QuestPanel from "./QuestPanel";
 import PatchNotesPanel from "./PatchNotesPanel";
 import TipsPanel from "./TipsPanel";
+import OutOfPlanetsDialog from "./OutOfPlanetsDialog";
 
 // The side panels, one chunk each. At most one is mounted at a time and none is on the
 // path to the first frame, so bundling them with the game put the whole set — the Command
@@ -251,6 +252,14 @@ export default function App() {
   // Bumped by a Restart, which respawns in place without leaving the game screen, so the
   // camera still gets sent to the new home. See the focus effect below.
   const [homeChanged, setHomeChanged] = useState(0);
+
+  // Shared by every place Restart can be triggered from (the Account panel, the
+  // out-of-planets popup): close whatever panel asked for it and re-run the camera
+  // auto-focus onto the fresh home.
+  const handleRestart = useCallback(() => {
+    setActivePopup(null);
+    setHomeChanged((n) => n + 1);
+  }, []);
 
   // Auto-focus player when entering the game screen (spawn / respawn), and again after a
   // Restart has moved the home.
@@ -554,7 +563,7 @@ export default function App() {
         {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); setActivePopup(null); }} />}
         {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "clan" && <ClanPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
-        {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={() => { setActivePopup(null); setHomeChanged((n) => n + 1); }} />}
+        {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={handleRestart} />}
         {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
@@ -619,6 +628,7 @@ export default function App() {
         onDone={() => setPatchNotesDone(true)}
       />
       {patchNotesDone && <TipsPanel />}
+      <OutOfPlanetsDialog conn={conn} myIdentity={myIdentity} onRestart={handleRestart} />
     </div>
   );
 }

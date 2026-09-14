@@ -447,6 +447,9 @@ export const tr: Catalog = {
   "user.restartCheckboxLabel": "Bunun geri alınamayacağını anlıyorum.",
   "user.restarting": "Yeniden başlatılıyor…",
   "user.restartFailed": "Yeniden başlatma başarısız. Yeniden dene.",
+  "outOfPlanets.title": "Gezegen kalmadı",
+  "outOfPlanets.detail":
+    "Elinde hiç gezegen, güneş, kara delik, üs ya da göktaşı kalmadı. Yeniden başlamak seni yeni bir ana gezegene yerleştirir ve kullanıcı adını, rengini, kredini, teknolojini ve prestijini korur.",
 
   // ── E-posta doğrulama ──────────────────────────────────────────────────────────
   "verify.sending": "Gönderiliyor…",

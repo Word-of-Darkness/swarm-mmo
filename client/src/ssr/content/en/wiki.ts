@@ -48,6 +48,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Quest credits work on a guest account. Spending credits needs a verified email (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>).</p>
 <h2>Tips</h2>
 <p>Each time the game loads, one tip is drawn at random and shown in the middle of the screen. <b>Next tip</b> steps through the rest, <b>Close</b> puts it away until the next load, and <b>Don't show again</b> stops it for good. The checkbox in the <b>Account</b> panel turns it back on.</p>
+<h2>Losing everything</h2>
+<p>Losing every planet you hold does not end the game. A popup offers <b>Restart</b> for a fresh home system as soon as you have nothing left, and the <b>Account</b> panel's own <b>Restart</b> is there any time before that. Either way keeps your username, colour, credits, tech and prestige.</p>
 <h2>How you win</h2>
 <p>Every galaxy has a <b>black hole</b> at its core. Take every sun in the galaxy, capture the black hole, stockpile <b>${b.collapseThreshold} megaprobes</b> there, and collapse it.</p>
 <p>A collapse destroys the whole galaxy, your own holdings included, and permanently raises the energy every sun you own produces. <a href="/wiki/black-holes">Black Holes</a> has the path; <a href="/wiki/prestige">Prestige</a> has the reward.</p>`,
@@ -241,7 +243,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Earning a level</h2>
 <p>A collapse needs you to own the black hole with <b>${b.collapseThreshold} megaprobes</b> garrisoned there, and every sun in the galaxy held by you or a clan ally. <a href="/wiki/black-holes">Black Holes</a> has the full path. You gain the level whether or not you owned a sun there yourself, since the black hole was yours.</p>
 <h2>What a collapse costs</h2>
-<p>The collapse deletes the galaxy: every planet and sun in it, yours included, along with their automations. Holdings in other galaxies are untouched, and nobody is removed from the game. If it leaves you with nothing at all, rebuild from what you hold elsewhere or use <b>Restart</b> in the account panel for a fresh home system.</p>
+<p>The collapse deletes the galaxy: every planet and sun in it, yours included, along with their automations. Holdings in other galaxies are untouched, and nobody is removed from the game. If it leaves you with nothing at all, a popup offers <b>Restart</b> for a fresh home system. Rebuild instead from what you hold elsewhere, or restart any time from the account panel.</p>
 <p>A galaxy can also collapse on its own: ${b.instabilityDays} days after it is created, its black hole turns unstable and starts eating its own garrison. If that garrison runs out, the galaxy collapses the same way, but nobody is paid. Holding a galaxy past day ${b.instabilityDays} means feeding its black hole (see <a href="/wiki/black-holes">Black Holes</a>).</p>
 <p>Prestige, your energy balance, tech levels, credits and skins live on your account and survive a collapse either way.</p>
 <p>Whether you come out ahead depends on how many of your suns were in that galaxy. At prestige 0 the rate goes from 1 to 2, so losing up to <b>half</b> your suns still leaves you earning more than before. At prestige 1 the break-even is a third, at prestige 2 a quarter, and it keeps tightening. Probe production takes the harder hit, because only re-expansion brings the planets back.</p>

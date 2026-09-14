@@ -600,6 +600,9 @@ export const de: Catalog = {
   "user.restartCheckboxLabel": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann.",
   "user.restarting": "Neustart…",
   "user.restartFailed": "Neustart fehlgeschlagen. Versuch es noch einmal.",
+  "outOfPlanets.title": "Keine Planeten mehr",
+  "outOfPlanets.detail":
+    "Du hast keine Planeten, Sonnen, Schwarzen Löcher, Basen oder Meteoriten mehr. Neustart setzt dich auf ein neues Heimatsystem und behält Benutzername, Farbe, Credits, Technologie und Prestige.",
 
   // Startbildschirm.
   "landing.tagline": "Kostenloses Weltraumstrategie-MMO — erobere die Galaxie im Browser",

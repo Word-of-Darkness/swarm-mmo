@@ -52,6 +52,8 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Görev kredileri misafir hesapta da çalışır. Kredi harcamak için doğrulanmış bir e-posta gerekir (bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>).</p>
 <h2>İpuçları</h2>
 <p>Oyun her yüklendiğinde rastgele bir ipucu seçilip ekranın ortasında gösterilir. <b>Sıradaki ipucu</b> kalanları gezdirir, <b>Kapat</b> onu bir sonraki yüklemeye kadar kaldırır, <b>Bir daha gösterme</b> ise tamamen kapatır. <b>Hesap</b> panelindeki kutu yeniden açar.</p>
+<h2>Her şeyi kaybetmek</h2>
+<p>Bütün gezegenlerini kaybetmek oyunu bitirmez. Elinde hiçbir şey kalmadığı anda bir pencere <b>Baştan başla</b> seçeneğini sunar; aynı düğme <b>Hesap</b> panelinde ondan önce de her zaman durur. Her iki durumda da kullanıcı adın, rengin, kredin, teknolojin ve prestijin korunur.</p>
 <h2>Nasıl kazanılır</h2>
 <p>Her galaksinin çekirdeğinde bir <b>kara delik</b> vardır. Galaksideki bütün güneşleri al, kara deliği ele geçir, orada <b>${b.collapseThreshold} mega sonda</b> biriktir ve çökert.</p>
 <p>Çökertme, kendi mülklerin dâhil bütün galaksiyi yok eder ve sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak artırır. Yol için <a href="/tr/wiki/black-holes">Kara Delikler</a>, ödül için <a href="/tr/wiki/prestige">Prestij</a> sayfasına bak.</p>`,
@@ -243,7 +245,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Bir seviye kazanmak</h2>
 <p>Çökertme, kara deliğin sende ve orada <b>${b.collapseThreshold} mega sonda</b> garnizonda olmasını, galaksideki her güneşin de sende ya da bir klan müttefikinde olmasını ister. Yolun tamamı <a href="/tr/wiki/black-holes">Kara Delikler</a> sayfasındadır. Kara delik sana ait olduğu için, orada kendi güneşin olsun ya da olmasın seviyeyi kazanırsın.</p>
 <h2>Bir çökertme neye mal olur</h2>
-<p>Çökertme galaksiyi siler: içindeki her gezegen ve güneş, seninkiler dâhil, otomasyonlarıyla birlikte gider. Diğer galaksilerdeki mülklerine dokunulmaz ve kimse oyundan çıkarılmaz. Seni tamamen boşta bırakırsa başka yerde tuttuklarından yeniden kurabilir ya da yeni bir ana sistem için hesap panelindeki <b>Yeniden Başlat</b>'ı kullanabilirsin.</p>
+<p>Çökertme galaksiyi siler: içindeki her gezegen ve güneş, seninkiler dâhil, otomasyonlarıyla birlikte gider. Diğer galaksilerdeki mülklerine dokunulmaz ve kimse oyundan çıkarılmaz. Seni tamamen boşta bırakırsa bir pencere yeni bir ana sistem için <b>Baştan başla</b> seçeneğini sunar. Bunun yerine başka yerde tuttuklarından yeniden kurabilir ya da hesap panelindeki <b>Baştan başla</b>'yı istediğin zaman kullanabilirsin.</p>
 <p>Bir galaksi kendiliğinden de çökebilir: oluşturulduktan ${b.instabilityDays} gün sonra kara deliği dengesizleşir ve kendi garnizonunu yemeye başlar. Bu garnizon biterse galaksi aynı şekilde çöker, ama kimseye ödeme yapılmaz. Bir galaksiyi ${b.instabilityDays}. günden sonra da tutmak, kara deliğini beslemek demektir (bkz. <a href="/tr/wiki/black-holes">Kara Delikler</a>).</p>
 <p>Prestij, enerji bakiyen, teknoloji seviyelerin, kredilerin ve kaplamaların hesabında durur ve çökertmeden her hâlükârda sağ çıkar.</p>
 <p>Kârlı çıkıp çıkmadığın, güneş sayının ne kadarının o galakside olduğuna bağlıdır. Prestij 0'da hız 1'den 2'ye çıkar, yani güneşlerinin <b>yarısına</b> kadarını kaybetsen bile öncekinden fazla kazanırsın. Prestij 1'de başabaş noktası üçte bir, prestij 2'de dörtte birdir ve giderek daralır. Sonda üretimi daha ağır darbe alır, çünkü gezegenleri ancak yeniden yayılmak geri getirir.</p>

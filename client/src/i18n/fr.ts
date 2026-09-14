@@ -444,6 +444,9 @@ export const fr: Catalog = {
   "user.restartCheckboxLabel": "Je comprends que cette action est irréversible.",
   "user.restarting": "Redémarrage…",
   "user.restartFailed": "Le redémarrage a échoué. Réessayez.",
+  "outOfPlanets.title": "Plus aucune planète",
+  "outOfPlanets.detail":
+    "Vous ne possédez plus ni planète, ni soleil, ni trou noir, ni base, ni météorite. Redémarrer vous place sur un nouveau système natal et conserve votre nom, votre couleur, vos crédits, votre technologie et votre prestige.",
 
   // ── Vérification par email ───────────────────────────────────────────────────────
   "verify.sending": "Envoi en cours…",

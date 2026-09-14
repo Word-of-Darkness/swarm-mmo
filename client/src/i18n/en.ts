@@ -656,6 +656,9 @@ export const en = {
   "user.restartCheckboxLabel": "I understand this cannot be undone.",
   "user.restarting": "Restarting…",
   "user.restartFailed": "Restart failed. Try again.",
+  "outOfPlanets.title": "No planets left",
+  "outOfPlanets.detail":
+    "You hold no planets, suns, black holes, bases or meteorites. Restart puts you on a fresh home planet and keeps your username, colour, credits, tech and prestige.",
 
   // Entry screen.
   "landing.tagline": "Free online space strategy MMO — conquer the galaxy in your browser",

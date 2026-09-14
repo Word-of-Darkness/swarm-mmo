@@ -27,6 +27,10 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-09-14T11:12:17.000Z",
+    text: { en: "Added a popup that appears when you hold no planets, suns, black holes, bases or meteorites, offering Restart for a fresh home system.", de: "Ein Popup hinzugefügt, das erscheint, wenn du keine Planeten, Sonnen, Schwarzen Löcher, Basen oder Meteoriten mehr besitzt, und Neustart für ein neues Heimatsystem anbietet.", es: "Se añadió un aviso que aparece cuando no tienes planetas, soles, agujeros negros, bases ni meteoritos, y ofrece Empezar de nuevo para un sistema natal nuevo.", fr: "Ajout d'une fenêtre qui apparaît quand il ne vous reste ni planète, ni soleil, ni trou noir, ni base, ni météorite, et propose de Recommencer pour un nouveau système natal.", tr: "Elinde hiç gezegen, güneş, kara delik, üs ya da göktaşı kalmadığında beliren ve yeni bir ana sistem için Baştan başla seçeneği sunan bir pencere eklendi.", zh: "新增一个弹窗：当你手中没有任何行星、恒星、黑洞、基地或陨石时出现，提供重新开始以获得新的母星系。" },
+  },
+  {
     at: "2026-09-14T10:56:37.000Z",
     text: { en: "Fixed a bug where the log entry for capturing a sun from another player named you instead of the player you captured it from.", de: "Ein Fehler wurde behoben, bei dem der Logeintrag für die Eroberung einer Sonne von einer anderen Person dich nannte statt die Person, von der du sie erobert hast.", es: "Se corrigió un error por el que el registro al capturar un sol a otro jugador te nombraba a ti en lugar del jugador al que se lo capturaste.", fr: "Correction d'un bug où l'entrée de journal pour la capture d'un soleil à un autre joueur vous nommait vous au lieu du joueur à qui vous l'aviez capturé.", tr: "Başka bir oyuncudan güneş ele geçirildiğinde günlük kaydının, güneşi kimden aldığınızı değil sizi belirttiği bir hata giderildi.", zh: "修复了一个错误：从其他玩家手中夺取恒星时，日志记录的是你自己，而不是被夺取恒星的那名玩家。" },
   },

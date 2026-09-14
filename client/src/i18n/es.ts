@@ -445,6 +445,9 @@ export const es: Catalog = {
   "user.restartCheckboxLabel": "Entiendo que esto no se puede deshacer.",
   "user.restarting": "Reiniciando…",
   "user.restartFailed": "El reinicio ha fallado. Inténtalo de nuevo.",
+  "outOfPlanets.title": "Sin planetas",
+  "outOfPlanets.detail":
+    "No tienes planetas, soles, agujeros negros, bases ni meteoritos. Reiniciar te coloca en un sistema natal nuevo y conserva tu nombre de usuario, color, créditos, tecnología y prestigio.",
 
   // ── Verificación por correo ────────────────────────────────────────────────────
   "verify.sending": "Enviando…",

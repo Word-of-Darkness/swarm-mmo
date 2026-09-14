@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { sitePath, useLocale, useT } from "./i18n";
 import { DbConnection } from "./generated";
-import ConfirmDialog from "./ConfirmDialog";
+import RestartConfirmDialog from "./RestartConfirmDialog";
 import SidePanel from "./SidePanel";
 import VerificationForm from "./VerificationForm";
 import { CYAN, FONT_FAMILY } from "./constants";
@@ -17,7 +17,7 @@ import {
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 import { setTipsEnabled, tipsEnabled } from "./tips";
-import { isWorldGenerating, SPAWN_MAX_RETRIES, SPAWN_RETRY_MS } from "./spawnRetry";
+import { useRestartPlayer } from "./useRestartPlayer";
 
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
   const t = useT();
@@ -30,10 +30,8 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [restartConfirm, setRestartConfirm] = useState(false);
-  // The restart in flight: null when none is, otherwise how many "being generated" refusals
-  // it has waited out. The dialog stays open and busy for the whole of it.
-  const [restarting, setRestarting] = useState<number | null>(null);
-  const [restartError, setRestartError] = useState("");
+  const { restart, restarting, error: restartError, clearError: clearRestartError } =
+    useRestartPlayer(conn, onRestart);
   const [logOutConfirm, setLogOutConfirm] = useState(false);
   // A browser preference rather than account state: it is stored in localStorage, so it does
   // not follow the player to another device and there is no reducer behind it.
@@ -59,36 +57,6 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
     setPrevPlayerEmail(playerEmail);
     if (playerEmail && step === "verify") setStep("idle");
   }
-
-  // Whether this panel is still mounted. A "being generated" retry is a timer, and a player
-  // who closes the panel while it waits has gone back to playing on the home the rolled-back
-  // restart left them; a retry landing after that would move them without warning.
-  const mounted = useRef(true);
-  useEffect(() => () => { mounted.current = false; }, []);
-
-  // Restart respawns in place: one reducer releases everything and puts the player on a
-  // fresh home, so the game screen stays up and only the camera moves (`onRestart`). The
-  // one refusal worth waiting out is a world still being generated, retried on the same
-  // cadence as entry; anything else is shown under the button.
-  const restart = async (attempt = 0) => {
-    setRestarting(attempt);
-    setRestartError("");
-    try {
-      await conn.reducers.restartPlayer({});
-      setRestarting(null);
-      setRestartConfirm(false);
-      onRestart();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (isWorldGenerating(msg) && attempt < SPAWN_MAX_RETRIES) {
-        window.setTimeout(() => { if (mounted.current) void restart(attempt + 1); }, SPAWN_RETRY_MS);
-        return;
-      }
-      setRestarting(null);
-      setRestartConfirm(false);
-      setRestartError(isWorldGenerating(msg) ? t("landing.worldGenerating") : msg || t("user.restartFailed"));
-    }
-  };
 
   const logOut = () => {
     localStorage.removeItem("spacetimedb_token");
@@ -289,7 +257,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
       )}
 
       <button
-        onClick={() => { setRestartError(""); setRestartConfirm(true); }}
+        onClick={() => { clearRestartError(); setRestartConfirm(true); }}
         style={textButtonStyle}
         {...textButtonHover}
       >
@@ -300,18 +268,10 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           {restartError}
         </div>
       )}
-      <ConfirmDialog
+      <RestartConfirmDialog
         open={restartConfirm}
-        title={t("user.restart")}
-        detail={t("user.restartWarning")}
-        confirmLabel={
-          restarting === null
-            ? t("user.confirmRestart")
-            : restarting > 0 ? t("landing.generatingWorld") : t("user.restarting")
-        }
-        checkboxLabel={t("user.restartCheckboxLabel")}
-        busy={restarting !== null}
-        onConfirm={() => void restart()}
+        restart={restart}
+        restarting={restarting}
         onCancel={() => setRestartConfirm(false)}
       />
     </SidePanel>

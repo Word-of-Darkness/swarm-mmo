@@ -439,6 +439,8 @@ export const zh: Catalog = {
   "user.restartCheckboxLabel": "我知道这个操作无法撤销。",
   "user.restarting": "正在重新开始…",
   "user.restartFailed": "重新开始失败，请再试一次。",
+  "outOfPlanets.title": "已无行星",
+  "outOfPlanets.detail": "你没有任何行星、恒星、黑洞、基地或陨石。重新开始会把你放到一个新的母星系，并保留你的用户名、颜色、点数、科技和声望。",
 
   // ── 邮箱验证 ───────────────────────────────────────────────────────────────────
   "verify.sending": "正在发送…",
