@@ -1835,7 +1835,7 @@ pub(crate) fn sun_facts(
         under_attack: slice.needs.under_attack && sun_under_attack(ctx, id, sender),
         owner_rel: OWNER_REL_MINE,
         nearby_planets: if slice.needs.nearby_planets {
-            planets_in_radius(ctx, sun.position_x, sun.position_y)
+            planets_in_radius(ctx, sun.position_x, sun.position_y, SUN_RADIUS)
                 .iter()
                 .filter(|p| p.owner_id == Some(sender))
                 .count() as u32

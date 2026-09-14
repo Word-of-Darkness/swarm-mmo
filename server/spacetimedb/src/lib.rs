@@ -4090,13 +4090,17 @@ fn sun_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool 
         .any(|s| distance_grid_units(s.position_x, s.position_y, cx, cy) < dist as f64)
 }
 
-/// Collect all planets whose center lies within SUN_RADIUS grid units of (cx, cy).
+/// Collect all planets whose center lies within `radius` grid units of (cx, cy).
 /// See `suns_in_radius` for the indexing strategy.
-fn planets_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Planet> {
+///
+/// `radius` is a parameter rather than always `SUN_RADIUS`, because a base's reach is its
+/// own level: the sun callers pass `SUN_RADIUS`, and `reschedule_planets_near_base` passes
+/// whatever the base in hand projects.
+fn planets_in_radius(ctx: &ReducerContext, cx: i32, cy: i32, radius: i32) -> Vec<Planet> {
     ctx.db.planet().planet_pos()
-        .filter((cx - SUN_RADIUS)..=(cx + SUN_RADIUS))
-        .filter(|p| p.position_y >= cy - SUN_RADIUS && p.position_y <= cy + SUN_RADIUS)
-        .filter(|p| distance_grid_units(p.position_x, p.position_y, cx, cy) <= SUN_RADIUS as f64)
+        .filter((cx - radius)..=(cx + radius))
+        .filter(|p| p.position_y >= cy - radius && p.position_y <= cy + radius)
+        .filter(|p| distance_grid_units(p.position_x, p.position_y, cx, cy) <= radius as f64)
         .collect()
 }
 
@@ -4197,7 +4201,7 @@ fn interval_and_rate_near(
 /// Reschedule automation for all owned planets within a sun's radius
 /// (their production interval may have changed due to boost).
 fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
-    let planet_ids: Vec<u64> = planets_in_radius(ctx, sun.position_x, sun.position_y)
+    let planet_ids: Vec<u64> = planets_in_radius(ctx, sun.position_x, sun.position_y, SUN_RADIUS)
         .into_iter()
         .filter(|p| p.owner_id.is_some())
         .map(|p| p.planet_id)
