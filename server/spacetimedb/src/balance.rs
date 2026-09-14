@@ -113,6 +113,13 @@ pub const BASE_UPGRADE_COST_PER_LEVEL: u32 = 100;
 /// superprobe burned for one energy paid. The only dial on how much energy a base network can
 /// ever produce.
 pub const BASE_ENERGY_PER_LEVEL: u32 = 1;
+/// Grid units a base's tech gate reaches, per level: at 1 a level-10 base reaches 10, a quarter
+/// further than a sun's SUN_RADIUS of 8. Inside it a base does exactly what a sun does.
+/// MAX_BASE_RADIUS is this times MAX_LEVEL, and it is the width of the index band every
+/// bases_in_radius scan opens on pos_near_friendly_sun, the module's hottest predicate. Raising
+/// this leaf widens that scan on every launch, arrival and reschedule in the game, not just the
+/// radius a player sees.
+pub const BASE_RADIUS_PER_LEVEL: i32 = 1;
 pub const SWARM_SPEED_RIM: f64 = 4.0;
 /// Speed at the core is RIM - RANGE, so it is not authored separately.
 pub const SWARM_SPEED_RANGE: f64 = 3.75;

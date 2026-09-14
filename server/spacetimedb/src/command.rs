@@ -277,7 +277,8 @@ pub(crate) fn filter_allows_subject(op: u8, subject: u8) -> bool {
         F_LEVEL_GT | F_LEVEL_LT | F_LEVEL_EQ | F_MAX_LEVEL | F_NOT_MAX_LEVEL
         | F_CAN_UPGRADE => subject == SUBJECT_PLANET || subject == SUBJECT_BASE,
         // Upgrade automation, sun proximity and "idle" stay planet-only: no tech reaches
-        // a base and it carries no automation of its own.
+        // a base, and the gate a base grants is answered about the planets around it, not
+        // about the base, and it carries no automation of its own.
         F_HAS_UPGRADE_AUTO | F_NO_UPGRADE_AUTO
         | F_NEAR_FRIENDLY_SUN | F_NOT_NEAR_FRIENDLY_SUN
         | F_NO_AUTOMATION => subject == SUBJECT_PLANET,

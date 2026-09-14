@@ -273,10 +273,19 @@ const METEORITE_PLACEMENT_ATTEMPTS: u32 = 32;
 
 // Sun constants
 const SUN_RADIUS: i32 = balance::SUN_RADIUS;
-// Minimum distance between two suns. Set above 2*SUN_RADIUS so two suns' influence
-// radii never overlap — no planet can ever be inside two suns' radius at once, so sun
-// effects (production, travel) can never stack.
+// Minimum distance between two suns. Set above 2*SUN_RADIUS so two suns' influence radii
+// never overlap, which keeps generation from clustering them. It is no longer what makes
+// the tech gate non-stacking: a base projects the same gate with no spacing rule at all, so
+// a body can stand in several radii at once. Non-stacking is `pos_near_friendly_sun`
+// returning a bool — one radius and four give the same answer — not geometry.
 const SUN_MIN_SEPARATION: i32 = 2 * SUN_RADIUS + 1;
+
+/// The widest influence any base can project, and therefore the x-band a `bases_in_radius`
+/// scan has to open: a row's own radius is not known until the row is read, so the band is
+/// sized for the tallest base the level column allows. Pinned against `base_radius` by
+/// `the_band_is_as_wide_as_the_tallest_base_reaches` in tests.rs — if the two ever disagree,
+/// bases go silently missing from the tech gate with no error anywhere.
+const MAX_BASE_RADIUS: i32 = MAX_LEVEL as i32 * balance::BASE_RADIUS_PER_LEVEL;
 const SUN_PRODUCTION_INTERVAL_MS: u64 = 60_000;
 /// How many tech upgrade types exist. The wire ids are `0..TECH_COUNT`, so this is both the
 /// width of the `player_tech` mirror and the bound `upgrade_player_tech` validates against.
@@ -1603,8 +1612,11 @@ pub struct SunAttackAutomation {
 /// SUPER-PROBES. Putting that in `Planet.probe_count` would leave every read of that column
 /// in this module silently reading the wrong unit, with nothing at the type level to catch
 /// it. Sun-like in what it holds and what it pays, planet-like in having levels; unlike
-/// either, it cannot launch, carries no automation of its own, and no tech applies to it in
-/// any direction.
+/// either, it cannot launch and carries no automation of its own. No tech applies TO a
+/// base: it takes no Terraforming discount on its upgrades and no Defense or Toughness in
+/// combat. It does GRANT one, which is the one thing it does that a planet cannot: a base
+/// owned by somebody opens its owner's tech gate over `base_radius(level)` grid units,
+/// exactly as a sun does over SUN_RADIUS. See `pos_near_friendly_sun`.
 ///
 /// No `galaxy_id`: a base belongs to no galaxy. `destroy_galaxy` filters `planet` and `sun2`
 /// and never sees this table, which is the whole of "a base outlives the galaxy it sits in".
@@ -1701,17 +1713,39 @@ fn insert_meteorite(ctx: &ReducerContext, meteorite: Meteorite) -> Meteorite {
 }
 
 fn put_base(ctx: &ReducerContext, base: Base) {
+    // The old row, read for the one question only this function is positioned to ask: did
+    // this write change what the base PROJECTS? `settle_base` rewrites every base on every
+    // maintenance sweep and moves only `superprobes` and `last_update_tick`, so the common
+    // call has to cost one point lookup and stop there.
+    let before = ctx.db.base().base_id().find(base.base_id)
+        .and_then(|b| base_projection(&b));
+    let after = base_projection(&base);
     ctx.db.base().base_id().update(Base {
         owner_key: owner_key_of(base.owner_id),
         ..base
     });
+    if before != after {
+        // The union of the two reaches. A level-up covers cells the old level did not; a
+        // base going neutral stops covering the cells the old level did; a capture at a
+        // fixed level changes both ends of the one radius. Positions never move, so one
+        // pass at the wider of the two is the whole affected set in every case.
+        let radius = before.map_or(0, |(_, r)| r).max(after.map_or(0, |(_, r)| r));
+        reschedule_planets_near_base(ctx, base.position_x, base.position_y, radius);
+    }
 }
 
 fn insert_base(ctx: &ReducerContext, base: Base) -> Base {
-    ctx.db.base().insert(Base {
+    let inserted = ctx.db.base().insert(Base {
         owner_key: owner_key_of(base.owner_id),
         ..base
-    })
+    });
+    // Never fires today: `raise_base` is the only caller and raises neutral. Here so the
+    // rule is "every writer of this table keeps coverage in sync" with no exception for a
+    // future base that is owned at birth to fall through.
+    if let Some((_, radius)) = base_projection(&inserted) {
+        reschedule_planets_near_base(ctx, inserted.position_x, inserted.position_y, radius);
+    }
+    inserted
 }
 
 /// Find `planet_id`, verifying it exists and belongs to `sender`. Centralizes the
@@ -1777,6 +1811,24 @@ fn base_upkeep_per_tick(level: u32) -> u32 {
 /// the default `BASE_ENERGY_PER_LEVEL` one super-probe burned is one energy paid.
 fn base_energy_per_tick(level: u32) -> u64 {
     level as u64 * balance::BASE_ENERGY_PER_LEVEL as u64
+}
+
+/// Grid units a base projects its owner's tech gate over: its level times
+/// BASE_RADIUS_PER_LEVEL, so a level-10 base reaches a quarter further than a sun's
+/// SUN_RADIUS of 8. Mirrored client-side as `baseRadius` in client/src/constants.ts.
+///
+/// Clamped at MAX_LEVEL rather than trusting the column, because MAX_BASE_RADIUS is a hard
+/// bound on the `bases_in_radius` scan band: a row somehow carrying a higher level must
+/// produce a SHORT radius, not one that reaches past the band and goes invisible.
+fn base_radius(level: u32) -> i32 {
+    level.min(MAX_LEVEL) as i32 * balance::BASE_RADIUS_PER_LEVEL
+}
+
+/// Whether a base of `level` standing at (bx, by) covers (x, y). The per-row test
+/// `bases_in_radius` applies after its index band has narrowed the candidates, split out so
+/// the band's "wide enough" claim is testable without a `ReducerContext`.
+fn base_covers(level: u32, bx: i32, by: i32, x: i32, y: i32) -> bool {
+    distance_grid_units(bx, by, x, y) <= base_radius(level) as f64
 }
 
 /// A base's drain over `elapsed_ms`: what it has left, the whole ticks it actually ran, and
@@ -4106,6 +4158,23 @@ fn suns_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Sun> {
         .collect()
 }
 
+/// Collect all bases whose influence radius COVERS (cx, cy). Note the asymmetry with
+/// `suns_in_radius`, which collects bodies inside a radius fixed by the caller: a base's
+/// radius is its own, so this answers "which bases reach here", not "which bases are near".
+///
+/// The x band is opened at MAX_BASE_RADIUS, the widest any base can reach, because a row's
+/// level is not known until it is read; each candidate is then measured against its OWN
+/// `base_radius`. A level-1 base nine cells away is picked up by the band and dropped by
+/// that second test. See `suns_in_radius` for the rest of the indexing strategy — same
+/// `base_pos` btree shape as `sun_pos`, so this costs no new index.
+fn bases_in_radius(ctx: &ReducerContext, cx: i32, cy: i32) -> Vec<Base> {
+    ctx.db.base().base_pos()
+        .filter((cx - MAX_BASE_RADIUS)..=(cx + MAX_BASE_RADIUS))
+        .filter(|b| b.position_y >= cy - MAX_BASE_RADIUS && b.position_y <= cy + MAX_BASE_RADIUS)
+        .filter(|b| distance_grid_units(b.position_x, b.position_y, cx, cy) <= base_radius(b.level) as f64)
+        .collect()
+}
+
 /// Whether any sun already exists strictly within `dist` grid units of (cx, cy).
 /// Used during generation to keep suns spaced so their influence radii never overlap.
 fn sun_exists_within(ctx: &ReducerContext, cx: i32, cy: i32, dist: i32) -> bool {
@@ -4129,9 +4198,10 @@ fn planets_in_radius(ctx: &ReducerContext, cx: i32, cy: i32, radius: i32) -> Vec
         .collect()
 }
 
-/// Check if a planet is near a friendly/allied sun and return the planet owner's
-/// identity if so. Tech-upgrade bonuses now belong to the individual planet
-/// owner (not their clan), so the owner is returned for an upgrade-level lookup.
+/// Check if a planet stands in the influence of a friendly/allied sun or base, and return
+/// the planet owner's identity if so. Tech-upgrade bonuses belong to the individual planet
+/// owner (not their clan, and not whoever granted the gate), so the owner is returned for an
+/// upgrade-level lookup.
 fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Identity> {
     let owner_id = planet.owner_id?;
     if pos_near_friendly_sun(ctx, planet.position_x, planet.position_y, owner_id) {
@@ -4141,15 +4211,37 @@ fn planet_near_friendly_sun(ctx: &ReducerContext, planet: &Planet) -> Option<Ide
     }
 }
 
-/// True if position (x, y) sits within the radius of a sun owned by `owner_id` or
-/// one of their allies. The coordinate-based counterpart of
-/// `planet_near_friendly_sun`, used where only a position is available (e.g. a
-/// swarm's launch point when resolving its sun-area conversion bonus).
+/// True if position (x, y) sits inside the influence radius of a sun or a BASE owned by
+/// `owner_id` or one of their allies — the gate every tech in the module opens through. The
+/// coordinate-based counterpart of `planet_near_friendly_sun`, used where only a position is
+/// available (e.g. a swarm's launch point when resolving its sun-area conversion bonus).
+///
+/// A base projects the same gate a sun does, out to `base_radius(level)`; a neutral base
+/// projects nothing, exactly as a neutral sun does. The bonus does not stack, and the return
+/// type is the whole of why: a body standing in one radius and a body standing in a sun's
+/// radius and two bases' both get `true`, so there is no arithmetic here for an overlap to
+/// double. Overlap is permitted, and no raise or upgrade is ever refused for geometry —
+/// unlike suns, which `SUN_MIN_SEPARATION` keeps apart at generation.
+///
+/// The name says "sun" and stays that way: `BodyFacts.near_friendly_sun` and the wire filter
+/// ids 18/19 in shared/balance.json are pinned to it, and one vocabulary that is slightly
+/// narrow beats two that disagree.
+///
+/// Suns are scanned first deliberately: they are the common cover and the loop returns
+/// early, which keeps the base scan — a wider band over an unbounded, player-placed table
+/// (see `bases_in_radius`) — off the hot path whenever a sun already answered.
 fn pos_near_friendly_sun(ctx: &ReducerContext, x: i32, y: i32, owner_id: Identity) -> bool {
     let mut clan = None;
     for s in suns_in_radius(ctx, x, y) {
         if let Some(sun_owner) = s.owner_id {
             if friendly_to(ctx, owner_id, sun_owner, &mut clan) {
+                return true;
+            }
+        }
+    }
+    for b in bases_in_radius(ctx, x, y) {
+        if let Some(base_owner) = b.owner_id {
+            if friendly_to(ctx, owner_id, base_owner, &mut clan) {
                 return true;
             }
         }
@@ -4238,14 +4330,52 @@ fn reschedule_planets_near_sun(ctx: &ReducerContext, sun: &Sun) {
     }
 }
 
-/// Re-apply friendly-sun production bonuses after a clan membership change.
+/// Reschedule automation for every owned planet within `radius` grid units of (cx, cy),
+/// whose production interval may have changed because a base there started or stopped
+/// projecting its owner's Construction boost. The base counterpart of
+/// `reschedule_planets_near_sun`.
 ///
-/// Sun ownership is no longer decided by planet dominance, so an alliance change
-/// can no longer flip a sun. It can, however, change whether a planet counts a
-/// nearby sun as "friendly" (and thus receives its Construction boost),
-/// so reschedule production for planets near any sun owned by either affected
-/// alliance group.
-fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
+/// Takes a radius rather than reading one off a `Base`, because neither caller that matters
+/// can name it from a single row: a level-up has to cover the cells of BOTH levels in one
+/// pass, and a base going neutral or draining out reschedules after its row no longer
+/// carries the level that used to justify a wider band.
+fn reschedule_planets_near_base(ctx: &ReducerContext, cx: i32, cy: i32, radius: i32) {
+    if radius <= 0 {
+        return;
+    }
+    let planet_ids: Vec<u64> = planets_in_radius(ctx, cx, cy, radius)
+        .into_iter()
+        .filter(|p| p.owner_id.is_some())
+        .map(|p| p.planet_id)
+        .collect();
+
+    for pid in planet_ids {
+        reschedule_planet_automation(ctx, pid);
+    }
+}
+
+/// What a base projects onto the world: its owner and how far that owner's tech gate
+/// reaches, or `None` for a neutral base, which projects nothing exactly as a neutral sun
+/// does. The value the base writers diff to decide whether a write changed coverage.
+///
+/// Collapsing the level for a neutral base is load-bearing, not tidiness: neutral bases
+/// churn — raised free, drained away by `settle_base`, wiped to neutral by
+/// `release_player_assets` — and none of that has to touch a single planet's schedule.
+fn base_projection(base: &Base) -> Option<(Identity, i32)> {
+    base.owner_id.map(|owner| (owner, base_radius(base.level)))
+}
+
+/// Re-apply friendly-influence production bonuses after a clan membership change.
+///
+/// Sun ownership is no longer decided by planet dominance, so an alliance change can no
+/// longer flip a sun. It can, however, change whether a planet counts a nearby sun OR BASE
+/// as "friendly" (and thus receives its Construction boost), so reschedule production for
+/// planets near any sun or base owned by either affected alliance group.
+///
+/// Bases are walked with the suns rather than in a pass of their own: the affected planet
+/// positions and the alliance groups are the expensive half and are shared, and the two
+/// body kinds answer the same question about the same cells.
+fn check_influence_for_alliance_change(ctx: &ReducerContext, player_a: Identity, player_b: Identity) {
     let mut affected_planets: Vec<(i32, i32)> = Vec::new();
     // Two index probes instead of a scan of every planet in the world. Deduped when both
     // arguments are the same player, so a planet is still visited exactly once.
@@ -4269,12 +4399,21 @@ fn check_suns_for_alliance_change(ctx: &ReducerContext, player_a: Identity, play
     let all_members: Vec<Identity> = group_a.iter().chain(group_b.iter()).copied().collect();
 
     let mut rescheduled_suns: HashSet<u64> = HashSet::new();
+    let mut rescheduled_bases: HashSet<u64> = HashSet::new();
     for &(px, py) in &affected_planets {
         for sun in suns_in_radius(ctx, px, py) {
             if sun.owner_id.is_none() { continue; }
             let sun_owner = sun.owner_id.unwrap();
             if all_members.contains(&sun_owner) && rescheduled_suns.insert(sun.sun_id) {
                 reschedule_planets_near_sun(ctx, &sun);
+            }
+        }
+        for base in bases_in_radius(ctx, px, py) {
+            let Some(base_owner) = base.owner_id else { continue };
+            if all_members.contains(&base_owner) && rescheduled_bases.insert(base.base_id) {
+                reschedule_planets_near_base(
+                    ctx, base.position_x, base.position_y, base_radius(base.level),
+                );
             }
         }
     }
@@ -5885,6 +6024,16 @@ fn remove_base(ctx: &ReducerContext, base_id: u64) {
     ctx.db.base().base_id().delete(base_id);
 
     if let Some(base) = base {
+        // AFTER the delete, never before. The reschedule re-asks `pos_near_friendly_sun`
+        // for every planet it touches, and with the row still standing every one of them
+        // would re-arm on the interval this base is about to stop granting — a silent
+        // no-op that looks like working code. The `reschedule_planet_automation` calls
+        // above, which clear automation pointed AT this base, run before the delete for
+        // their own reason; any of their planets that also stands in radius is corrected
+        // by this pass.
+        if let Some((_, radius)) = base_projection(&base) {
+            reschedule_planets_near_base(ctx, base.position_x, base.position_y, radius);
+        }
         if let Some(owner_id) = base.owner_id {
             insert_log(
                 ctx, owner_id, LOG_TYPE_BASE_LOST,
@@ -7028,7 +7177,9 @@ fn launch_swarm_at_base_as(
 /// Super-probes to take a base from `current_level` to the next: 100·L², in super-probes
 /// rather than probes, which is what makes it a hundred times a planet's price.
 ///
-/// No Terraforming discount: no tech applies to a base in any direction.
+/// No Terraforming discount: no tech applies TO a base, only FROM one. A base standing in
+/// its own influence still pays the full price, the same way a sun grants Construction to
+/// the planets around it and produces nothing itself.
 fn base_upgrade_cost(current_level: u32) -> u32 {
     balance::BASE_UPGRADE_COST_PER_LEVEL * current_level * current_level
 }

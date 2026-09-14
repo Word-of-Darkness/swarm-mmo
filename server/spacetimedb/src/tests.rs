@@ -140,6 +140,70 @@
     }
 
     #[test]
+    fn the_band_is_as_wide_as_the_tallest_base_reaches() {
+        // `bases_in_radius` opens its x band at MAX_BASE_RADIUS and only then reads each
+        // row's own level. If the band is narrower than the widest `base_radius`, bases
+        // drop out of the tech gate with no error anywhere — a boost that stops appearing,
+        // not a failure.
+        assert_eq!(base_radius(MAX_LEVEL), MAX_BASE_RADIUS);
+        for level in 1..=MAX_LEVEL {
+            assert!(base_radius(level) <= MAX_BASE_RADIUS, "level {level} escapes the band");
+        }
+        // A level above the column's range is clamped INTO the band rather than reaching
+        // past it, so a bad row is a short radius and not an invisible one.
+        assert_eq!(base_radius(MAX_LEVEL + 5), MAX_BASE_RADIUS);
+    }
+
+    #[test]
+    fn a_base_reaches_its_level_in_grid_units() {
+        // Level is reach, the same identity `base_upkeep_per_tick` states for cost.
+        for level in 1..=MAX_LEVEL {
+            assert_eq!(base_radius(level), level as i32 * balance::BASE_RADIUS_PER_LEVEL);
+        }
+        // A maxed base out-reaches a sun. Pinned because it is a balance claim, not an
+        // accident of the formula: whoever retunes MAX_LEVEL or SUN_RADIUS should see this.
+        assert!(base_radius(MAX_LEVEL) > SUN_RADIUS);
+    }
+
+    #[test]
+    fn the_band_never_hides_a_cell_the_radius_covers() {
+        // The band is an x range and a y range; the circle is inside both or the scan is
+        // wrong. Every level against every cell of the widest box, which is instant.
+        for level in 1..=MAX_LEVEL {
+            for dx in -(MAX_BASE_RADIUS + 2)..=(MAX_BASE_RADIUS + 2) {
+                for dy in -(MAX_BASE_RADIUS + 2)..=(MAX_BASE_RADIUS + 2) {
+                    if base_covers(level, 0, 0, dx, dy) {
+                        assert!(
+                            dx.abs() <= MAX_BASE_RADIUS && dy.abs() <= MAX_BASE_RADIUS,
+                            "level {level} covers ({dx}, {dy}), which the band would skip"
+                        );
+                    }
+                }
+            }
+        }
+        // And the shape is a circle, not a square: a level-1 base takes the four
+        // orthogonal neighbours and not the diagonals, because sqrt(2) > 1.
+        assert!(base_covers(1, 0, 0, 1, 0));
+        assert!(!base_covers(1, 0, 0, 1, 1));
+    }
+
+    #[test]
+    fn overlapping_bases_are_permitted_by_construction() {
+        // Requirement: overlap never doubles the bonus, and raising is never refused for
+        // geometry. The first half is `pos_near_friendly_sun`'s bool return and is enforced
+        // by the type, not by this test — to make it stack, someone would have to change
+        // the return type of a function with over a dozen call sites, and every one would
+        // refuse to compile. The second half is enforced HERE, negatively: unlike suns,
+        // bases have no separation rule, and `cell_free_for_base` tests occupancy and black
+        // holes only. If someone ever adds a spacing guard, this comment is where they find
+        // out it was a decision.
+        assert!(SUN_MIN_SEPARATION > 2 * SUN_RADIUS, "suns are still kept apart");
+        // Two level-10 bases three cells apart both cover the midpoint. Geometry only — the
+        // gate's answer for a body standing there is a bool, so it is the same either way.
+        assert!(base_covers(MAX_LEVEL, 0, 0, 3, 0) && base_covers(MAX_LEVEL, 6, 0, 3, 0));
+    }
+
+    #[test]
     fn tech_columns_places_each_type_in_its_own_slot() {
         // The order is the wire order of `upgrade_type`: 0 velocity, 1 construction,
         // 2 defense, 3 toughness, 4 conversion, 5 assault, 6 salvage, 7 navigation,

@@ -6,7 +6,7 @@
 //!
 //! Split out of lib.rs on the same `use crate::*` convention as `command` and
 //! `migrations` — this module reaches into the shared player/planet/sun helpers
-//! (`check_suns_for_alliance_change`, `touch_active`, `are_allied`, and the table
+//! (`check_influence_for_alliance_change`, `touch_active`, `are_allied`, and the table
 //! accessors) rather than duplicating them.
 #[allow(unused_imports)]
 use crate::*;
@@ -211,7 +211,7 @@ pub fn accept_clan_invite(ctx: &ReducerContext, invite_id: u64) -> Result<(), St
     );
 
     // Check if clan membership change affects sun ownership
-    check_suns_for_alliance_change(ctx, sender, clan.leader);
+    check_influence_for_alliance_change(ctx, sender, clan.leader);
     touch_active(ctx, sender);
     Ok(())
 }
@@ -266,7 +266,7 @@ pub fn leave_clan(ctx: &ReducerContext) -> Result<(), String> {
     ctx.db.clan_member2().member_id().delete(membership.member_id);
 
     // Check if leaving affects sun ownership
-    check_suns_for_alliance_change(ctx, sender, leader_id);
+    check_influence_for_alliance_change(ctx, sender, leader_id);
     touch_active(ctx, sender);
     Ok(())
 }
@@ -308,7 +308,7 @@ pub fn kick_from_clan(ctx: &ReducerContext, target_hex: String) -> Result<(), St
     );
 
     // Check if kicking affects sun ownership
-    check_suns_for_alliance_change(ctx, target, sender);
+    check_influence_for_alliance_change(ctx, target, sender);
     touch_active(ctx, sender);
     Ok(())
 }
@@ -407,7 +407,7 @@ pub(crate) fn disband_clan_rows(ctx: &ReducerContext, clan_id: u64) {
     // Check sun ownership for all former members
     if member_ids.len() > 1 {
         for i in 1..member_ids.len() {
-            check_suns_for_alliance_change(ctx, member_ids[0], member_ids[i]);
+            check_influence_for_alliance_change(ctx, member_ids[0], member_ids[i]);
         }
     }
 }
