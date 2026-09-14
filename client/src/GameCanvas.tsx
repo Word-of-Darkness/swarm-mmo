@@ -17,7 +17,7 @@ import {
 } from "./db";
 import { AttackRadialMenu, BaseRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import { isTouchDevice, useViewport } from "./useViewport";
-import { arrivingToCapture } from "./combat";
+import { arrivingToCaptureAt } from "./combat";
 import { collectMovements, type Movement } from "./movements";
 import {
   GRID_UNIT,
@@ -1307,9 +1307,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // friendly planet there is nothing exact to offer here.
         const ownerHex = hexOfOrNull(sun.ownerId);
         if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
-        // A sun garrison is fed only by combat, so it does not grow while the swarm flies,
-        // and sun combat reads no tech level.
-        return priced(arrivingToCapture(sun.probeCount, 0, s.assault), "capture");
+        // A sun garrison is fed only by combat, so it does not grow while the swarm flies.
+        // Sun combat reads no tech level on either side — `arrivingToCaptureAt` drops both
+        // Defense and this source's Assault for a "sun" target, mirroring the server's plain
+        // `resolve_combat` (see `arrival_resolver` in launch_spec.rs).
+        return priced(arrivingToCaptureAt("sun", sun.probeCount, 0, s.assault), "capture");
       }
 
       if (descriptor.targetKind === "comet") {
@@ -1323,7 +1325,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const defence = ownerHex
           ? defenderDefenceLevel(derived, { positionX: comet.positionX, positionY: comet.positionY, ownerId: comet.ownerId })
           : 0;
-        return priced(arrivingToCapture(comet.probeCount, defence, s.assault), "capture");
+        return priced(arrivingToCaptureAt("comet", comet.probeCount, defence, s.assault), "capture");
       }
       if (descriptor.targetKind === "base") {
         // Its own branch, and it has to come before the planet lookup: base ids and planet
@@ -1336,7 +1338,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ownerHex = hexOfOrNull(base.ownerId);
         if (ownerHex && derived.myGroup.has(ownerHex)) return { kind: "none" };
         const atArrival = baseSuperprobesNow(base, serverNow() + s.travelMs);
-        return priced(arrivingToCapture(atArrival, 0, s.assault), "capture");
+        // A base takes no tech in any direction, same as a sun: `arrivingToCaptureAt` drops
+        // this source's Assault for a "base" target, mirroring the server's plain
+        // `resolve_combat`.
+        return priced(arrivingToCaptureAt("base", atArrival, 0, s.assault), "capture");
       }
 
       const planet = conn.db.planet.planetId.find(targetId);
@@ -1385,7 +1390,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const garrison = computeProbes(planet.probeCount, planet.level, planet.ownerId != null, elapsed, interval, rate);
       // Both sides' tech enters here: the target's Defense raises the bar and this source's
       // Assault lowers it.
-      return priced(arrivingToCapture(garrison, defenderDefenceLevel(derived, planet), s.assault), "capture");
+      return priced(arrivingToCaptureAt("planet", garrison, defenderDefenceLevel(derived, planet), s.assault), "capture");
     },
     [conn, getDerived],
   );

@@ -463,6 +463,97 @@
         check_fixture("launch-spec.json", format!("[\n{}\n]\n", rows.join(",\n")));
     }
 
+    /// The JSON name for a `BodyKind`, matching the `BodyKind` strings in
+    /// client/src/targeting.ts (`"blackhole"`, not `"black_hole"`).
+    fn body_kind_name(kind: crate::launch_spec::BodyKind) -> &'static str {
+        use crate::launch_spec::BodyKind;
+        match kind {
+            BodyKind::Planet => "planet",
+            BodyKind::Comet => "comet",
+            BodyKind::Sun => "sun",
+            BodyKind::Base => "base",
+            BodyKind::BlackHole => "blackhole",
+        }
+    }
+
+    /// Pins which combat resolver each target reaches, and the actual capture boundary
+    /// each resolver draws, against the client's `combat.ts` mirror
+    /// (`COMBAT_TECH_APPLIES`, `arrivingToCaptureAt`). This is the one pairing that used to
+    /// have no shared artefact: `arrivingToCapture` was applying Assault to a sun and a
+    /// base, which `resolve_combat` never reads, and nothing caught it until a player did.
+    #[test]
+    fn combat_fixture_is_current() {
+        // Which resolver a target reaches, keyed by the target alone.
+        let mut resolver_rows: Vec<String> = Vec::new();
+        for kind in crate::launch_spec::BodyKind::ALL {
+            let resolver = match crate::launch_spec::arrival_resolver(kind) {
+                crate::launch_spec::ArrivalResolver::TechScaled => "techScaled",
+                crate::launch_spec::ArrivalResolver::Plain => "plain",
+            };
+            resolver_rows.push(format!(
+                "    {{\"body\":\"{}\",\"resolver\":\"{}\"}}",
+                body_kind_name(kind), resolver,
+            ));
+        }
+
+        // The requirement itself: the smallest `arriving` that flips ownership, found by
+        // scanning up from 1 against the real resolver rather than trusted to a closed
+        // form. That is deliberate — this fixture independently pins the boundary
+        // `arrivingToCapture` (client/src/combat.ts) claims to invert, rather than
+        // re-deriving the same inverse in Rust and pinning the TS mirror against a second
+        // guess.
+        let attacker = Identity::from_byte_array([2; 32]);
+        let defender = Identity::from_byte_array([1; 32]);
+        let tech_scaled_requirement = |garrison: u32, defense_level: u32, assault_level: u32| -> u32 {
+            let mut arriving = 1u32;
+            loop {
+                let (_, owner) = resolve_planet_combat(
+                    garrison, Some(defender), arriving, attacker, false,
+                    defense_level, 0, assault_level, 0,
+                );
+                if owner == Some(attacker) {
+                    return arriving;
+                }
+                arriving += 1;
+            }
+        };
+        let plain_requirement = |garrison: u32| -> u32 {
+            let mut arriving = 1u32;
+            loop {
+                let (_, owner) = resolve_combat(garrison, Some(defender), arriving, attacker, false);
+                if owner == Some(attacker) {
+                    return arriving;
+                }
+                arriving += 1;
+            }
+        };
+
+        let mut capture_rows: Vec<String> = Vec::new();
+        // 19 is the garrison from the player report this fixture was written for.
+        for garrison in [0u32, 1, 2, 19, 137, 1000] {
+            for defence in [0u32, 1, 50, 100] {
+                for assault in [0u32, 1, 50, 100] {
+                    capture_rows.push(format!(
+                        "    {{\"garrison\":{},\"defence\":{},\"assault\":{},\
+                         \"techScaled\":{},\"plain\":{}}}",
+                        garrison, defence, assault,
+                        tech_scaled_requirement(garrison, defence, assault),
+                        plain_requirement(garrison),
+                    ));
+                }
+            }
+        }
+
+        check_fixture(
+            "combat.json",
+            format!(
+                "{{\n  \"resolvers\": [\n{}\n  ],\n  \"capture\": [\n{}\n  ]\n}}\n",
+                resolver_rows.join(",\n"),
+                capture_rows.join(",\n"),
+            ),
+        );
+    }
+
     /// One `action_outcome` case, flattened to the JSON the mirror reads back.
     fn outcome_row(name: &str, req: &CommandRequest, b: &BodyFacts) -> String {
         let outcome = match action_outcome(req, b) {

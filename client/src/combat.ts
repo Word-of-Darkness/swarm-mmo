@@ -14,6 +14,9 @@
 // rather than pretend otherwise.
 //
 import { TECH_ASSAULT_PER_LEVEL, TECH_DEFENCE_PER_LEVEL } from "./balance.generated";
+// Type-only, so combat.ts keeps its light dependency graph: targeting.ts pulls in the
+// generated SpacetimeDB bindings, and none of that is needed to do arithmetic.
+import type { BodyKind } from "./targeting";
 
 // Toughness and Salvage are absent here for the same reason: a single landing either wins or
 // holds, and both only change what is left over afterwards.
@@ -61,6 +64,40 @@ export function arrivingToCapture(
   while (Math.round(arriving * mult) <= target) arriving += 1;
   while (arriving > 1 && Math.round((arriving - 1) * mult) > target) arriving -= 1;
   return arriving;
+}
+
+/**
+ * Mirror of `arrival_resolver` in server/spacetimedb/src/launch_spec.rs: which combat
+ * resolver an arriving swarm reaches, keyed by the TARGET alone. A planet and a comet fight
+ * through `resolve_planet_combat`, which is what `arrivingToCapture` above models; a sun, a
+ * base and a black hole fight through the plain `resolve_combat`, which reads no tech on
+ * either side. `Record<BodyKind, boolean>` rather than a function with a default arm, so a
+ * sixth body kind is a compile error here rather than a wildcard that quietly assumes tech
+ * applies.
+ */
+export const COMBAT_TECH_APPLIES: Record<BodyKind, boolean> = {
+  planet: true,
+  comet: true,
+  sun: false,
+  base: false,
+  blackhole: false,
+};
+
+/**
+ * Arriving units needed to take `target`, applying both sides' tech only where the server's
+ * own resolver would read it. THE entry point for the dial's capture mark — call sites that
+ * reach for `arrivingToCapture` directly are re-deriving `arrival_resolver` themselves and
+ * can drift the way the sun and base previews once did.
+ */
+export function arrivingToCaptureAt(
+  target: BodyKind,
+  garrison: number,
+  defenseLevel: number,
+  assaultLevel: number
+): number {
+  return COMBAT_TECH_APPLIES[target]
+    ? arrivingToCapture(garrison, defenseLevel, assaultLevel)
+    : arrivingToCapture(garrison, 0, 0);
 }
 
 // The payload the capture detent pays is `payloadToDeliver` in launchSpec.ts: it is the
