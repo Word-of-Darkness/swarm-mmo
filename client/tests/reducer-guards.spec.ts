@@ -335,27 +335,13 @@ test.describe("Argument parsing", () => {
   });
 });
 
-test.describe("Gifting disabled", () => {
-  test("give_bodies is disabled", async ({ page }) => {
-    await enterGame(page);
-    const { home } = await bodies(page);
-    const id = await identityOf(page);
-
-    expect(await callAsPlayer(page, "give_bodies", [0, id, [home.id]])).toContain(
-      "Gifting is currently disabled",
-    );
-  });
-});
-
-// Gifting is temporarily disabled (see `GIFTING_ENABLED` in client/src/gifting.ts and
-// server/spacetimedb/src/command.rs), so `give_bodies` now rejects every call before
-// reaching any of the validation this block pins. Re-enable when the flags flip back.
-test.describe.skip("Give guards", () => {
+test.describe("Give guards", () => {
   // `give_bodies(kind, to_hex, body_ids)`. The recipient guards abort the whole call,
   // where a bad body is skipped, so both halves need pinning: a widened recipient check
   // hands bodies to strangers, and an aborting body check turns a box-select containing
-  // one meteorite into a no-op.
+  // one neutral planet into a no-op.
   const PLANET = 0;
+  const BASE = 3;
 
   test("an empty selection is refused", async ({ page }) => {
     await enterGame(page);
@@ -387,6 +373,16 @@ test.describe.skip("Give guards", () => {
     expect(await callAsPlayer(page, "give_bodies", [9, id, [home.id]])).toContain(
       "Unknown body kind",
     );
+  });
+
+  test("base is a known kind, so it fails on the recipient gate rather than the kind check", async ({ page }) => {
+    await enterGame(page);
+    const id = await identityOf(page);
+
+    // Pins BASE into the `matches!` set in `give_bodies`: giving to yourself with a body id
+    // that does not even exist still reaches the self check, proving the kind byte was
+    // accepted rather than rejected as unknown.
+    expect(await callAsPlayer(page, "give_bodies", [BASE, id, [1]])).toContain("already own");
   });
 
   test("a malformed recipient is rejected rather than parsed", async ({ page }) => {

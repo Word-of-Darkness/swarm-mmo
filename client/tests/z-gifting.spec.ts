@@ -9,15 +9,16 @@ import {
   resetModuleState,
 } from "./helpers/test-utils";
 import { col, hex, identityOf } from "./helpers/db";
+import { grantBaseAt } from "./helpers/tech";
 
 /**
- * Handing a planet, a sun and a black hole to a clanmate, driven through the UI.
+ * Handing a planet, a sun, and a base to a clanmate, then the recipient picker itself.
  *
  * The point of this file is that a gift leaves the world in the same state a conquest
- * does, which is the whole design of `give_planet_as` / `give_sun_as`. Three things carry
- * that claim and nothing else can: the probes and level survive, the automation does not,
- * and both players' body counts move. `reducer-guards.spec.ts` covers the refusals; here
- * every call succeeds.
+ * does, which is the whole design of `give_planet_as` / `give_sun_as` / `give_base_as`.
+ * Three things carry that claim and nothing else can: the probes and level survive, the
+ * automation does not, and both players' body counts move. `reducer-guards.spec.ts` covers
+ * the refusals; here every call succeeds.
  *
  * `z-` prefixed and resetting, because it creates a clan and moves ownership of shared
  * world bodies — the same reason `z-clan-guards.spec.ts` gives.
@@ -28,6 +29,7 @@ const TEST_DB_NAME = "swarm-mmo-test";
 const CLAN = "Almoners";
 const GIFT_KIND_PLANET = 0;
 const GIFT_KIND_SUN = 1;
+const GIFT_KIND_BASE = 3;
 
 /** Call a reducer as the database owner, for the service-only `grant_sun`. */
 async function callAsOwner(reducer: string, args: unknown[]): Promise<string> {
@@ -73,10 +75,7 @@ async function logCount(identity: string, logType: string): Promise<number> {
   return rows.length;
 }
 
-// Gifting is temporarily disabled: `GIFTING_ENABLED` in client/src/gifting.ts and
-// `GIFTING_ENABLED` in server/spacetimedb/src/command.rs are both `false`, so `give_bodies`
-// rejects every call and no Give control renders. Re-enable this suite when those flip back.
-test.describe.skip("Giving bodies to a clanmate", () => {
+test.describe.serial("Giving bodies to a clanmate", () => {
   let giver: Page;
   let receiver: Page;
   let giverId: string;
@@ -244,8 +243,12 @@ test.describe.skip("Giving bodies to a clanmate", () => {
    * right recipient to the confirm step, or that cancelling anywhere along the way leaves
    * ownership alone.
    *
-   * This runs last in the serial block deliberately — it moves a planet — and it takes the
-   * receiver's side, since by this point the receiver owns the bodies handed over above.
+   * Runs before the base gift below, and deliberately so: `focusPlayer` centres the camera
+   * on whichever of the receiver's bodies ranks highest, and a base's garrison dwarfs a
+   * planet's probe count. Once the receiver holds one, `openOwnBodyRing` below would find
+   * the base's ring instead of a planet's or sun's, and giving the base away would not move
+   * the planet/sun count this test polls on. It takes the receiver's side, since by this
+   * point the receiver owns the planet and suns handed over above.
    */
   test("the recipient picker lists only clanmates and hands the pick to the confirm step", async () => {
     /**
@@ -314,5 +317,42 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     await receiver.getByRole("button", { name: "Give", exact: true }).click();
 
     await expect.poll(bodyCount, { timeout: 15000 }).toBe(before - 1);
+  });
+
+  // Last in the block deliberately: its garrison dwarfs anything else the receiver holds,
+  // and `focusPlayer` centres on whichever owned body ranks highest, so any test after this
+  // one that opens a ring by centring the camera would land on this base instead of a
+  // planet or sun.
+  test("a given base keeps its garrison and level, moves ownership, and logs once", async () => {
+    // Far from any galaxy: `raise_base` needs an empty cell, and `grantBaseAt` raises one
+    // wherever it is pointed rather than seeking a spot, the same reason
+    // `z-tech-base-radius.spec.ts` picks a fixed anchor.
+    const base = await grantBaseAt(giver, giverId, 750000, 750000, 2);
+
+    const before = await querySql(
+      `SELECT superprobes, level FROM base WHERE base_id = ${base.baseId}`,
+    );
+    const superprobesBefore = Number(col(before[0], "superprobes", 0));
+    const gaveBefore = await logCount(giverId, "gave");
+    const receivedBefore = await logCount(receiverId, "received");
+
+    expect(
+      await callAsPlayer(giver, "give_bodies", [GIFT_KIND_BASE, receiverId, [base.baseId]]),
+    ).toBe("");
+
+    await expect.poll(() => ownerKeyOf("base", "base_id", base.baseId)).toBe(receiverId);
+
+    // `give_base_as` settles the drain to the CURRENT owner before the flip (see its doc
+    // comment in lib.rs), so a gift that lands inside the same production tick it was
+    // granted in leaves the garrison exactly where it was; there is nothing else that
+    // could spend it.
+    const after = await querySql(
+      `SELECT superprobes, level FROM base WHERE base_id = ${base.baseId}`,
+    );
+    expect(Number(col(after[0], "level", 1))).toBe(2);
+    expect(Number(col(after[0], "superprobes", 0))).toBe(superprobesBefore);
+
+    expect(await logCount(giverId, "gave")).toBe(gaveBefore + 1);
+    expect(await logCount(receiverId, "received")).toBe(receivedBefore + 1);
   });
 });

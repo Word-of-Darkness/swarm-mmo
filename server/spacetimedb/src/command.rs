@@ -2506,16 +2506,12 @@ pub fn set_upgrade_automation_bulk(
     Ok(())
 }
 
-/// The three body kinds `give_bodies` addresses, on the wire. Separate from `BULK_KIND_*`
+/// The four body kinds `give_bodies` addresses, on the wire. Separate from `BULK_KIND_*`
 /// on purpose: those name a (source, target) PAIRING, and a gift has no target body.
 pub(crate) const GIFT_KIND_PLANET: u8 = balance::GIFT_KIND_PLANET;
 pub(crate) const GIFT_KIND_SUN: u8 = balance::GIFT_KIND_SUN;
 pub(crate) const GIFT_KIND_BLACK_HOLE: u8 = balance::GIFT_KIND_BLACK_HOLE;
 pub(crate) const GIFT_KIND_BASE: u8 = balance::GIFT_KIND_BASE;
-
-/// Master switch for the whole gifting mechanic. Flip to `true` (together with
-/// `GIFTING_ENABLED` in `client/src/gifting.ts`) to bring it back.
-const GIFTING_ENABLED: bool = false;
 
 /// Hand many bodies of ONE kind over to one clanmate, in a single call.
 ///
@@ -2537,9 +2533,6 @@ pub fn give_bodies(
     to_hex: String,
     body_ids: Vec<u64>,
 ) -> Result<(), String> {
-    if !GIFTING_ENABLED {
-        return Err("Gifting is currently disabled".to_string());
-    }
     let sender = acting_identity(ctx);
     if !allow_player_action(ctx, sender)? { return Ok(()); }
     if !matches!(kind, GIFT_KIND_PLANET | GIFT_KIND_SUN | GIFT_KIND_BLACK_HOLE | GIFT_KIND_BASE) {

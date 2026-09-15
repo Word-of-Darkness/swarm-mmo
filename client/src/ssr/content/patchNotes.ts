@@ -27,6 +27,10 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-09-15T08:19:39.000Z",
+    text: { en: "Giving a planet, sun, black hole or base to a clanmate is back. The Give control has returned to their menus and to the selection toolbar.", de: "Das Verschenken eines Planeten, einer Sonne, eines Schwarzen Lochs oder einer Basis an ein Klanmitglied ist wieder möglich. Die Schaltfläche Geben ist in die jeweiligen Menüs und in die Auswahlleiste zurückgekehrt.", es: "Regalar un planeta, un sol, un agujero negro o una base a un compañero de clan vuelve a estar disponible. El botón Dar ha vuelto a sus menús y a la barra de selección.", fr: "Donner une planète, un soleil, un trou noir ou une base à un membre du clan est de nouveau possible. Le bouton Donner est revenu dans leurs menus et dans la barre de sélection.", tr: "Bir gezegeni, güneşi, kara deliği ya da üssü bir klan üyesine vermek yeniden mümkün. Ver düğmesi ilgili menülere ve seçim araç çubuğuna geri döndü.", zh: "将行星、恒星、黑洞或基地赠送给部落成员的功能已经恢复。赠送按钮已回到相应菜单和选择工具栏中。" },
+  },
+  {
     at: "2026-09-15T07:16:56.000Z",
     text: { en: "Attack automation, planet and sun relays, now fires at most once every minute.", de: "Automatik auf Planeten und Sonnenweiterleitungen feuern jetzt höchstens einmal pro Minute.", es: "Automatización de ataque y relés de sol ahora disparan como mucho una vez por minuto.", fr: "L'automatisation d'attaque et les relais solaires se déclenchent désormais au maximum une fois par minute.", tr: "Saldırı otomasyonu ve güneş aktarmaları artık en fazla dakikada bir kez tetikleniyor.", zh: "攻击自动化和恒星转运现在最多每分钟触发一次。" },
   },

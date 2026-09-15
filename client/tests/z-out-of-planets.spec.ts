@@ -8,9 +8,10 @@ import { col, execSql, identityOf } from "./helpers/db";
  * uses.
  *
  * There is no way to reach the trigger condition by actually releasing the player's
- * holdings here: gifting is disabled server-side (`GIFTING_ENABLED` in command.rs), and
- * eliminating the player (the only other route to zero planets) would make the popup's own
- * precondition — a live, non-eliminated player — false along with it. So this seeds the
+ * holdings here: a gift needs a verified clanmate to receive, which this spec has no
+ * reason to stage, and eliminating the player (the only other route to zero planets) would
+ * make the popup's own precondition — a live, non-eliminated player — false along with it.
+ * So this seeds the
  * condition directly through the counter the popup actually reads, `player_score.planet_count`
  * (see `useOutOfBodies.ts` for why that counter, not a live scan of the `planet` table, is
  * what the popup trusts), the same way `z-lifecycle.spec.ts` seeds garrisons no quest could

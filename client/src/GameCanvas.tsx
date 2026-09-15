@@ -101,7 +101,7 @@ import { getAnimation } from "./animations";
 import { serverNow, sampleFromEvent } from "./serverClock";
 import ConfirmDialog from "./ConfirmDialog";
 import GiveBodyDialog from "./GiveBodyDialog";
-import { giftKind, GIFTING_ENABLED } from "./gifting";
+import { giftKind } from "./gifting";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import {
   ATTACK,
@@ -5799,6 +5799,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setPlanetPopup(null);
     setSunPopup(null);
     setBlackHolePopup(null);
+    setBasePopup(null);
     setGivePicker({ kind, ids });
   };
 
@@ -6032,7 +6033,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks("planet", selectedPlanetIds)}
                 />
-                {GIFTING_ENABLED && hasClanmates && (
+                {hasClanmates && (
                   <IconButton
                     icon={<Gift size={18} />}
                     label={t("rim.give")}
@@ -6051,7 +6052,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks("sun", selectedSunIds)}
                 />
-                {GIFTING_ENABLED && hasClanmates && (
+                {hasClanmates && (
                   <IconButton
                     icon={<Gift size={18} />}
                     label={t("rim.give")}
@@ -6063,7 +6064,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             )}
             {/* A black hole neither launches nor upgrades, so Give is the only group action
                 it has. It relays nothing of its own to clear either. */}
-            {GIFTING_ENABLED && selectedBlackHoleCount > 0 && hasClanmates && (
+            {selectedBlackHoleCount > 0 && hasClanmates && (
               <IconButton
                 icon={<Gift size={18} />}
                 label={t("rim.give")}
@@ -6074,7 +6075,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             {/* A base neither launches nor carries automation, so Give is the only group
                 action here too, and only for the bodies the caller actually owns: the
                 Command Center's base subject can select bases belonging to anyone. */}
-            {GIFTING_ENABLED && selectedBaseCount > 0 && hasClanmates && ownedSelectedBaseIds.length > 0 && (
+            {selectedBaseCount > 0 && hasClanmates && ownedSelectedBaseIds.length > 0 && (
               <IconButton
                 icon={<Gift size={18} />}
                 label={t("rim.give")}

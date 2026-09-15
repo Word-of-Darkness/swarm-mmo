@@ -12,7 +12,7 @@ import { getAllianceHexes } from "./dbHelpers";
 import { baseMenuControls, planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
-import { canGive, GIFTING_ENABLED } from "./gifting";
+import { canGive } from "./gifting";
 import { hexOfOrNull } from "./identityHex";
 import { serverNow } from "./serverClock";
 import {
@@ -377,7 +377,7 @@ export function PlanetRadialMenu({
   // Absent from the ring rather than disabled when there is nobody to give to. The ring
   // holds a handful of items, and a permanently dead entry for every clanless player
   // costs more than it explains. `getAllianceHexes` always contains self.
-  const showGive = GIFTING_ENABLED && canGive({
+  const showGive = canGive({
     isMine,
     hasClanmates: getAllianceHexes(conn, myIdentity).size > 1,
   });
@@ -538,7 +538,7 @@ export function BlackHoleRadialMenu({
       disabled: !canCollapse,
     },
     // Ownership is a given here, so only the clanmate half of the gate applies.
-    ...(GIFTING_ENABLED && canGive({ isMine: true, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+    ...(canGive({ isMine: true, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
           {
             icon: <Gift size={18} />,
@@ -617,7 +617,7 @@ export function BaseRadialMenu({
       action: canUpgrade ? () => onUpgrade(baseId) : undefined,
       disabled: !canUpgrade,
     },
-    ...(GIFTING_ENABLED && getAllianceHexes(conn, myIdentity).size > 1
+    ...(canGive({ isMine: true, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
           {
             icon: <Gift size={18} />,
@@ -670,7 +670,7 @@ export function SunRadialMenu({
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
-    ...(GIFTING_ENABLED && canGive({ isMine, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
+    ...(canGive({ isMine, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
           {
             icon: <Gift size={18} />,

@@ -7356,7 +7356,7 @@ fn apply_base_combat(ctx: &ReducerContext, base_id: u64, attacker: Identity, arr
 // here too, in the same order. That is the whole design constraint — a given body and a
 // captured body must end up in states nothing downstream can tell apart.
 //
-// All three are deliberately NOT gated by `allow_action`: the gate lives at the
+// All four are deliberately NOT gated by `allow_action`: the gate lives at the
 // `#[reducer]` boundary in `give_bodies`, so one gesture costs one token no matter how
 // many bodies it moves.
 //
@@ -7392,8 +7392,8 @@ fn give_planet_as(
         "Planet not found",
         "You don't own this planet",
     )?;
-    // The recipient half of the gate was proven once by the caller, so only the meteorite
-    // branch can fire here. Passing it through the same function anyway keeps one list of
+    // The recipient half of the gate was proven once by the caller, so this can only fail
+    // on the self check. Passing it through the same function anyway keeps one list of
     // reasons a gift is refused.
     gift_eligibility(sender, to, true, true)?;
 
@@ -7422,32 +7422,34 @@ fn give_planet_as(
     Ok((pos_x, pos_y))
 }
 
-/// Hand one sun to `to`. Mirrors the ownership-flip half of `apply_sun_combat`.
+/// Hand one base to `to`. A base is ordinary territory, unlike a comet, which has no gift
+/// kind at all because it expires out from under the recipient within the hour.
 ///
-/// Nothing to materialize: a sun's garrison changes only through combat, so `probe_count`
-/// carries over untouched and `last_update_tick` is stamped to now exactly as a capture
-/// stamps it.
+/// Settling before the flip is the base counterpart of materializing a planet's production
+/// before its flip: the drain up to now is owed to the CURRENT owner, not the recipient.
 fn give_base_as(
     ctx: &ReducerContext,
     sender: Identity,
     to: Identity,
     base_id: u64,
 ) -> Result<(i32, i32), String> {
-    // Settle first: the drain up to now is owed to the CURRENT owner, not the recipient.
     settle_base(ctx, base_id);
     let base = ctx.db.base().base_id().find(base_id)
         .ok_or("Base not found")?;
     if base.owner_id != Some(sender) {
         return Err("You don't own this base".to_string());
     }
-    // A base is ordinary territory, unlike a meteorite, which `gift_eligibility` refuses
-    // because it expires out from under the recipient.
     gift_eligibility(sender, to, true, true)?;
     let (pos_x, pos_y) = (base.position_x, base.position_y);
     put_base(ctx, Base { owner_id: Some(to), ..base });
     Ok((pos_x, pos_y))
 }
 
+/// Hand one sun to `to`. Mirrors the ownership-flip half of `apply_sun_combat`.
+///
+/// Nothing to materialize: a sun's garrison changes only through combat, so `probe_count`
+/// carries over untouched and `last_update_tick` is stamped to now exactly as a capture
+/// stamps it.
 fn give_sun_as(
     ctx: &ReducerContext,
     sender: Identity,
@@ -7476,7 +7478,7 @@ fn give_sun_as(
     Ok((pos_x, pos_y))
 }
 
-/// Hand one black hole to `to`. The shortest of the three, and correctly so.
+/// Hand one black hole to `to`. The shortest of the four, and correctly so.
 ///
 /// No recount: `Player` carries no black-hole count. No reschedule: a relay aimed at a
 /// black hole lives on the source sun and is validated against that sun's owner, never
