@@ -30,6 +30,13 @@ const ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = balance::ATTACK_AUTOMATION_THRESHOL
 /// as zero and is wasted); the ceiling is 100 of the next tier.
 const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = balance::TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN;
 const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = balance::TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX;
+/// The shortest gap allowed between two firings of the same attack automation (a planet
+/// relay or a sun relay). Bounds a burst of arrivals from chain-firing one faster than its
+/// own threshold implies — a planet's level floor already bounds its steady-state rate,
+/// this bounds a burst; a sun relay has no production rate to bound a burst against at
+/// all, so this is its only floor. Upgrade automation has no such gap: its cost already
+/// grows faster (as `level²`) than production does (linear in level).
+const AUTOMATION_MIN_FIRE_INTERVAL_MS: u64 = balance::AUTOMATION_MIN_FIRE_INTERVAL_MS;
 /// Super-probes consumed per megaprobe when a sun swarm attacks a black hole.
 /// Conversion happens on arrival; any sub-`MEGAPROBE_COST` remainder is lost.
 const MEGAPROBE_COST: u32 = balance::MEGAPROBE_COST;
@@ -912,6 +919,15 @@ pub struct AttackAutomation {
     #[index(btree)]
     #[default(0)]
     pub target_base_id: u64,
+    /// When this automation last fired, or `UNIX_EPOCH` if it never has. Gates firing to
+    /// at most once per `AUTOMATION_MIN_FIRE_INTERVAL_MS` — see `reschedule_planet_automation`
+    /// — so a burst of arrivals cannot chain-fire it faster than its own level floor
+    /// implies. `UNIX_EPOCH` is the correct default for every pre-existing row, not merely
+    /// a safe one: "never fired" is exactly the state that lets an automation already
+    /// running in production fire on its next opportunity, with no delay imposed by the
+    /// migration itself. Declared last with a default, as a non-breaking migration.
+    #[default(Timestamp::UNIX_EPOCH)]
+    pub last_fired_at: Timestamp,
 }
 
 #[table(accessor = upgrade_automation, public)]
@@ -1607,6 +1623,11 @@ pub struct SunAttackAutomation {
     /// relay, from a single super-probe up for a sun→sun one, both raised in proportion to
     /// the border toll when the relay crosses a galaxy border.
     pub threshold: u32,
+    /// When this relay last fired, or `UNIX_EPOCH` if it never has. See
+    /// `AttackAutomation.last_fired_at`, which this mirrors. Declared last with a default,
+    /// as a non-breaking migration.
+    #[default(Timestamp::UNIX_EPOCH)]
+    pub last_fired_at: Timestamp,
 }
 
 /// A player-raised refinery outside every galaxy, and the only body a player builds rather
@@ -8422,13 +8443,20 @@ fn set_sun_black_hole_attack_automation_as(
         return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
     // Upsert (target_sun_id carries the target galaxy id; target_black_hole = true).
-    if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
+    // `last_fired_at` carries over from whatever this sun's relay already was: the cooldown
+    // is about how often THIS SUN may fire, not about a specific target or threshold, so
+    // repointing or retuning a relay must not reset it back to "never fired" and reopen the
+    // burst this gap exists to close.
+    let existing = ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id);
+    let last_fired_at = existing.as_ref().map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    if existing.is_some() {
         ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
             source_sun_id,
             owner_id: sender,
             target_sun_id: target_galaxy_id,
             target_black_hole: true,
             threshold,
+            last_fired_at,
         });
     } else {
         ctx.db.sun_attack_automation().insert(SunAttackAutomation {
@@ -8437,6 +8465,7 @@ fn set_sun_black_hole_attack_automation_as(
             target_sun_id: target_galaxy_id,
             target_black_hole: true,
             threshold,
+            last_fired_at,
         });
     }
     reschedule_sun_automation(ctx, source_sun_id);
@@ -8587,13 +8616,17 @@ fn set_sun_attack_automation_as(
     if !(floor..=ceiling).contains(&threshold) {
         return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
-    if ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id).is_some() {
+    // `last_fired_at` carries over; see the black-hole setter's twin of this upsert for why.
+    let existing = ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id);
+    let last_fired_at = existing.as_ref().map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    if existing.is_some() {
         ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
             source_sun_id,
             owner_id: sender,
             target_sun_id,
             target_black_hole: false,
             threshold,
+            last_fired_at,
         });
     } else {
         ctx.db.sun_attack_automation().insert(SunAttackAutomation {
@@ -8602,6 +8635,7 @@ fn set_sun_attack_automation_as(
             target_sun_id,
             target_black_hole: false,
             threshold,
+            last_fired_at,
         });
     }
     reschedule_sun_automation(ctx, source_sun_id);
@@ -8691,7 +8725,16 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
         LaunchKind::SunSun
     };
     let Some(threshold) = relay_firing_threshold(kind, auto.threshold, raw_toll) else { return };
-    if sun.probe_count >= threshold {
+    // Held to AUTOMATION_MIN_FIRE_INTERVAL_MS since this relay's own last firing, on top of
+    // the threshold: a sun has no production rate to bound a burst against (unlike a
+    // planet's level floor), so without this a heavy fan-in of arrivals could re-fire it as
+    // often as those arrivals land. A blocked firing is simply skipped — the garrison stays
+    // put, and the next combat event re-checks, exactly as an unreachable target already
+    // works today.
+    let cooldown_elapsed = timestamp_ms(ctx.timestamp)
+        .saturating_sub(timestamp_ms(auto.last_fired_at))
+        >= AUTOMATION_MIN_FIRE_INTERVAL_MS;
+    if sun.probe_count >= threshold && cooldown_elapsed {
         let near = pos_near_friendly_sun(ctx, sun.position_x, sun.position_y, owner_id);
         let toll = toll_after_navigation(ctx, raw_toll, near, owner_id);
         let dist_gu = distance_grid_units(sun.position_x, sun.position_y, tx, ty);
@@ -8730,6 +8773,12 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
             scheduled_id: 0,
             scheduled_at: ScheduleAt::Time(arrival_time),
             swarm_id: swarm.swarm_id,
+        });
+        // Never fails once past the threshold/reachability gate above (unlike the planet
+        // path, there is no `Result` to check), so the stamp is unconditional here.
+        ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
+            last_fired_at: ctx.timestamp,
+            ..auto
         });
     }
 }
@@ -8813,7 +8862,12 @@ fn set_attack_automation_as(
     // so an automation aimed at one would fire a few times and spend the rest of its
     // life pointing at a planet id that no longer exists. Taking a meteorite is a
     // manual `launch_swarm`.
-    // Upsert (planet target → target_sun_id = 0).
+    // Upsert (planet target → target_sun_id = 0). `last_fired_at` carries over from
+    // whatever automation this planet already had: the cooldown is about how often THIS
+    // SOURCE may fire, not about a specific target or threshold, so repointing or retuning
+    // it must not reopen the burst the gap exists to close.
+    let last_fired_at = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
+        .map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
         target_base_id: 0,
@@ -8822,6 +8876,7 @@ fn set_attack_automation_as(
         target_planet_id,
         target_sun_id: 0,
         threshold,
+        last_fired_at,
     });
     // Reschedule automation (clears any stale schedule and recomputes)
     reschedule_planet_automation(ctx, source_planet_id);
@@ -8863,6 +8918,9 @@ fn set_planet_base_attack_automation_as(
     if !(floor..=ceiling).contains(&threshold) {
         return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
+    // `last_fired_at` carries over; see `set_attack_automation_as`'s twin of this upsert.
+    let last_fired_at = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
+        .map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
         source_planet_id,
@@ -8871,6 +8929,7 @@ fn set_planet_base_attack_automation_as(
         target_sun_id: 0,
         target_base_id,
         threshold,
+        last_fired_at,
     });
     reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
@@ -8917,7 +8976,10 @@ fn set_planet_sun_attack_automation_as(
     if !(floor..=ceiling).contains(&threshold) {
         return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
-    // Upsert (sun target → target_planet_id = 0).
+    // Upsert (sun target → target_planet_id = 0). `last_fired_at` carries over; see
+    // `set_attack_automation_as`'s twin of this upsert.
+    let last_fired_at = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
+        .map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
         target_base_id: 0,
@@ -8926,6 +8988,7 @@ fn set_planet_sun_attack_automation_as(
         target_planet_id: 0,
         target_sun_id,
         threshold,
+        last_fired_at,
     });
     reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
@@ -9140,7 +9203,17 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         // `None` is an unreachable target galaxy: hold, do not fire. Firing would fail the
         // launch and take the automation row down with it for something the player did not
         // do and that can reverse itself as the target galaxy is settled.
-        if attack_threshold.is_some_and(|t| current_probes >= t) {
+        //
+        // Also held to `AUTOMATION_MIN_FIRE_INTERVAL_MS` since this row's OWN last firing,
+        // regardless of threshold: a single large arrival, or a burst of several, can push
+        // a planet over threshold well inside the interval its level floor implies, and
+        // this is the backstop for that — the level floor bounds the steady-state rate,
+        // this bounds a burst. Never written except on an actual fire (below), or the
+        // cooldown would reset itself on every check and never expire.
+        let cooldown_elapsed = timestamp_ms(ctx.timestamp)
+            .saturating_sub(timestamp_ms(attack_auto.last_fired_at))
+            >= AUTOMATION_MIN_FIRE_INTERVAL_MS;
+        if attack_threshold.is_some_and(|t| current_probes >= t) && cooldown_elapsed {
             if attack_auto.target_sun_id != 0 {
                 // Auto-attack a sun: launch all probes (they convert 100:1 to
                 // super-probes on arrival).
@@ -9152,6 +9225,11 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                     );
                     if result.is_err() {
                         ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                    } else {
+                        ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
+                            last_fired_at: ctx.timestamp,
+                            ..attack_auto
+                        });
                     }
                 } else {
                     // Target sun gone — remove stale automation
@@ -9168,6 +9246,11 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                     );
                     if result.is_err() {
                         ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                    } else {
+                        ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
+                            last_fired_at: ctx.timestamp,
+                            ..attack_auto
+                        });
                     }
                 } else {
                     // Target base gone — remove stale automation
@@ -9182,6 +9265,11 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
                 if result.is_err() {
                     // Launch impossible (attrition) — remove automation, target unreachable
                     ctx.db.attack_automation().source_planet_id().delete(planet_id);
+                } else {
+                    ctx.db.attack_automation().source_planet_id().update(AttackAutomation {
+                        last_fired_at: ctx.timestamp,
+                        ..attack_auto
+                    });
                 }
             } else {
                 // Target planet gone — remove stale automation
@@ -9193,11 +9281,38 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     // ── 6. Schedule next automation ──
     // Re-read planet: state may have changed from attack above
     let Some(planet) = ctx.db.planet().planet_id().find(planet_id) else { return };
-    // Re-checked fresh: a firing above may just have deleted the row (target gone, or the
-    // launch itself failed), and `attack_threshold` computed before that must not be
-    // trusted once the row it describes no longer exists.
-    let has_attack_auto = ctx.db.attack_automation().source_planet_id().find(planet_id).is_some();
-    schedule_automation_near(ctx, planet, near_owner, has_attack_auto, attack_threshold);
+    // Re-fetched fresh rather than reusing the `attack_auto` above: a firing may just have
+    // deleted the row (target gone, or the launch itself failed) or stamped its
+    // `last_fired_at` to `ctx.timestamp` (a successful fire), and both `attack_threshold`
+    // computed before that (still valid — see its own comment) and `last_fired_at` (NOT
+    // valid if stale) need the row's current state, not its pre-firing one.
+    let fresh_attack_auto = ctx.db.attack_automation().source_planet_id().find(planet_id);
+    let has_attack_auto = fresh_attack_auto.is_some();
+    let attack_last_fired_at = fresh_attack_auto.map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    schedule_automation_near(ctx, planet, near_owner, has_attack_auto, attack_threshold, attack_last_fired_at);
+}
+
+/// The `Timestamp` at which `probe_count` — materializing from `last_update_tick` at `rate`
+/// probes per `interval` — first reaches `threshold`.
+///
+/// Returns `last_update_tick` itself when already at or above `threshold`: "now", not
+/// "never". That is what lets `schedule_automation_near` fold an ADDITIONAL time floor
+/// (a firing cooldown) on top via `.max(...)` without a separate branch for "already
+/// eligible" — the composition is correct either way, since `last_update_tick` can never
+/// be later than the true production-reaches time it stands in for.
+fn production_reaches(
+    last_update_tick: Timestamp,
+    probe_count: u32,
+    threshold: u32,
+    rate: u32,
+    interval: u64,
+) -> Timestamp {
+    if probe_count >= threshold {
+        return last_update_tick;
+    }
+    let probes_needed = threshold - probe_count;
+    let ticks_needed = probes_needed.div_ceil(rate.max(1)) as u64;
+    last_update_tick + std::time::Duration::from_millis(ticks_needed * interval)
 }
 
 /// Insert a schedule for the next automation action on a planet.
@@ -9205,18 +9320,20 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 /// and that the caller already tried to act (so if probes >= threshold, the action
 /// either succeeded — draining the planet — or was impossible and automation was removed).
 ///
-/// `near_owner` and `attack_threshold` arrive pre-resolved from `reschedule_planet_automation`
-/// — the same friendly-sun proximity and the same effective attack threshold it already
-/// paid for, reused here rather than recomputed. `has_attack_auto` is passed separately
-/// from `attack_threshold` because the two can disagree: a relay aimed at an unreachable
-/// galaxy still HAS a row (so its planet keeps being scheduled reactively) even though its
-/// effective threshold is `None` (so it contributes nothing to the minimum below).
+/// `near_owner`, `attack_threshold` and `attack_last_fired_at` arrive pre-resolved from
+/// `reschedule_planet_automation` — the same friendly-sun proximity and the same effective
+/// attack threshold it already paid for, reused here rather than recomputed.
+/// `has_attack_auto` is passed separately from `attack_threshold` because the two can
+/// disagree: a relay aimed at an unreachable galaxy still HAS a row (so its planet keeps
+/// being scheduled reactively) even though its effective threshold is `None` (so it
+/// contributes nothing below).
 fn schedule_automation_near(
     ctx: &ReducerContext,
     planet: Planet,
     near_owner: Option<Identity>,
     has_attack_auto: bool,
     attack_threshold: Option<u32>,
+    attack_last_fired_at: Timestamp,
 ) {
     let has_upgrade = ctx.db.upgrade_automation().planet_id().find(planet.planet_id).is_some();
 
@@ -9230,35 +9347,38 @@ fn schedule_automation_near(
         // `reschedule_planet_automation` after probes land.
         return;
     }
-    // Threshold = whichever active automation fires first: upgrade at the planet's own
-    // Terraforming-discounted cost, attack at the automation's configured threshold. The
-    // discount has to be in it, or automation waits for probes the upgrade no longer needs.
-    let mut threshold: Option<u32> = None;
+
+    // Whichever active automation fires FIRST wins, but the two are no longer combined
+    // into one shared probe threshold: upgrade automation has no minimum-interval floor,
+    // attack automation does, and a floor on TIME cannot be folded into a floor on PROBES.
+    // Each computes its own next fire time independently instead; `production_reaches`
+    // returns `last_update_tick` itself — now, not never — when already past its own
+    // threshold, so a time floor composes with `.max(...)` rather than needing a special
+    // case for "already there".
+    let mut fire_at: Option<Timestamp> = None;
     if has_upgrade && planet.level < MAX_LEVEL {
-        threshold = Some(upgrade_cost_near(ctx, planet.level, near_owner));
+        // Terraforming discount has to be in the cost here, or automation waits for
+        // probes the upgrade no longer needs.
+        let cost = upgrade_cost_near(ctx, planet.level, near_owner);
+        let t = production_reaches(planet.last_update_tick, planet.probe_count, cost, rate, interval);
+        fire_at = Some(fire_at.map_or(t, |cur| cur.min(t)));
     }
     if has_attack_auto {
-        if let Some(t) = attack_threshold {
-            threshold = Some(threshold.map_or(t, |cur| cur.min(t)));
+        if let Some(threshold) = attack_threshold {
+            let natural = production_reaches(planet.last_update_tick, planet.probe_count, threshold, rate, interval);
+            // Additionally held to AUTOMATION_MIN_FIRE_INTERVAL_MS since this row's own
+            // last firing — see the matching gate in `reschedule_planet_automation`.
+            let cooldown_clears_at = attack_last_fired_at
+                + std::time::Duration::from_millis(AUTOMATION_MIN_FIRE_INTERVAL_MS);
+            let t = natural.max(cooldown_clears_at);
+            fire_at = Some(fire_at.map_or(t, |cur| cur.min(t)));
         }
     }
-    let Some(threshold) = threshold else { return };
+    let Some(fire_at) = fire_at else { return };
 
-    if planet.probe_count >= threshold {
-        // Already at/above threshold but action wasn't taken (shouldn't normally happen).
-        // Don't busy-loop — rely on next reactive trigger (swarm arrival, etc.).
-        return;
-    }
-
-    // Schedule at exactly when probes reach threshold. A level-L planet makes L
-    // probes per interval, so divide the shortfall by the rate (rounding up).
-    // If this time is in the past or very near (scheduler fired slightly early),
-    // SpacetimeDB will fire it again immediately — correctly retrying.
-    let probes_needed = threshold - planet.probe_count;
-    let ticks_needed = probes_needed.div_ceil(rate.max(1)) as u64;
-    let delay_ms = ticks_needed * interval;
-    let fire_at = planet.last_update_tick + std::time::Duration::from_millis(delay_ms);
-
+    // If this time is in the past or very near (scheduler fired slightly early, or the
+    // planet was already past its threshold and only the cooldown held it), SpacetimeDB
+    // will fire it again immediately — correctly retrying.
     ctx.db.planet_automation_schedule().insert(PlanetAutomationSchedule {
         scheduled_id: 0,
         scheduled_at: ScheduleAt::Time(fire_at),

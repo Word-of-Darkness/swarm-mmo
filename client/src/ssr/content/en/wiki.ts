@@ -363,6 +363,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Sun automation</h2>
 <p>A sun forwards its garrison once it reaches a threshold you pick, to another sun or to a black hole. Aimed at a sun the dial runs from <b>${b.sunRelayThresholdMin} to ${b.thresholdMax} super-probes</b>. At the bottom of it the sun forwards as soon as it has anything, which is how you keep reinforcements moving toward a front; higher up it banks the garrison and sends it in one piece. Aimed at a black hole the dial starts at ${b.thresholdMin} instead, because super-probes convert to megaprobes on arrival.</p>
 <p>Holding SPACE while dragging from a sun sets the lowest threshold it can take. Use the dial's <b>Auto</b> to pick a higher one.</p>
+<p>A relay, planet or sun, cannot fire again sooner than <b>${b.automationMinFireIntervalSeconds} seconds</b> after its last firing.</p>
 <h2>Upgrade automation</h2>
 <p>A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a meteorite, which can never be upgraded. A planet on Auto can be topped up to its next level in one drag with <b>C</b> held, and the upgrade fires on arrival rather than waiting for the planet to produce the rest.</p>
 <p>Auto switches itself off once a planet reaches level ${b.maxPlanetLevel}: there is nothing left to buy.</p>

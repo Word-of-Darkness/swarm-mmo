@@ -27,6 +27,10 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-09-15T07:16:56.000Z",
+    text: { en: "Attack automation, planet and sun relays, now fires at most once every minute.", de: "Automatik auf Planeten und Sonnenweiterleitungen feuern jetzt höchstens einmal pro Minute.", es: "Automatización de ataque y relés de sol ahora disparan como mucho una vez por minuto.", fr: "L'automatisation d'attaque et les relais solaires se déclenchent désormais au maximum une fois par minute.", tr: "Saldırı otomasyonu ve güneş aktarmaları artık en fazla dakikada bir kez tetikleniyor.", zh: "攻击自动化和恒星转运现在最多每分钟触发一次。" },
+  },
+  {
     at: "2026-09-14T16:11:42.000Z",
     text: { en: "Fixed a bug where a new player's starter planets could be generated on a cell already holding a base or a meteorite.", de: "Ein Fehler behoben, bei dem die Startplaneten eines neuen Spielers auf einer Zelle erzeugt werden konnten, die bereits eine Basis oder einen Meteoriten trug.", es: "Se corrigió un error por el que los planetas iniciales de un jugador nuevo podían generarse en una casilla que ya tenía una base o un meteorito.", fr: "Correction d'un bug où les planètes de départ d'un nouveau joueur pouvaient être générées sur une case qui portait déjà une base ou une météorite.", tr: "Yeni bir oyuncunun başlangıç gezegenlerinin, zaten bir üs ya da göktaşı taşıyan bir karede oluşturulabildiği bir hata giderildi.", zh: "修复了一个错误：新玩家的初始行星有可能生成在已经有基地或陨石的格子上。" },
   },

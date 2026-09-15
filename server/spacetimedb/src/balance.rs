@@ -139,6 +139,11 @@ pub const TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
 pub const TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX: u32 = 10000;
 pub const BLACK_HOLE_COLLAPSE_THRESHOLD: u32 = 1000;
 pub const COLLAPSE_SUN_CONTROL_PCT: u32 = 100;
+/// The shortest gap allowed between two firings of the same attack automation (a planet relay
+/// or a sun relay). Bounds a burst of arrivals from chain-firing an automation faster than its
+/// own threshold implies; upgrade automation has no such gap, since its cost already grows
+/// faster than production does.
+pub const AUTOMATION_MIN_FIRE_INTERVAL_MS: u64 = 60000;
 
 // ── credits ───────────────────────────────────────────────────────────────
 //

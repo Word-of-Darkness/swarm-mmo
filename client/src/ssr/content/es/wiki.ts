@@ -364,6 +364,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Automatización de sol</h2>
 <p>Un sol pasa su guarnición en cuanto llega a un umbral que tú eliges, a otro sol o a un agujero negro. Apuntado a un sol, el disco va de <b>${b.sunRelayThresholdMin} a ${b.thresholdMax} supersondas</b>. En la parte baja el sol la pasa en cuanto tiene algo, que es como se mantienen los refuerzos yendo hacia el frente; más arriba la acumula y la manda de una vez. Apuntado a un agujero negro, el disco empieza en ${b.thresholdMin}, porque las supersondas se convierten en megasondas al llegar.</p>
 <p>Mantener ESPACIO mientras arrastras desde un sol pone el umbral más bajo que puede tomar. Usa el <b>Auto</b> del disco para elegir uno más alto.</p>
+<p>Un relé no puede disparar de nuevo antes de <b>${b.automationMinFireIntervalSeconds} segundos</b> después de su último disparo.</p>
 <h2>Automatización de mejora</h2>
 <p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar. Un planeta con Auto se puede completar hasta su próximo nivel en un solo arrastre con <b>C</b> pulsado, y la mejora se aplica al llegar en vez de esperar a que el planeta produzca el resto.</p>
 <p>Auto se desactiva solo en cuanto un planeta alcanza el nivel ${b.maxPlanetLevel}: ya no queda nada que comprar.</p>

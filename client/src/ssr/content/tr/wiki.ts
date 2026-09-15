@@ -365,6 +365,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Güneş otomasyonu</h2>
 <p>Bir güneş, seçtiğin bir eşiğe ulaştığında garnizonunu başka bir güneşe ya da bir kara deliğe iletir. Bir güneşe yöneltildiğinde kadran <b>${b.sunRelayThresholdMin} ila ${b.thresholdMax} süper sonda</b> arasında çalışır. Kadranın altında güneş, eline bir şey geçer geçmez iletir; takviyeyi cepheye böyle akıtırsın. Yukarısında ise garnizonu biriktirir ve tek seferde yollar. Bir kara deliğe yöneltildiğinde kadran bunun yerine ${b.thresholdMin}'den başlar, çünkü süper sondalar varışta mega sondaya dönüşür.</p>
 <p>Bir güneşten sürüklerken BOŞLUK tuşunu basılı tutmak, alabileceği en düşük eşiği ayarlar. Daha yükseğini seçmek için kadranın <b>Oto</b>'sunu kullan.</p>
+<p>Bir aktarma en son tetiklemesinden <b>${b.automationMinFireIntervalSeconds} saniye</b> geçmeden yeniden tetiklenemez.</p>
 <h2>Yükseltme otomasyonu</h2>
 <p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz. Oto açık bir gezegen, <b>C</b> tuşu basılı tek bir sürüklemeyle bir sonraki seviyesine tamamlanabilir; yükseltme, gezegenin kalanını üretmesini beklemek yerine varışta gerçekleşir.</p>
 <p>Bir gezegen ${b.maxPlanetLevel}. seviyeye ulaştığında Oto kendini kapatır: satın alınacak bir şey kalmaz.</p>

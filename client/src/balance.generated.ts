@@ -222,6 +222,14 @@ export const BLACK_HOLE_COLLAPSE_THRESHOLD: number = 1000;
 
 export const COLLAPSE_SUN_CONTROL_PCT: number = 100;
 
+/**
+ * The shortest gap allowed between two firings of the same attack automation (a planet relay
+ * or a sun relay). Bounds a burst of arrivals from chain-firing an automation faster than its
+ * own threshold implies; upgrade automation has no such gap, since its cost already grows
+ * faster than production does.
+ */
+export const AUTOMATION_MIN_FIRE_INTERVAL_MS: number = 60000;
+
 // ── credits ─────────────────────────────────────────────────────────────────────
 
 /** What things cost in credits, and what the in-world sources pay. */

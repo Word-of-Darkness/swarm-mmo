@@ -4963,6 +4963,42 @@
         assert_eq!(delay, None);
     }
 
+    // ─── production_reaches / firing-cooldown composition ────────────────
+
+    #[test]
+    fn production_reaches_now_when_already_at_threshold() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        // "now", not "never": a caller composes a further time floor with `.max(...)`.
+        assert_eq!(production_reaches(t(5_000), 100, 100, 1, 60_000), t(5_000));
+        assert_eq!(production_reaches(t(5_000), 150, 100, 1, 60_000), t(5_000));
+    }
+
+    #[test]
+    fn production_reaches_the_tick_rounded_delay_below_threshold() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        // Level 3, rate 3/min: 10 more probes needed → ceil(10/3) = 4 ticks.
+        assert_eq!(production_reaches(t(0), 0, 10, 3, 60_000), t(4 * 60_000));
+    }
+
+    #[test]
+    fn a_firing_cooldown_composes_by_taking_the_later_of_natural_and_cooldown() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        let interval = balance::AUTOMATION_MIN_FIRE_INTERVAL_MS;
+        // Already at threshold (natural = now = t(0)), but fired 10s ago: the cooldown,
+        // not the natural time, decides when it may fire again.
+        let last_fired_at = t(10_000);
+        let natural = production_reaches(t(0), 100, 100, 1, 60_000);
+        let cooldown_clears_at = last_fired_at + std::time::Duration::from_millis(interval);
+        assert_eq!(natural.max(cooldown_clears_at), t(10_000 + interval as i64));
+        // Symmetric case: cooldown already long past, natural time (still in the future)
+        // decides instead.
+        let far_past = t(-10 * interval as i64);
+        let natural_future = production_reaches(t(0), 0, 100, 1, 60_000);
+        let cooldown_clears_at = far_past + std::time::Duration::from_millis(interval);
+        assert_eq!(natural_future.max(cooldown_clears_at), natural_future);
+        assert!(natural_future > t(0));
+    }
+
     // ─── Scenario: full attack cycle timing ──────────────────────────────
 
     #[test]

@@ -23,6 +23,7 @@ export const AttackAutomation = __t.object("AttackAutomation", {
   targetSunId: __t.u64(),
   threshold: __t.u32(),
   targetBaseId: __t.u64(),
+  lastFiredAt: __t.timestamp(),
 });
 export type AttackAutomation = __Infer<typeof AttackAutomation>;
 
@@ -562,6 +563,7 @@ export const SunAttackAutomation = __t.object("SunAttackAutomation", {
   targetSunId: __t.u64(),
   targetBlackHole: __t.bool(),
   threshold: __t.u32(),
+  lastFiredAt: __t.timestamp(),
 });
 export type SunAttackAutomation = __Infer<typeof SunAttackAutomation>;
 

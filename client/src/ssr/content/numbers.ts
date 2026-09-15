@@ -12,6 +12,7 @@
 //
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
+  AUTOMATION_MIN_FIRE_INTERVAL_MS,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   BLACK_HOLE_CONSUMPTION_ROWS,
   BLACK_HOLE_CONSUMPTION_START_PER_DAY,
@@ -231,6 +232,8 @@ export function balance(locale: Locale) {
     /** The bottom of a sun→sun relay's dial. Nothing converts on that hop, so the lowest
      *  useful threshold is a single super-probe rather than a full conversion. */
     sunRelayThresholdMin: n(SUN_ATTACK_AUTO_THRESHOLD),
+    /** Shortest gap between two firings of the same relay, whatever triggers the check. */
+    automationMinFireIntervalSeconds: n(AUTOMATION_MIN_FIRE_INTERVAL_MS / 1000),
 
     /*
      * The tech curve. Same shape as the planet upgrade curve, quoted term by term because
