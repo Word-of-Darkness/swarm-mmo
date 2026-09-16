@@ -1,0 +1,46 @@
+# The `[logs]` section for the production SpacetimeDB engine.
+#
+# NOT read from this repo. Like scripts/prune-spacetimedb-history.sh, this is a source of
+# truth for humans; the engine reads {data-dir}/config.toml, which on Railway is
+# /stdb/data/config.toml on the mounted volume. To apply it, splice this section over the
+# `[logs]` section of the file already there (leave every other section alone, they are the
+# stock commented-out defaults) and restart the service, since the file is read at startup:
+#
+#   railway ssh --service SpacetimeDB --environment <env> \
+#     "cp /stdb/data/config.toml /stdb/data/config.toml.bak"
+#   # write the new [logs] section, then:
+#   railway redeploy --service SpacetimeDB --environment <env>
+#
+# Use `redeploy`, not a variable change: redeploy re-runs the existing deployment snapshot,
+# so it restarts the container without re-resolving the unpinned `clockworklabs/spacetime`
+# image and silently moving the engine version underneath you.
+#
+# Why: the stock generated file sets every directive below to `debug`. That produced a
+# DEBUG line per client connect and per failed send, and held the replica at Railway's
+# 500 logs/sec ceiling — 27,080 messages dropped in a single burst on 2026-09-15, which
+# means genuine warnings were being thrown away along with the noise.
+#
+# Verified against a local 2.8.3 instance: the file parses and the server starts. Note the
+# local CLI build has tracing statically disabled (`the static max level is off`), so the
+# directives cannot be behaviour-tested there, only checked for syntax.
+
+[logs]
+level = "warn"
+
+# directives for logging, see link for syntax:
+# https://docs.rs/tracing-subscriber/latest/tracing_subscriber/struct.EnvFilter.html#directives
+directives = [
+    "spacetimedb=warn",
+    "spacetimedb_client_api=warn",
+    "spacetimedb_lib=warn",
+    "spacetimedb_standalone=info",
+    "spacetimedb_commitlog=info",
+    "spacetimedb_durability=info",
+    "axum::rejection=warn",
+    # The scheduler's "scheduled function ... is delayed by Ns" warning, one line per late
+    # job — thousands per second on its own under load, and the single biggest contributor
+    # to the rate limit above. `crates/core` builds as the `spacetimedb` lib (see its
+    # Cargo.toml: package spacetimedb-core, [lib] name spacetimedb), so the target for
+    # crates/core/src/host/scheduler.rs is this module path.
+    "spacetimedb::host::scheduler=error",
+]
