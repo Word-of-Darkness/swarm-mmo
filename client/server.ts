@@ -26,6 +26,7 @@ import { PLAY_PATH, isIndexableHost } from "./src/ssr/site.js";
 import { resetLeaderboardCache } from "./src/ssr/leaderboard.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
+import type { IncomingMessage } from "http";
 import type { Socket } from "net";
 import Stripe from "stripe";
 import crypto from "crypto";
@@ -2139,6 +2140,41 @@ app.use(
 );
 app.use(express.static(dist, { index: false, maxAge: "1h" }));
 
+/**
+ * How many SpacetimeDB WebSockets one address may hold open at once.
+ *
+ * Every connection re-streams the whole global subscription set on connect, so a host that
+ * holds many sockets open and reconnects often is the largest single contributor to egress.
+ * The cap is set well above what a person needs rather than at the lowest value that would
+ * work: households, mobile carriers and campus networks share an address, and someone
+ * playing on a laptop and a phone at once is ordinary. Raise it with the environment
+ * variable if a real player is ever refused.
+ */
+const MAX_SOCKETS_PER_IP = Math.max(1, Number(process.env.MAX_SOCKETS_PER_IP) || 4);
+
+/** How often the aggregate socket count is logged. */
+const SOCKET_USAGE_LOG_MS = 5 * 60_000;
+
+/** Live proxied game sockets per client address. Empty entries are removed, not kept at 0. */
+const socketsPerIp = new Map<string, number>();
+
+/**
+ * The client address for a WebSocket upgrade.
+ *
+ * `server.on("upgrade")` hands over the raw request, so Express's `trust proxy` and `req.ip`
+ * are not in play and the header has to be read here. The RIGHT-most entry is taken, not the
+ * left-most: a client may send an `X-Forwarded-For` of its own and Railway appends the peer
+ * it actually saw, so only the last entry is one this process did not let the caller choose.
+ * That matches `trust proxy: 1` above. Falls back to the socket's own address when there is
+ * no header, which is what a direct connection and the local dev server look like.
+ */
+function upgradeClientIp(req: IncomingMessage, socket: Socket): string {
+  const header = req.headers["x-forwarded-for"];
+  const chain = Array.isArray(header) ? header.join(",") : header;
+  const hops = (chain ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+  return hops[hops.length - 1] || socket.remoteAddress || "unknown";
+}
+
 // WebSocket proxy — only allow safe SpacetimeDB routes
 const proxy = httpProxy.createProxyServer({
   ws: true,
@@ -2197,13 +2233,67 @@ server.on("upgrade", (req, socket: Socket, head) => {
   // Allow: /v1/identity (required by TS SDK)
   const isSubscribe = /^\/v1\/database\/[^/]+\/subscribe/.test(url);
   const isIdentity = url.startsWith("/v1/identity");
-  if (isSubscribe || isIdentity) {
-    socket.setKeepAlive(true, 30000);
-    proxy.ws(req, socket, head, { target: SPACETIMEDB_INTERNAL_URL });
-  } else {
+  if (!isSubscribe && !isIdentity) {
     socket.destroy();
+    return;
   }
+
+  // Only the long-lived game socket is counted. `/v1/identity` is a short exchange the SDK
+  // makes once per connect, and refusing it would block the token that leads to the
+  // connection rather than the connection itself.
+  if (isSubscribe) {
+    const ip = upgradeClientIp(req, socket);
+    const live = socketsPerIp.get(ip) ?? 0;
+    if (live >= MAX_SOCKETS_PER_IP) {
+      console.warn(
+        `WebSocket cap: refused ${ip}, ${live} already open (max ${MAX_SOCKETS_PER_IP})`,
+      );
+      // An explicit 503 rather than a bare destroy: the SDK then reports a failed connect
+      // and backs off through `scheduleReconnect`, instead of seeing a socket that opened
+      // and vanished for no stated reason.
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    socketsPerIp.set(ip, live + 1);
+    // `close` and `error` can both fire for one socket, so the slot is handed back exactly
+    // once. Releasing twice would drift the count below what is really open and, given
+    // enough churn, disable the cap for that address entirely.
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      const remaining = (socketsPerIp.get(ip) ?? 1) - 1;
+      if (remaining > 0) socketsPerIp.set(ip, remaining);
+      else socketsPerIp.delete(ip); // keeps the map from growing one entry per address seen
+    };
+    socket.on("close", release);
+    socket.on("error", release);
+  }
+
+  socket.setKeepAlive(true, 30000);
+  proxy.ws(req, socket, head, { target: SPACETIMEDB_INTERNAL_URL });
 });
+
+// A periodic count, so the cap's effect is measurable in the service logs rather than
+// assumed. Deliberately aggregate: the per-address map is what the cap runs on, but
+// publishing a list of player addresses — on a route or in a log line — is not something
+// this needs in order to answer "is anything actually hitting the cap".
+setInterval(() => {
+  if (socketsPerIp.size === 0) return;
+  let total = 0;
+  let busiest = 0;
+  let atCap = 0;
+  for (const n of socketsPerIp.values()) {
+    total += n;
+    if (n > busiest) busiest = n;
+    if (n >= MAX_SOCKETS_PER_IP) atCap++;
+  }
+  console.log(
+    `WebSocket usage: ${total} open across ${socketsPerIp.size} addresses, `
+    + `busiest ${busiest}, at cap ${atCap} (max ${MAX_SOCKETS_PER_IP})`,
+  );
+}, SOCKET_USAGE_LOG_MS).unref();
 
 server.listen(PORT, () => {
 });

@@ -1630,6 +1630,27 @@ pub struct SunAttackAutomation {
     pub last_fired_at: Timestamp,
 }
 
+/// Wakes a sun relay whose firing was held back by `AUTOMATION_MIN_FIRE_INTERVAL_MS` alone.
+///
+/// A planet relay needs nothing like this: its planet produces, so the scheduler always has
+/// a future time to aim at and the cooldown only pushes that time out. A sun produces
+/// nothing — its garrison moves only when a swarm lands — so a relay sitting above its
+/// threshold inside its cooldown has nothing at all to wake it, and would hold a full
+/// garrison until the next arrival happened along. That is a standing order stopping
+/// silently, which is why this exists rather than being left to the next combat event.
+///
+/// At most one row per sun, armed only in that one case and cleared whenever the relay is
+/// re-evaluated for any reason — see `reschedule_sun_automation`, which owns both ends.
+#[table(accessor = sun_automation_schedule, scheduled(process_sun_automation))]
+pub struct SunAutomationSchedule {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    #[index(btree)]
+    pub source_sun_id: u64,
+}
+
 /// A player-raised refinery outside every galaxy, and the only body a player builds rather
 /// than finds. Marking a free cell raises one, neutral and holding
 /// `BASE_NEUTRAL_GARRISON` super-probes; taking it off the map is an ordinary attack, and
@@ -7959,6 +7980,9 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
             if let Some(o) = s.owner_id { affected.insert(o); }
         }
         ctx.db.sun_attack_automation().source_sun_id().delete(sid);
+        let scheds: Vec<u64> = ctx.db.sun_automation_schedule().source_sun_id().filter(sid)
+            .map(|s| s.scheduled_id).collect();
+        for schedid in scheds { ctx.db.sun_automation_schedule().scheduled_id().delete(schedid); }
         ctx.db.sun2().sun_id().delete(sid);
     }
 
@@ -8096,6 +8120,8 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
 
     // Suns and their automations / swarm schedules. The energy payout loop is a world
     // fixture, left to `ensure_world_loops` below with the other four.
+    let ids: Vec<u64> = ctx.db.sun_automation_schedule().iter().map(|s| s.scheduled_id).collect();
+    for id in ids { ctx.db.sun_automation_schedule().scheduled_id().delete(id); }
     let ids: Vec<u64> = ctx.db.sun_attack_automation().iter().map(|a| a.source_sun_id).collect();
     for id in ids { ctx.db.sun_attack_automation().source_sun_id().delete(id); }
     let ids: Vec<u64> = ctx.db.sun_swarm_arrival_schedule().iter().map(|s| s.scheduled_id).collect();
@@ -8671,6 +8697,19 @@ fn clear_sun_attack_automation_as(
 /// automation up if its owner or target is gone. Runs on combat events and explicit
 /// set/clear — a sun has no production timer, so there is nothing to schedule toward.
 fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
+    // 0. Drop any cooldown wake-up left from an earlier evaluation. Every path below either
+    // fires (which restarts the cooldown and spends the garrison, so there is nothing left
+    // to wake), arms a fresh row, or establishes that there is nothing to fire at all — so
+    // whatever is here now can only be stale. Mirrors step 1 of
+    // `reschedule_planet_automation`, and is what keeps this at most one row per sun.
+    let stale: Vec<u64> = ctx.db.sun_automation_schedule().source_sun_id()
+        .filter(sun_id)
+        .map(|s| s.scheduled_id)
+        .collect();
+    for id in stale {
+        ctx.db.sun_automation_schedule().scheduled_id().delete(id);
+    }
+
     // 1. Validate
     let Some(sun) = ctx.db.sun2().sun_id().find(sun_id) else { return };
     let Some(owner_id) = sun.owner_id else { return };
@@ -8730,12 +8769,21 @@ fn reschedule_sun_automation(ctx: &ReducerContext, sun_id: u64) {
     // Held to AUTOMATION_MIN_FIRE_INTERVAL_MS since this relay's own last firing, on top of
     // the threshold: a sun has no production rate to bound a burst against (unlike a
     // planet's level floor), so without this a heavy fan-in of arrivals could re-fire it as
-    // often as those arrivals land. A blocked firing is simply skipped — the garrison stays
-    // put, and the next combat event re-checks, exactly as an unreachable target already
-    // works today.
-    let cooldown_elapsed = timestamp_ms(ctx.timestamp)
-        .saturating_sub(timestamp_ms(auto.last_fired_at))
-        >= AUTOMATION_MIN_FIRE_INTERVAL_MS;
+    // often as those arrivals land. A blocked firing keeps its garrison and is retried by
+    // the wake-up armed just below, which is the sun's stand-in for the production timer a
+    // planet reschedules against.
+    let cooldown_elapsed = ctx.timestamp >= cooldown_clears_at(auto.last_fired_at);
+    // Over threshold and held by the cooldown ALONE: arm a one-shot wake-up at the moment it
+    // expires. Without this the relay waits for a combat event that may never come — a sun
+    // has no production to re-trigger it — and a standing order the player switched on stops
+    // dead while its garrison sits full. See `SunAutomationSchedule`.
+    if sun.probe_count >= threshold && !cooldown_elapsed {
+        ctx.db.sun_automation_schedule().insert(SunAutomationSchedule {
+            scheduled_id: 0,
+            scheduled_at: ScheduleAt::Time(cooldown_clears_at(auto.last_fired_at)),
+            source_sun_id: sun_id,
+        });
+    }
     if sun.probe_count >= threshold && cooldown_elapsed {
         let near = pos_near_friendly_sun(ctx, sun.position_x, sun.position_y, owner_id);
         let toll = toll_after_navigation(ctx, raw_toll, near, owner_id);
@@ -9075,6 +9123,15 @@ fn clear_upgrade_automation_as(
     Ok(())
 }
 
+/// Re-evaluate one sun relay whose cooldown has just expired. The row is deleted by
+/// SpacetimeDB once this returns, and `reschedule_sun_automation` arms a fresh one if the
+/// relay is somehow still blocked.
+#[reducer]
+pub fn process_sun_automation(ctx: &ReducerContext, job: SunAutomationSchedule) {
+    if !is_scheduler(ctx, "process_sun_automation") { return; }
+    reschedule_sun_automation(ctx, job.source_sun_id);
+}
+
 #[reducer]
 pub fn process_planet_automation(ctx: &ReducerContext, _job: PlanetAutomationSchedule) {
     if !is_scheduler(ctx, "process_planet_automation") { return; }
@@ -9212,9 +9269,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
         // this is the backstop for that — the level floor bounds the steady-state rate,
         // this bounds a burst. Never written except on an actual fire (below), or the
         // cooldown would reset itself on every check and never expire.
-        let cooldown_elapsed = timestamp_ms(ctx.timestamp)
-            .saturating_sub(timestamp_ms(attack_auto.last_fired_at))
-            >= AUTOMATION_MIN_FIRE_INTERVAL_MS;
+        let cooldown_elapsed = ctx.timestamp >= cooldown_clears_at(attack_auto.last_fired_at);
         if attack_threshold.is_some_and(|t| current_probes >= t) && cooldown_elapsed {
             if attack_auto.target_sun_id != 0 {
                 // Auto-attack a sun: launch all probes (they convert 100:1 to
@@ -9294,6 +9349,19 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
     schedule_automation_near(ctx, planet, near_owner, has_attack_auto, attack_threshold, attack_last_fired_at);
 }
 
+/// When a relay held back by `AUTOMATION_MIN_FIRE_INTERVAL_MS` becomes eligible again.
+///
+/// One expression, read by both gates that block a firing, by the planet scheduler that
+/// aims at it, and by the sun wake-up that retries at it — so the four cannot drift apart.
+/// That matters most for the sun wake-up: a retry landing even fractionally before the gate
+/// opens would find it still shut, and since SpacetimeDB deletes the job row once the
+/// reducer returns, the relay would be left dormant exactly as it was before the wake-up
+/// existed. Comparing `Timestamp`s directly rather than truncated milliseconds is what
+/// makes "the wake-up time" and "the moment the gate opens" the same instant.
+fn cooldown_clears_at(last_fired_at: Timestamp) -> Timestamp {
+    last_fired_at + std::time::Duration::from_millis(AUTOMATION_MIN_FIRE_INTERVAL_MS)
+}
+
 /// The `Timestamp` at which `probe_count` — materializing from `last_update_tick` at `rate`
 /// probes per `interval` — first reaches `threshold`.
 ///
@@ -9370,9 +9438,7 @@ fn schedule_automation_near(
             let natural = production_reaches(planet.last_update_tick, planet.probe_count, threshold, rate, interval);
             // Additionally held to AUTOMATION_MIN_FIRE_INTERVAL_MS since this row's own
             // last firing — see the matching gate in `reschedule_planet_automation`.
-            let cooldown_clears_at = attack_last_fired_at
-                + std::time::Duration::from_millis(AUTOMATION_MIN_FIRE_INTERVAL_MS);
-            let t = natural.max(cooldown_clears_at);
+            let t = natural.max(cooldown_clears_at(attack_last_fired_at));
             fire_at = Some(fire_at.map_or(t, |cur| cur.min(t)));
         }
     }

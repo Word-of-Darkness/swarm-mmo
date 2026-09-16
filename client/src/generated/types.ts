@@ -567,6 +567,13 @@ export const SunAttackAutomation = __t.object("SunAttackAutomation", {
 });
 export type SunAttackAutomation = __Infer<typeof SunAttackAutomation>;
 
+export const SunAutomationSchedule = __t.object("SunAutomationSchedule", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  sourceSunId: __t.u64(),
+});
+export type SunAutomationSchedule = __Infer<typeof SunAutomationSchedule>;
+
 export const SunProductionSchedule = __t.object("SunProductionSchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),

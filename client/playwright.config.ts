@@ -29,7 +29,12 @@ export default defineConfig({
       // until its bug is fixed, and one of them failing to even import took the whole run
       // down at collection time. Neither touch project needs an equivalent, since their
       // `testMatch` already admits only their own prefix.
-      testIgnore: [/(?:mobile|ios)-.*\.spec\.ts/, "repro/**"],
+      // `helpers/` holds the suite's own support code, including vitest unit tests for it
+      // (`vite.config.ts` runs `tests/helpers/**/*.test.ts`). Playwright's default
+      // `testMatch` admits `*.test.ts` as well as `*.spec.ts`, so without this it collects
+      // those files, fails on vitest's `describe` and takes the whole run down before a
+      // single spec executes — the same collection-time failure `repro/**` is excluded for.
+      testIgnore: [/(?:mobile|ios)-.*\.spec\.ts/, "repro/**", "helpers/**"],
     },
     {
       // A phone with `hasTouch`, so `page.touchscreen` fires real touch events. Without a

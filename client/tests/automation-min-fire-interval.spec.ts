@@ -139,3 +139,67 @@ test("a sun relay refilled and rescheduled within the cooldown does not fire twi
 
   await callAsPlayer(page, "clear_sun_attack_automation", [source.sunId]);
 });
+
+test("a sun relay blocked by the cooldown schedules its own retry", async ({ page }) => {
+  // The planet test above ends by asserting that a blocked firing still schedules the next
+  // attempt. A sun had no equivalent, and could not have one: it produces nothing, so its
+  // garrison moves only when a swarm lands and there is no production timer to ride on. A
+  // relay left above its threshold inside its cooldown therefore sat on a full garrison
+  // until the next arrival happened along, which for a sun nobody is shipping to is never.
+  // This pins the wake-up that closes that: armed at the exact instant the cooldown lifts,
+  // and armed only when the cooldown is the sole thing holding the firing back.
+  await enterGame(page, { freshIdentity: true });
+  const me = await identityOf(page);
+  const [homePlanetId] = await planetsOf(me);
+  const galaxyId = Number(
+    col((await querySql(`SELECT galaxy_id FROM planet WHERE planet_id = ${homePlanetId}`))[0], "galaxy_id", 0),
+  );
+
+  const source = await grantSunIn(me, galaxyId, 0);
+  const target = await grantSunIn(me, galaxyId);
+  const threshold = 5;
+  const wakeUps = () => querySqlAsOwner(
+    `SELECT scheduled_at FROM sun_automation_schedule WHERE source_sun_id = ${source.sunId}`,
+  );
+
+  expect(await callAsPlayer(page, "set_sun_attack_automation", [source.sunId, target.sunId, threshold])).toBe("");
+  expect(await wakeUps(), "an empty sun armed a retry with nothing to fire").toHaveLength(0);
+
+  // First firing: `last_fired_at` is the epoch on a fresh row, so nothing blocks it.
+  expect(await execSql(`UPDATE sun2 SET probe_count = ${threshold} WHERE sun_id = ${source.sunId}`)).toBe(true);
+  expect(await callAsPlayer(page, "set_sun_attack_automation", [source.sunId, target.sunId, threshold])).toBe("");
+  expect(
+    await querySql(`SELECT swarm_id FROM sun_swarm2 WHERE target_sun_id = ${target.sunId}`),
+    "the first firing never happened",
+  ).toHaveLength(1);
+  // A relay that actually fired spent its garrison, so there is nothing left to retry.
+  expect(await wakeUps(), "a firing that succeeded armed a retry anyway").toHaveLength(0);
+
+  const autoRow = await querySql(
+    `SELECT last_fired_at FROM sun_attack_automation WHERE source_sun_id = ${source.sunId}`,
+  );
+  expect(autoRow.length, "the relay row is gone").toBe(1);
+  const firedAtMs = timestampMs(col(autoRow[0], "last_fired_at", 0));
+  expect(firedAtMs, "last_fired_at was not stamped").toBeGreaterThan(0);
+
+  // Refill above threshold inside the cooldown: the firing is blocked, and the wake-up is
+  // now the only thing that will ever retry it.
+  expect(await execSql(`UPDATE sun2 SET probe_count = ${threshold * 10} WHERE sun_id = ${source.sunId}`)).toBe(true);
+  expect(await callAsPlayer(page, "set_sun_attack_automation", [source.sunId, target.sunId, threshold])).toBe("");
+  expect(
+    await querySql(`SELECT swarm_id FROM sun_swarm2 WHERE target_sun_id = ${target.sunId}`),
+    "a second firing happened inside the cooldown",
+  ).toHaveLength(1);
+
+  const armed = await wakeUps();
+  expect(armed.length, "the blocked firing scheduled nothing to retry it").toBe(1);
+  expect(
+    scheduleAtMs(col(armed[0], "scheduled_at", 0)),
+    "the retry does not land exactly when the cooldown lifts",
+  ).toBe(firedAtMs + AUTOMATION_MIN_FIRE_INTERVAL_MS);
+
+  // Clearing the relay takes its pending retry with it, rather than leaving a job behind
+  // for an automation the player has switched off.
+  await callAsPlayer(page, "clear_sun_attack_automation", [source.sunId]);
+  expect(await wakeUps(), "clearing the relay left its retry armed").toHaveLength(0);
+});

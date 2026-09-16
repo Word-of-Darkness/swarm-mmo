@@ -4988,15 +4988,45 @@
         // not the natural time, decides when it may fire again.
         let last_fired_at = t(10_000);
         let natural = production_reaches(t(0), 100, 100, 1, 60_000);
-        let cooldown_clears_at = last_fired_at + std::time::Duration::from_millis(interval);
-        assert_eq!(natural.max(cooldown_clears_at), t(10_000 + interval as i64));
+        assert_eq!(
+            natural.max(cooldown_clears_at(last_fired_at)),
+            t(10_000 + interval as i64),
+        );
         // Symmetric case: cooldown already long past, natural time (still in the future)
         // decides instead.
         let far_past = t(-10 * interval as i64);
         let natural_future = production_reaches(t(0), 0, 100, 1, 60_000);
-        let cooldown_clears_at = far_past + std::time::Duration::from_millis(interval);
-        assert_eq!(natural_future.max(cooldown_clears_at), natural_future);
+        assert_eq!(natural_future.max(cooldown_clears_at(far_past)), natural_future);
         assert!(natural_future > t(0));
+    }
+
+    #[test]
+    fn the_sun_cooldown_wake_up_lands_exactly_when_its_own_gate_opens() {
+        // A sun relay over its threshold but inside its cooldown arms a one-shot wake-up at
+        // `cooldown_clears_at(last_fired_at)`, and the retry is then re-checked by a gate
+        // reading that same function. The two must agree to the microsecond: SpacetimeDB
+        // deletes the job row once the reducer returns, so a wake-up landing even
+        // fractionally early would find the gate shut and leave the relay dormant — the
+        // exact failure the wake-up exists to prevent. A sun has no production timer, so
+        // nothing else would ever come along to retry it.
+        let us = Timestamp::from_micros_since_unix_epoch;
+        let last_fired_at = us(1_000_000);
+        let opens = cooldown_clears_at(last_fired_at);
+        assert_eq!(opens, us(1_000_000 + balance::AUTOMATION_MIN_FIRE_INTERVAL_MS as i64 * 1000));
+        // The gate is `now >= cooldown_clears_at(last_fired_at)`, pinned either side of the
+        // instant the wake-up is armed for.
+        assert!(us(60_999_999) < opens, "a microsecond early, the gate is still shut");
+        assert!(opens >= opens, "at the armed instant the gate is open");
+        assert!(us(61_000_001) >= opens, "a microsecond late, the gate is open");
+    }
+
+    #[test]
+    fn a_relay_that_has_never_fired_is_not_held_by_the_cooldown() {
+        // `Timestamp::UNIX_EPOCH` is what SpacetimeDB backfills into every automation row
+        // that existed before `last_fired_at` shipped. Those rows must fire at their next
+        // opportunity rather than sit out an interval imposed by the migration itself.
+        let now = Timestamp::from_micros_since_unix_epoch(1_700_000_000_000_000);
+        assert!(now >= cooldown_clears_at(Timestamp::UNIX_EPOCH));
     }
 
     // ─── Scenario: full attack cycle timing ──────────────────────────────
