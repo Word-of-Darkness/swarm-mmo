@@ -4,20 +4,36 @@
 # truth for humans; the engine reads {data-dir}/config.toml, which on Railway is
 # /stdb/data/config.toml on the mounted volume. To apply it, splice this section over the
 # `[logs]` section of the file already there (leave every other section alone, they are the
-# stock commented-out defaults) and restart the service, since the file is read at startup:
+# stock commented-out defaults), DELETE THE ACCUMULATED LOG FILE, and restart:
 #
-#   railway ssh --service SpacetimeDB --environment <env> \
-#     "cp /stdb/data/config.toml /stdb/data/config.toml.bak"
-#   # write the new [logs] section, then:
+#   railway ssh --service SpacetimeDB --environment <env> -- sh -c \
+#     'cp /stdb/data/config.toml /stdb/data/config.toml.bak; du -sh /stdb/data/logs'
+#   # write the new [logs] section into /stdb/data/config.toml, then:
+#   railway ssh --service SpacetimeDB --environment <env> -- sh -c \
+#     'rm -f /stdb/data/logs/spacetime-standalone.log'
 #   railway redeploy --service SpacetimeDB --environment <env>
+#
+# The `rm` step is not optional and is easy to miss: the debug directives write to a file on
+# disk (/stdb/data/logs/spacetime-standalone.log), completely separately from the stdout
+# Railway captures and rate-limits. `scripts/prune-spacetimedb-history.sh` never touches this
+# path — it only prunes /stdb/data/replicas/*/clog and .../snapshots — so this file grows
+# forever regardless of pruning, and quieting the directives only stops FUTURE growth; the
+# existing file stays on disk until removed. Measured on 2026-09-17: 12 GiB of a 13 GiB
+# volume was this one file, dwarfing the 1.4 GiB the commitlog and snapshots held combined,
+# and it is why disk usage climbed from ~7 GB to ~15 GB over the 64 hours the runaway
+# automation bug (see the cost-reduction commits) was live in production — every one of the
+# scheduler's "delayed by Ns" warnings and every connect/disconnect DEBUG line, at the rate
+# that bug was producing them, went straight to this file with no rate limit at all.
+# Deleting it while the process still holds it open does not reclaim the space until the
+# process actually exits, which `redeploy` provides.
 #
 # Use `redeploy`, not a variable change: redeploy re-runs the existing deployment snapshot,
 # so it restarts the container without re-resolving the unpinned `clockworklabs/spacetime`
 # image and silently moving the engine version underneath you.
 #
-# Why: the stock generated file sets every directive below to `debug`. That produced a
-# DEBUG line per client connect and per failed send, and held the replica at Railway's
-# 500 logs/sec ceiling — 27,080 messages dropped in a single burst on 2026-09-15, which
+# Why the DIRECTIVES change too: the stock generated file sets every one of them to `debug`.
+# That is what filled the file above, and it also held the replica at Railway's 500 logs/sec
+# stdout ceiling — 27,080 messages dropped in a single burst on 2026-09-15, which
 # means genuine warnings were being thrown away along with the noise.
 #
 # Verified against a local 2.8.3 instance: the file parses and the server starts. Note the
