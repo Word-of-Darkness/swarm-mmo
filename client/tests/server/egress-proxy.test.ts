@@ -79,8 +79,24 @@ function startUpstream(port: number): { close: () => Promise<void> } {
   };
 }
 
+/**
+ * A spawned proxy, plus its captured output.
+ *
+ * The log is part of the interface because some of what this file has to assert is only
+ * visible there: `EGRESS_ENFORCE=0` deliberately changes nothing about the socket, so the
+ * only evidence the decision was made at all is the line it prints.
+ */
+interface TestServer {
+  child: ChildProcess;
+  /** Everything the server has written so far. Chunks are not line-aligned, so this is
+   *  always the joined string rather than a per-line array. */
+  log(): string;
+  /** Resolve once `pattern` appears, or reject at the deadline with what was there instead. */
+  waitFor(pattern: RegExp, timeoutMs?: number): Promise<void>;
+}
+
 /** Start the Express server and wait until it accepts connections. */
-async function startServer(port: number, env: Record<string, string>): Promise<ChildProcess> {
+async function startServer(port: number, env: Record<string, string>): Promise<TestServer> {
   const child = spawn(process.execPath, [TSX, "server.ts"], {
     cwd: CLIENT_DIR,
     stdio: ["ignore", "pipe", "pipe"],
@@ -113,28 +129,54 @@ async function startServer(port: number, env: Record<string, string>): Promise<C
   child.stdout?.on("data", keep);
   child.stderr?.on("data", keep);
 
+  const log = () => output.join("");
+  const waitFor = async (pattern: RegExp, timeoutMs = 5_000) => {
+    const stop = Date.now() + timeoutMs;
+    for (;;) {
+      if (pattern.test(log())) return;
+      if (Date.now() > stop) {
+        throw new Error(`server never logged ${pattern}; it logged:\n${log()}`);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+
   const deadline = Date.now() + 20_000;
   for (;;) {
     if (child.exitCode !== null) {
-      throw new Error(`server exited early (${child.exitCode}):\n${output.join("")}`);
+      throw new Error(`server exited early (${child.exitCode}):\n${log()}`);
     }
     const up = await new Promise<boolean>((done) => {
       const probe = connect(port, "127.0.0.1");
       probe.once("connect", () => { probe.destroy(); done(true); });
       probe.once("error", () => { probe.destroy(); done(false); });
     });
-    if (up) return child;
+    if (up) return { child, log, waitFor };
     if (Date.now() > deadline) {
-      throw new Error(`server did not listen on ${port}:\n${output.join("")}`);
+      throw new Error(`server did not listen on ${port}:\n${log()}`);
     }
     await new Promise((r) => setTimeout(r, 100));
   }
 }
 
+/**
+ * How a socket ended, or `null` if it was still open after `ms`.
+ *
+ * "Still connected" is the assertion half of these tests make, and it can only be expressed
+ * as the absence of an ending within some window.
+ */
+function settles<T>(done: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([done, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+}
+
 /** Open a proxied game socket and report how it ended. */
 function openGameSocket(
   port: number,
-  opts: { flood: boolean },
+  // `as` sets X-Forwarded-For. Everything here dials 127.0.0.1, so without it the address
+  // and its /24 are the same key and no test could tell a per-address rule from a per-subnet
+  // one — which is the whole design decision behind the cooldown. `clientAddress` trusts the
+  // right-most hop, so one value is enough.
+  opts: { flood: boolean; as?: string },
 ): { socket: Socket; done: Promise<{ bytes: number; closed: boolean; head: string }> } {
   const socket = connect(port, "127.0.0.1");
   let bytes = 0;
@@ -156,6 +198,7 @@ function openGameSocket(
       + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
       + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
       + (opts.flood ? "X-Egress-Test: flood\r\n" : "")
+      + (opts.as ? `X-Forwarded-For: ${opts.as}\r\n` : "")
       + "\r\n",
     );
   });
@@ -165,7 +208,7 @@ function openGameSocket(
 
 describe("egress enforcement at the proxy", () => {
   let upstream: { close: () => Promise<void> };
-  let server: ChildProcess;
+  let server: TestServer;
   let port: number;
 
   beforeAll(async () => {
@@ -182,12 +225,14 @@ describe("egress enforcement at the proxy", () => {
   });
 
   afterAll(async () => {
-    server?.kill("SIGKILL");
+    server?.child.kill("SIGKILL");
     await upstream?.close();
   });
 
   it("cuts off a socket that outspends its budget", async () => {
-    const { done } = openGameSocket(port, { flood: true });
+    // Distinct addresses across this describe: closing a socket for spending puts its address
+    // in a cooldown, so sharing one would make the next test a cooldown test by accident.
+    const { done } = openGameSocket(port, { flood: true, as: "203.0.113.40" });
     const result = await done;
 
     expect(result.head, "the upgrade was not proxied through").toContain("101");
@@ -201,7 +246,7 @@ describe("egress enforcement at the proxy", () => {
   it("leaves a socket that stays inside its budget alone", async () => {
     // The false-positive guard. A quiet connection has to survive several sweeps, or the
     // enforcement is just an outage with extra steps.
-    const { socket, done } = openGameSocket(port, { flood: false });
+    const { socket, done } = openGameSocket(port, { flood: false, as: "203.0.113.41" });
     let ended = false;
     void done.then(() => { ended = true; });
 
@@ -213,7 +258,7 @@ describe("egress enforcement at the proxy", () => {
 
 describe("shedding when the service is over its ceiling", () => {
   let upstream: { close: () => Promise<void> };
-  let server: ChildProcess;
+  let server: TestServer;
   let port: number;
 
   beforeAll(async () => {
@@ -235,7 +280,7 @@ describe("shedding when the service is over its ceiling", () => {
   });
 
   afterAll(async () => {
-    server?.kill("SIGKILL");
+    server?.child.kill("SIGKILL");
     await upstream?.close();
   });
 
@@ -261,7 +306,7 @@ describe("shedding when the service is over its ceiling", () => {
 
 describe("blocked subnets", () => {
   let upstream: { close: () => Promise<void> };
-  let server: ChildProcess;
+  let server: TestServer;
   let port: number;
 
   beforeAll(async () => {
@@ -276,7 +321,7 @@ describe("blocked subnets", () => {
   });
 
   afterAll(async () => {
-    server?.kill("SIGKILL");
+    server?.child.kill("SIGKILL");
     await upstream?.close();
   });
 
@@ -285,5 +330,214 @@ describe("blocked subnets", () => {
     const result = await done;
     expect(result.head).toContain("403");
     expect(result.closed).toBe(true);
+  });
+});
+
+describe("the hourly subnet ceiling", () => {
+  let upstream: { close: () => Promise<void> };
+  let server: TestServer;
+  let port: number;
+
+  beforeAll(async () => {
+    const upstreamPort = await freePort();
+    upstream = startUpstream(upstreamPort);
+    port = await freePort();
+    server = await startServer(port, {
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
+      EGRESS_BURST_MB: "1",
+      EGRESS_RATE_KBPS: "1",
+      // ~2.1 MB an hour for a /24: one flood's burst is enough to spend it.
+      EGRESS_SUBNET_GB_PER_HOUR: "0.002",
+      // Deliberately long. Nothing here waits for a sweep, which is the point of the first
+      // test: it is about what happens to a socket that never lives long enough to be swept.
+      EGRESS_SWEEP_MS: "10000",
+      EGRESS_COOLDOWN_SECONDS: "1",
+    });
+  });
+
+  afterAll(async () => {
+    server?.child.kill("SIGKILL");
+    await upstream?.close();
+  });
+
+  it("counts a socket that came and went between two sweeps", async () => {
+    // The defect this is written against. Only the sweep fed the hourly counters, so a
+    // socket that opened and closed inside one sweep interval contributed nothing to them —
+    // and a connect/snapshot/disconnect loop, which is what the abusing clients actually
+    // ran, was therefore free no matter how much it sent.
+    const flood = openGameSocket(port, { flood: true, as: "203.0.113.10" });
+    await new Promise((r) => setTimeout(r, 400));
+    flood.socket.destroy();
+    await flood.done;
+    // The server sees `close` on its own tick; the accounting happens there.
+    await server.waitFor(/Egress: socket closed 203\.0\.113\.0\/24/);
+
+    // Through `settles`, not a bare await: when this regresses the socket is ADMITTED and
+    // stays open, so awaiting it would hang until the suite timeout instead of saying what
+    // went wrong.
+    const next = openGameSocket(port, { flood: false, as: "203.0.113.11" });
+    const result = await settles(next.done, 2_000);
+    next.socket.destroy();
+    expect(result, "the second socket was admitted, so the ceiling never saw the first")
+      .not.toBeNull();
+    expect(result?.head).toContain("503");
+  });
+
+  it("does not charge one /24 for another's traffic", async () => {
+    const other = openGameSocket(port, { flood: false, as: "198.51.100.7" });
+    let ended = false;
+    void other.done.then(() => { ended = true; });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(ended, "an unrelated subnet was refused").toBe(false);
+    other.socket.destroy();
+  });
+});
+
+describe("the cooldown on an address we closed ourselves", () => {
+  let upstream: { close: () => Promise<void> };
+  let server: TestServer;
+  let port: number;
+
+  beforeAll(async () => {
+    const upstreamPort = await freePort();
+    upstream = startUpstream(upstreamPort);
+    port = await freePort();
+    server = await startServer(port, {
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
+      EGRESS_BURST_MB: "1",
+      EGRESS_RATE_KBPS: "1",
+      EGRESS_SWEEP_MS: "100",
+      EGRESS_COOLDOWN_SECONDS: "2",
+    });
+  });
+
+  afterAll(async () => {
+    server?.child.kill("SIGKILL");
+    await upstream?.close();
+  });
+
+  it("refuses the reconnect that follows a socket we closed for spending", async () => {
+    // Without this the client comes straight back, streams another world snapshot, is closed
+    // again, and repeats — running its own /24 through the hourly ceiling in about a minute
+    // and taking every other player behind that address down with it.
+    const flood = openGameSocket(port, { flood: true, as: "203.0.113.20" });
+    await flood.done;
+    await server.waitFor(/Egress: closing 203\.0\.113\.20/);
+
+    const again = openGameSocket(port, { flood: false, as: "203.0.113.20" });
+    expect((await again.done).head).toContain("503");
+  });
+
+  it("cools down the one address, not its neighbours", async () => {
+    // The trade this design makes. A subnet-wide cooldown would be the very lockout the
+    // cooldown exists to prevent, so the key is the single address — which does mean an
+    // address shared by a NAT is refused for its neighbours too, for as long as it lasts.
+    const neighbour = openGameSocket(port, { flood: false, as: "203.0.113.21" });
+    expect(await settles(neighbour.done, 500), "a neighbour was cooled down too").toBeNull();
+    neighbour.socket.destroy();
+  });
+
+  it("lets the address back in once the cooldown expires", async () => {
+    await new Promise((r) => setTimeout(r, 2_200));
+    const back = openGameSocket(port, { flood: false, as: "203.0.113.20" });
+    expect(await settles(back.done, 500), "the cooldown outlived its duration").toBeNull();
+    back.socket.destroy();
+  });
+});
+
+describe("dry run", () => {
+  let upstream: { close: () => Promise<void> };
+  let server: TestServer;
+  let port: number;
+
+  beforeAll(async () => {
+    const upstreamPort = await freePort();
+    upstream = startUpstream(upstreamPort);
+    port = await freePort();
+    server = await startServer(port, {
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
+      EGRESS_BURST_MB: "1",
+      EGRESS_RATE_KBPS: "1",
+      EGRESS_SWEEP_MS: "100",
+      EGRESS_ENFORCE: "0",
+    });
+  });
+
+  afterAll(async () => {
+    server?.child.kill("SIGKILL");
+    await upstream?.close();
+  });
+
+  it("reports what it would have closed without closing it", async () => {
+    // `EGRESS_ENFORCE=0` is the switch for defusing a threshold that turns out too tight, and
+    // its whole value is the log it leaves behind: the decisions it did not act on are the
+    // data the threshold gets retuned against.
+    const flood = openGameSocket(port, { flood: true, as: "203.0.113.30" });
+    let ended = false;
+    void flood.done.then(() => { ended = true; });
+
+    await server.waitFor(/Egress: would close 203\.0\.113\.30.*socket budget/);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(ended, "a dry run disconnected a socket").toBe(false);
+
+    // Nothing was closed, so the socket stays over budget and every later sweep would judge
+    // it again. Six sweeps have passed by now; one line is the whole point.
+    const lines = server.log().match(/would close 203\.0\.113\.30/g) ?? [];
+    expect(lines.length, "dry run repeated itself every sweep").toBe(1);
+    flood.socket.destroy();
+  });
+});
+
+describe("startup validation", () => {
+  it("refuses to boot on a limit that does not parse", async () => {
+    // These are the knobs someone reaches for mid-incident. `Number(env) || default` read a
+    // typo as "unset" and carried on with a LARGER ceiling than was asked for, silently.
+    const port = await freePort();
+    await expect(startServer(port, { EGRESS_SUBNET_GB_PER_HOUR: "lots" }))
+      .rejects.toThrow(/EGRESS_SUBNET_GB_PER_HOUR/);
+  });
+
+  it("refuses to boot on an enforcement switch that does not parse", async () => {
+    // `EGRESS_ENFORCE=false` used to read as TRUE, so the one control for defusing a
+    // too-tight threshold mid-incident silently did the opposite of what was typed.
+    const port = await freePort();
+    await expect(startServer(port, { EGRESS_ENFORCE: "false-ish" }))
+      .rejects.toThrow(/EGRESS_ENFORCE/);
+  });
+
+  it("accepts the usual spellings of off", async () => {
+    const upstreamPort = await freePort();
+    const upstream = startUpstream(upstreamPort);
+    const port = await freePort();
+    const server = await startServer(port, {
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
+      EGRESS_ENFORCE: "false",
+    });
+    server.child.kill("SIGKILL");
+    await upstream.close();
+  });
+
+  it("refuses a blocklist entry that would never match anything", async () => {
+    // A bare address is not a subnet key, so it silently blocked nothing — on the control
+    // someone reaches for while a range is actively costing money.
+    const port = await freePort();
+    await expect(startServer(port, { BLOCKED_SUBNETS: "79.127.178.81" }))
+      .rejects.toThrow(/79\.127\.178\.0\/24/);
+  });
+
+  it("boots normally when a limit is simply unset", async () => {
+    const upstreamPort = await freePort();
+    const upstream = startUpstream(upstreamPort);
+    const port = await freePort();
+    const server = await startServer(port, {
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
+    });
+    server.child.kill("SIGKILL");
+    await upstream.close();
   });
 });

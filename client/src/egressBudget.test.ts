@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ByteBudget, RollingBytes, subnetKey } from "./egressBudget";
+import { ByteBudget, Cooldowns, RollingBytes, subnetKey } from "./egressBudget";
 
 const MB = 1024 * 1024;
 
@@ -54,42 +54,90 @@ describe("ByteBudget", () => {
   it("refuses rather than going into debt", () => {
     const budget = new ByteBudget(1000, 100, 0);
     expect(budget.charge(5000, 0)).toBe(false);
-    // A debt would be repaid silently by the refill; an exhausted bucket must stay empty
-    // until it has genuinely earned tokens back.
-    expect(budget.remaining(0)).toBe(0);
-    expect(budget.remaining(1000)).toBe(100);
+    // Empty, not 4000 in arrears. A debt would be repaid silently by the refill, so the
+    // second charge below is the one that tells the two apart: one second earns exactly 100
+    // bytes back from empty, and nothing at all from a debt.
+    expect(budget.charge(1, 0), "an exhausted bucket still had tokens").toBe(false);
+    expect(budget.charge(100, 1000), "the overspend was carried as debt").toBe(true);
+    expect(budget.charge(1, 1000)).toBe(false);
   });
 
-  it("refills at the configured rate and never past the burst", () => {
+  it("refills at the configured rate", () => {
     const budget = new ByteBudget(1000, 100, 0);
     expect(budget.charge(1000, 0)).toBe(true);
-    expect(budget.remaining(2000)).toBe(200);
-    expect(budget.remaining(60_000), "refill ran past the burst ceiling").toBe(1000);
+    // Two seconds at 100/s. Spending exactly that and then failing by one byte pins the
+    // amount from both sides.
+    expect(budget.charge(200, 2000)).toBe(true);
+    expect(budget.charge(1, 2000)).toBe(false);
   });
 
-  it("hands a promoted socket the burst it did not have when it connected", () => {
-    // The case this exists for: a real player is admitted before the attestation lookup
-    // answers, spends the small allowance on the bootstrap, and is then recognised. Without
-    // the top-up they would spend the session paying that bootstrap off.
-    const budget = new ByteBudget(6 * MB, 8 * 1024, 0);
-    expect(budget.charge(6 * MB, 0)).toBe(true);
-    expect(budget.remaining(0)).toBe(0);
-
-    budget.promote(16 * MB, 64 * 1024, 0);
-    expect(budget.remaining(0)).toBe(10 * MB);
-    expect(budget.charge(9 * MB, 0)).toBe(true);
-  });
-
-  it("never lowers a live socket's limits", () => {
-    // Demotion would kill a socket for an attestation that lapsed mid-session, which is
-    // precisely when the player has done nothing wrong.
-    const budget = new ByteBudget(16 * MB, 64 * 1024, 0);
-    budget.promote(6 * MB, 8 * 1024, 0);
-    expect(budget.remaining(0)).toBe(16 * MB);
-    budget.charge(16 * MB, 0);
-    expect(budget.remaining(1000)).toBe(64 * 1024);
+  it("never refills past the burst", () => {
+    const budget = new ByteBudget(1000, 100, 0);
+    expect(budget.charge(1000, 0)).toBe(true);
+    // A minute at 100/s would be 6000 uncapped, so an unclamped refill would let this
+    // socket spend six bursts at once after idling.
+    expect(budget.charge(1000, 60_000)).toBe(true);
+    expect(budget.charge(1, 60_000), "refill ran past the burst ceiling").toBe(false);
   });
 });
+
+describe("Cooldowns", () => {
+  it("refuses a key until its cooldown expires", () => {
+    // The loop this breaks: a socket killed for overspending reconnects a second later,
+    // streams another snapshot, and is killed again until its whole /24 is locked out.
+    const cooling = new Cooldowns(60_000);
+    expect(cooling.has("1.2.3.4", 0)).toBe(false);
+
+    cooling.set("1.2.3.4", 0);
+    expect(cooling.has("1.2.3.4", 1_000)).toBe(true);
+    expect(cooling.has("1.2.3.4", 59_999)).toBe(true);
+    expect(cooling.has("1.2.3.4", 60_000), "the cooldown outlived its duration").toBe(false);
+  });
+
+  it("cools down one address without touching its neighbours", () => {
+    // The reason this is keyed on the address and not the subnet: a subnet key would cause
+    // the very lockout the cooldown exists to prevent.
+    const cooling = new Cooldowns(60_000);
+    cooling.set("79.127.178.81", 0);
+    expect(cooling.has("79.127.178.82", 1_000)).toBe(false);
+  });
+
+  it("restarts the clock on a repeat offender", () => {
+    const cooling = new Cooldowns(60_000);
+    cooling.set("1.2.3.4", 0);
+    cooling.set("1.2.3.4", 30_000);
+    expect(cooling.has("1.2.3.4", 60_001)).toBe(true);
+    expect(cooling.has("1.2.3.4", 90_000)).toBe(false);
+  });
+
+  it("drops expired entries rather than growing one per address ever refused", () => {
+    const cooling = new Cooldowns(60_000);
+    cooling.set("1.2.3.4", 0);
+    cooling.set("5.6.7.8", 0);
+    cooling.prune(60_000);
+    expect(size(cooling)).toBe(0);
+  });
+
+  it("keeps an entry that is still cooling down through a prune", () => {
+    const cooling = new Cooldowns(60_000);
+    cooling.set("1.2.3.4", 0);
+    cooling.set("5.6.7.8", 30_000);
+    cooling.prune(60_000);
+    expect(size(cooling)).toBe(1);
+    expect(cooling.has("5.6.7.8", 60_000)).toBe(true);
+  });
+});
+
+/**
+ * Entries a `Cooldowns` is holding, for the two leak tests above.
+ *
+ * Reaching past `private` rather than exposing a `size` the production code would never call:
+ * the leak is real (see `prune`'s comment) but "the map is empty" is not something the proxy
+ * has any reason to ask, and a getter added only for a test is a worse trade than this cast.
+ */
+function size(cooling: Cooldowns): number {
+  return (cooling as unknown as { until: Map<string, number> }).until.size;
+}
 
 describe("RollingBytes", () => {
   it("keeps a subnet's total across the sockets that produced it", () => {

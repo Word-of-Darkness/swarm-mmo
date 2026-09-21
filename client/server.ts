@@ -28,13 +28,13 @@ import httpProxy from "http-proxy";
 import { createServer } from "http";
 import type { Socket } from "net";
 import { SocketCap, clientAddress } from "./src/socketCap.js";
-import { ByteBudget, RollingBytes, subnetKey } from "./src/egressBudget.js";
 import {
   capSubscriptionList,
   parsePushSubscription,
   type PushSubscriptionData,
 } from "./src/pushSubscription.js";
 import { MAX_PUSH_ENDPOINT_LENGTH } from "./src/balance.generated.js";
+import { ByteBudget, Cooldowns, RollingBytes, subnetKey } from "./src/egressBudget.js";
 import Stripe from "stripe";
 import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -147,6 +147,62 @@ async function sqlQuery(sql: string): Promise<unknown> {
   }
 }
 
+/**
+ * Numeric settings that failed to parse, drained by `exitOnBadEnv` below.
+ *
+ * Collected rather than thrown at the first one so a deploy with two bad values is told about
+ * both, the same reason the required-secret check builds a list.
+ */
+const envErrors: string[] = [];
+
+/**
+ * A number from the environment, or `fallback` when the variable is unset.
+ *
+ * `Number(process.env.X) || default` was the idiom here, and it reads a typo, a stray unit
+ * ("64kb") and a deliberate `0` as "unset" — silently, and in the case of the egress ceilings
+ * by substituting a LARGER limit than the operator asked for. These are the knobs someone
+ * reaches for mid-incident, so a value that was meant to be set and did not take effect has to
+ * be loud. Absent stays absent; present but unusable is fatal.
+ */
+function numberFromEnv(name: string, fallback: number, min: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) {
+    envErrors.push(`${name}="${raw}" is not a number`);
+    return fallback;
+  }
+  if (value < min) {
+    envErrors.push(`${name}=${value} is below the minimum of ${min}`);
+    return fallback;
+  }
+  return value;
+}
+
+/**
+ * A boolean from the environment, or `fallback` when it is unset.
+ *
+ * Same reasoning as `numberFromEnv`, and the same trap: `(process.env.X ?? "1") !== "0"` reads
+ * `false`, `no` and `off` as TRUE. For the one switch that defuses enforcement mid-incident,
+ * silently doing the opposite of what was typed is the worst possible behaviour.
+ */
+function booleanFromEnv(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = raw.trim().toLowerCase();
+  if (["1", "true", "yes", "on"].includes(value)) return true;
+  if (["0", "false", "no", "off"].includes(value)) return false;
+  envErrors.push(`${name}="${raw}" is not a yes/no value`);
+  return fallback;
+}
+
+/** Fail the boot if anything above did not parse. Called once per block of settings. */
+function exitOnBadEnv(): void {
+  if (envErrors.length === 0) return;
+  console.error(`FATAL: ${envErrors.join("; ")}`);
+  process.exit(1);
+}
+
 // Stripe configuration
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "";
@@ -177,7 +233,7 @@ const TURNSTILE_MAX_TOKEN_LEN = 2048;
 const TURNSTILE_VERIFY_URL =
   process.env.TURNSTILE_VERIFY_URL || "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const TURNSTILE_VERIFY_TIMEOUT_MS = 10_000;
-const ATTESTATION_TTL_MS = Math.max(1, Number(process.env.TURNSTILE_TTL_MINUTES) || 30) * 60 * 1000;
+const ATTESTATION_TTL_MS = numberFromEnv("TURNSTILE_TTL_MINUTES", 30, 1) * 60 * 1000;
 // The whole feature keys off the secret being present. Without it we cannot verify a token,
 // so Express refuses to attest anyone and tells the module to stop enforcing — otherwise a
 // missing variable would lock every player out rather than degrade. This mirrors how push
@@ -224,6 +280,7 @@ if (missing.length > 0) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(", ")}`);
   process.exit(1);
 }
+exitOnBadEnv();
 
 if (!TURNSTILE_ENABLED) {
   console.warn(
@@ -2187,7 +2244,7 @@ app.use(express.static(dist, { index: false, maxAge: "1h" }));
  * playing on a laptop and a phone at once is ordinary. Raise it with the environment
  * variable if a real player is ever refused.
  */
-const MAX_SOCKETS_PER_IP = Math.max(1, Number(process.env.MAX_SOCKETS_PER_IP) || 4);
+const MAX_SOCKETS_PER_IP = numberFromEnv("MAX_SOCKETS_PER_IP", 4, 1);
 
 /** How often the aggregate socket count is logged. */
 const SOCKET_USAGE_LOG_MS = 5 * 60_000;
@@ -2217,21 +2274,21 @@ const socketCap = new SocketCap(MAX_SOCKETS_PER_IP);
 
 /** Burst allowance per socket. Has to cover one connect: a client is sent a snapshot of
  *  everything it subscribes to before anything else, and ~2 MB is normal. */
-const EGRESS_BURST_BYTES = Math.max(1, Number(process.env.EGRESS_BURST_MB) || 16) * 1024 * 1024;
+const EGRESS_BURST_BYTES = numberFromEnv("EGRESS_BURST_MB", 16, 1) * 1024 * 1024;
 
-/** Sustained allowance per socket once the burst is spent. 64 KB/s is ~5x what the busiest
- *  real socket averaged over the calm week before the abuse. */
-const EGRESS_RATE_BYTES_PER_SEC = Math.max(1, Number(process.env.EGRESS_RATE_KBPS) || 64) * 1024;
+/** Sustained allowance per socket once the burst is spent. 64 KILOBYTES/s (not kilobits) is
+ *  ~5x what the busiest real socket averaged over the calm week before the abuse. */
+const EGRESS_RATE_BYTES_PER_SEC = numberFromEnv("EGRESS_RATE_KBPS", 64, 1) * 1024;
 
 /** Hourly ceiling for one /24 or /64. Grouped rather than per-address because the pools that
  *  did this were neighbours inside one /24; see `subnetKey`. */
 const EGRESS_SUBNET_BYTES_PER_HOUR =
-  (Number(process.env.EGRESS_SUBNET_GB_PER_HOUR) || 0.75) * 1024 * 1024 * 1024;
+  numberFromEnv("EGRESS_SUBNET_GB_PER_HOUR", 0.75, 0.001) * 1024 * 1024 * 1024;
 
 /** Hourly ceiling for the whole service, and so the real bound on the bill. The calm
  *  baseline is ~0.55 GB/h, the abuse ran at ~8 GB/h. */
 const EGRESS_GLOBAL_BYTES_PER_HOUR =
-  (Number(process.env.EGRESS_GLOBAL_GB_PER_HOUR) || 2.5) * 1024 * 1024 * 1024;
+  numberFromEnv("EGRESS_GLOBAL_GB_PER_HOUR", 2.5, 0.001) * 1024 * 1024 * 1024;
 
 /**
  * Whether an exhausted budget actually closes anything.
@@ -2240,19 +2297,44 @@ const EGRESS_GLOBAL_BYTES_PER_HOUR =
  * which turns out to be too tight can be defused with a variable change instead of a deploy,
  * while still logging everything it would have done.
  */
-const EGRESS_ENFORCE = (process.env.EGRESS_ENFORCE ?? "1") !== "0";
+const EGRESS_ENFORCE = booleanFromEnv("EGRESS_ENFORCE", true);
 
-/** Subnets refused outright, comma-separated (e.g. "79.127.178.0/24"). Empty by default:
- *  Railway's edge rules are the better place to drop a range, since traffic blocked there
- *  never reaches this process at all. This is the escape hatch for when they are not. */
+/**
+ * Subnets refused outright, comma-separated (e.g. "79.127.178.0/24"). Empty by default:
+ * Railway's edge rules are the better place to drop a range, since traffic blocked there
+ * never reaches this process at all. This is the escape hatch for when they are not.
+ *
+ * Each entry is matched against `subnetKey`'s output, so a bare address is not a subnet and
+ * would simply never match. Rejected at boot rather than ignored: this is the control someone
+ * reaches for while a range is actively costing money, and a blocklist that quietly blocks
+ * nothing is worse than one that refuses to start.
+ */
 const BLOCKED_SUBNETS = new Set(
-  (process.env.BLOCKED_SUBNETS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  (process.env.BLOCKED_SUBNETS ?? "").split(",").map((s) => s.trim()).filter(Boolean)
+    .filter((entry) => {
+      // Two checks, because either alone lets something through: the suffix rejects plain
+      // rubbish (which `subnetKey` hands back unchanged, so it would otherwise look valid),
+      // and the round-trip rejects a bare address or a mis-written prefix.
+      if (/\/(24|64)$/.test(entry) && subnetKey(entry) === entry) return true;
+      const suggestion = subnetKey(entry);
+      envErrors.push(
+        `BLOCKED_SUBNETS entry "${entry}" is not a subnet`
+        + (suggestion === entry ? "" : ` (did you mean "${suggestion}"?)`),
+      );
+      return false;
+    }),
 );
 
 /** How often deltas are collected. Short enough that a flood is cut off in seconds, long
  *  enough that the sweep itself is free. Configurable so the proxy test can drive a whole
  *  overspend in under a second rather than sitting through real sweeps. */
-const EGRESS_SWEEP_MS = Math.max(50, Number(process.env.EGRESS_SWEEP_MS) || 5_000);
+const EGRESS_SWEEP_MS = numberFromEnv("EGRESS_SWEEP_MS", 5_000, 50);
+
+/** How long an address is refused after a socket of its own outspent the per-socket budget.
+ *  Matches the client's own `FAILED_CONNECT_DELAY`; see `Cooldowns` for what it prevents. */
+const EGRESS_COOLDOWN_MS = numberFromEnv("EGRESS_COOLDOWN_SECONDS", 60, 1) * 1000;
+
+exitOnBadEnv();
 
 /** The window the subnet and global ceilings are measured over. */
 const EGRESS_WINDOW_MINUTES = 60;
@@ -2269,6 +2351,21 @@ interface LiveSocket {
   /** Last reading of `socket.bytesWritten`, i.e. the socket's lifetime total. */
   bytesWritten: number;
   readonly budget: ByteBudget;
+  /**
+   * Set once this socket has been destroyed for spending. `destroy` only emits `close` on a
+   * later tick, so without this the same sweep's global-shed pass can still see the socket,
+   * pick it as the biggest talker and report closing it a second time.
+   */
+  closing: boolean;
+  /**
+   * Allowances this socket has already been judged against, so each is reported once.
+   *
+   * Matters only in dry run, and there it matters a lot: nothing is destroyed, so a socket
+   * over its budget stays over it and would otherwise produce a line every sweep for as long
+   * as it is connected. Dry run is what gets switched on mid-incident, which is the worst
+   * moment to make the log unreadable.
+   */
+  readonly judged: Set<string>;
 }
 
 const liveSockets = new Set<LiveSocket>();
@@ -2277,6 +2374,8 @@ const liveSockets = new Set<LiveSocket>();
 const socketBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
 const subnetBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
 const globalBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
+/** Addresses refused for a moment after one of their sockets was closed for overspending. */
+const egressCooldowns = new Cooldowns(EGRESS_COOLDOWN_MS);
 let nextSocketId = 0;
 
 /** Whether this subnet has already spent its hour's worth. Survives the socket that spent
@@ -2293,12 +2392,53 @@ function mib(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
-/** Close a socket that has outspent its allowance, naming which allowance in the log. */
-function closeForEgress(live: LiveSocket, reason: string): void {
+/**
+ * Take everything `live` has sent since it was last read and put it on the three counters.
+ *
+ * Shared by the sweep and by `finish`, because a socket that opens and closes between two
+ * sweeps would otherwise reach neither hourly ceiling — and a connect/snapshot/disconnect
+ * loop is exactly how the subnet counter gets bypassed, which is the hole it exists to close.
+ * `socket.bytesWritten` keeps its value after `destroy`, so this reads the same either way.
+ *
+ * Returns the delta so the sweep can charge the socket's own bucket with it; `finish` has
+ * nothing left to charge.
+ */
+function recordEgress(live: LiveSocket, nowMs: number): number {
+  const written = live.socket.bytesWritten;
+  const delta = written - live.bytesWritten;
+  if (delta <= 0) return 0;
+  live.bytesWritten = written;
+
+  socketBytes.add(live.id, delta, nowMs);
+  subnetBytes.add(live.subnet, delta, nowMs);
+  globalBytes.add(GLOBAL_KEY, delta, nowMs);
+  return delta;
+}
+
+/**
+ * Close a socket that has outspent its allowance, naming which allowance in the log.
+ *
+ * The log line comes first and runs unconditionally, so `EGRESS_ENFORCE=0` is the dry run its
+ * own doc promises: every decision is reported and none is acted on. Reporting only what was
+ * enforced would leave nothing to retune a too-tight threshold against, which is the one
+ * situation the switch exists for.
+ *
+ * `cooldown` is false for a kill the socket is not itself to blame for. Over the service-wide
+ * ceiling the biggest live talker is shed to bring the total down, and that is a choice
+ * between players rather than a judgement about one, so it must not also refuse them the way
+ * back in.
+ */
+function closeForEgress(live: LiveSocket, reason: string, cooldown: boolean): void {
+  if (live.closing || live.judged.has(reason)) return;
+  live.judged.add(reason);
   console.warn(
-    `Egress: closing ${live.address} after ${mib(live.bytesWritten)} `
+    `Egress: ${EGRESS_ENFORCE ? "closing" : "would close"} ${live.address} `
+    + `after ${mib(live.bytesWritten)} `
     + `in ${Math.round((Date.now() - live.startedAt) / 1000)}s (${reason})`,
   );
+  if (!EGRESS_ENFORCE) return;
+  live.closing = true;
+  if (cooldown) egressCooldowns.set(live.address, Date.now());
   live.socket.destroy();
 }
 
@@ -2312,17 +2452,13 @@ function sweepEgress(): void {
   const now = Date.now();
 
   for (const live of liveSockets) {
-    const written = live.socket.bytesWritten;
-    const delta = written - live.bytesWritten;
+    const delta = recordEgress(live, now);
     if (delta <= 0) continue;
-    live.bytesWritten = written;
 
-    socketBytes.add(live.id, delta, now);
-    subnetBytes.add(live.subnet, delta, now);
-    globalBytes.add(GLOBAL_KEY, delta, now);
-
-    if (!live.budget.charge(delta, now) && EGRESS_ENFORCE) {
-      closeForEgress(live, "socket budget");
+    if (!live.budget.charge(delta, now)) {
+      // Cooldown: this socket spent its own allowance, and without one the client simply
+      // reconnects a second later and streams another snapshot before being killed again.
+      closeForEgress(live, "socket budget", true);
     }
   }
 
@@ -2337,22 +2473,27 @@ function sweepEgress(): void {
   // idle player happened to rank highest, once per sweep, for the rest of the hour. New
   // connections are refused in the upgrade handler either way, which is the part that
   // actually brings the total down.
-  if (EGRESS_ENFORCE && globalOverBudget(now)) {
+  if (globalOverBudget(now)) {
     let worst: LiveSocket | null = null;
     let worstBytes = EGRESS_BURST_BYTES;
     for (const live of liveSockets) {
+      // Already destroyed earlier in this same sweep; its `close` has just not landed yet.
+      if (live.closing) continue;
       const bytes = socketBytes.bytesInWindow(live.id, now);
       if (bytes >= worstBytes) {
         worst = live;
         worstBytes = bytes;
       }
     }
-    if (worst) closeForEgress(worst, "global budget");
+    // No cooldown: see `closeForEgress`. The selection runs even when not enforcing, so a
+    // dry run reports which socket it would have shed.
+    if (worst) closeForEgress(worst, "global budget", false);
   }
 
   socketBytes.prune(now);
   subnetBytes.prune(now);
   globalBytes.prune(now);
+  egressCooldowns.prune(now);
 }
 
 setInterval(sweepEgress, EGRESS_SWEEP_MS).unref();
@@ -2453,17 +2594,32 @@ server.on("upgrade", (req, socket: Socket, head) => {
       return;
     }
 
-    // Refused for spending, not for connecting. Both counters outlive the sockets that ran
-    // them up, so a client that exhausts one connection and immediately opens another is
+    // Refused for spending, not for connecting. Every one of these outlives the socket that
+    // caused it, so a client that exhausts one connection and immediately opens another is
     // still refused — which is the hole a per-address socket count cannot close, because
     // the address is the part that is cheap to change.
+    //
+    // The address cooldown is checked first and reported separately, because it is the one
+    // refusal that names a single client rather than a whole range: it is what a socket we
+    // closed ourselves gets instead of being allowed to stream a fresh snapshot every second
+    // until its neighbours are locked out with it.
     const subnetSpent = subnetOverBudget(subnet, now);
-    if (EGRESS_ENFORCE && (subnetSpent || globalOverBudget(now))) {
-      const scope = subnetSpent ? subnet : "service";
-      console.warn(`Egress: refused ${ip}, ${scope} over its hourly budget`);
-      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
+    const reason = egressCooldowns.has(ip, now)
+      ? "cooling down after a closed socket"
+      : subnetSpent
+        ? `${subnet} over its hourly budget`
+        : globalOverBudget(now)
+          ? "service over its hourly budget"
+          : null;
+    if (reason) {
+      // Logged whether or not it is acted on, so `EGRESS_ENFORCE=0` reports the refusals it
+      // would have made as well as the closes. Same reasoning as `closeForEgress`.
+      console.warn(`Egress: ${EGRESS_ENFORCE ? "refused" : "would refuse"} ${ip}, ${reason}`);
+      if (EGRESS_ENFORCE) {
+        socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
     }
 
     const release = socketCap.take(ip);
@@ -2488,6 +2644,8 @@ server.on("upgrade", (req, socket: Socket, head) => {
       startedAt: now,
       bytesWritten: socket.bytesWritten,
       budget: new ByteBudget(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, now),
+      closing: false,
+      judged: new Set(),
     };
     liveSockets.add(live);
 
@@ -2497,9 +2655,18 @@ server.on("upgrade", (req, socket: Socket, head) => {
     // an ordinary disconnect does not need to name a player to be useful.
     const finish = () => {
       if (!liveSockets.delete(live)) return;
+      const closedAt = Date.now();
+      // Before the log line, and the reason this is not just bookkeeping: a socket that lives
+      // and dies between two sweeps is never swept, so without this its bytes reach neither
+      // hourly ceiling and a connect/snapshot/disconnect loop costs nothing at all. The
+      // `delete` guard above is what keeps `close` and `error` from counting it twice.
+      recordEgress(live, closedAt);
+      // `live.bytesWritten` rather than the socket's own reading: `destroy` throws away
+      // whatever was still queued, so the socket's counter can come back LOWER than what was
+      // already charged. The stored total is the figure the ceilings actually saw.
       console.log(
-        `Egress: socket closed ${live.subnet} ${mib(socket.bytesWritten)} `
-        + `in ${Math.round((Date.now() - live.startedAt) / 1000)}s`,
+        `Egress: socket closed ${live.subnet} ${mib(live.bytesWritten)} `
+        + `in ${Math.round((closedAt - live.startedAt) / 1000)}s`,
       );
       release();
     };
@@ -2520,11 +2687,25 @@ server.on("upgrade", (req, socket: Socket, head) => {
 // publishing a list of player addresses — on a route or in a log line — is not something
 // this needs in order to answer "is anything actually hitting the cap".
 setInterval(() => {
-  const { total, addresses, busiest, atCap } = socketCap.summary();
-  if (addresses === 0) return;
   const now = Date.now();
   const hourly = globalBytes.bytesInWindow(GLOBAL_KEY, now);
   const [worstSubnet] = subnetBytes.top(1, now);
+  const { total, addresses, busiest, atCap } = socketCap.summary();
+  // Ahead of the "nothing connected" return below, on purpose. The hour's total outlives the
+  // sockets that ran it up, so the one moment this figure matters most — the service over its
+  // ceiling, every socket shed, every new upgrade refused — is exactly the moment there are no
+  // addresses left to report and the old placement fell silent.
+  if (addresses === 0) {
+    // Still nothing to say on a genuinely idle service, which is what the original guard was
+    // for; an hour's total with no sockets left is the case worth a line.
+    if (hourly > 0) {
+      console.log(
+        "WebSocket usage: nothing connected; "
+        + `egress ${mib(hourly)}/h of ${mib(EGRESS_GLOBAL_BYTES_PER_HOUR)}`,
+      );
+    }
+    return;
+  }
   console.log(
     `WebSocket usage: ${total} open across ${addresses} addresses, `
     + `busiest ${busiest}, at cap ${atCap} (max ${MAX_SOCKETS_PER_IP}); `
