@@ -172,17 +172,34 @@ let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
 const MAX_RECONNECT_DELAY = 30000;
 /**
- * Connects that never reached `ready`, since the last one that did.
+ * Connects that did not turn into a lasting session, since the last one that did.
  *
- * A socket that opens and then dies before its subscriptions apply is the expensive kind of
- * failure: the server has already begun streaming a world snapshot each time. Counting them
- * separately from the backoff means a client stuck in that state stops paying for it, while
- * a single dropped connection after hours of play still reconnects immediately.
+ * A socket that opens and then dies is the expensive kind of failure: the server has already
+ * begun streaming a world snapshot each time. Counting them separately from the backoff means
+ * a client stuck in that state stops paying for it, while a single dropped connection after
+ * hours of play still reconnects immediately.
  */
 let failedConnects = 0;
 /** Consecutive failures before the retry delay is floored at `FAILED_CONNECT_DELAY`. */
 const FAILED_CONNECTS_BEFORE_COOLDOWN = 5;
 const FAILED_CONNECT_DELAY = 60_000;
+/**
+ * When the live connection reached `ready`, or 0 if it never did.
+ *
+ * Reaching `ready` used to reset the backoff by itself, which quietly assumed the only way to
+ * die was before that point. A socket the server closes for spending too much dies well after
+ * it, so the reset fired every time and the client sat in a one-second loop re-streaming the
+ * snapshot that got it closed. What the counters want to know is not whether this connection
+ * worked but whether it LASTED, which is what `reconnectPlan` reads this for.
+ */
+let readyAt = 0;
+/**
+ * How long a session has to survive past `ready` before it counts as a real one.
+ *
+ * Matches the server's own egress cooldown. Anything shorter than this and a reconnect is
+ * almost certainly going to end the same way, so it is worth waiting before trying again.
+ */
+const HEALTHY_SESSION_MS = 60_000;
 // Budget for the ENTIRE initial connect, not just the socket handshake: the UI only
 // leaves "connecting..." once the first two subscriptions have applied (see the phase-2
 // onApplied below), so the watchdog has to stay armed until then. A socket that connects
@@ -303,6 +320,10 @@ export function connect() {
     connectTimeoutTimer = null;
   }
   subscriptionReady = false;
+  // Belongs to the connection being replaced, and the paths that rebuild deliberately
+  // (`reconnectWithToken`, `reconnectToResolveIdentity`) come straight here without going
+  // through `scheduleReconnect`, so this is the only place they would otherwise leave it set.
+  readyAt = 0;
   setConnectPhase("connecting");
   const generation = ++connectGeneration;
   const isStale = () => generation !== connectGeneration;
@@ -413,10 +434,11 @@ export function connect() {
                 connectTimeoutTimer = null;
               }
               subscriptionReady = true;
-              // Reaching here is what "connected" means, so this is where the backoff and
-              // the failure count are forgiven. See the note in `onConnect`.
-              reconnectDelay = 1000;
-              failedConnects = 0;
+              // Reaching here is what "connected" means, but it is no longer what forgives
+              // the backoff: a connection that gets this far and then dies seconds later is
+              // the expensive case, not a recovery. `reconnectPlan` decides, on how long the
+              // session went on to last, and this is the timestamp it decides from.
+              readyAt = Date.now();
               setConnectPhase("ready");
               // Start solving in the background now that we know which account this device
               // acts as. Spawning waits on the first solve (see `spawnAsGuest`); by the time
@@ -626,19 +648,64 @@ function checkTokenRejected() {
   });
 }
 
-function scheduleReconnect() {
-  if (reconnectTimer) return;
-  // Every caller is a path that failed to reach `ready`, so this is the one place the
-  // count has to be kept.
-  failedConnects++;
+/** What `reconnectPlan` is given: the counters, and how the connection that just died went. */
+export interface ReconnectState {
+  /** When the dead connection reached `ready`, or 0 if it never did. */
+  readyAt: number;
+  nowMs: number;
+  reconnectDelay: number;
+  failedConnects: number;
+}
+
+/** The next delay, and the counters to carry into the attempt after this one. */
+export interface ReconnectPlan {
+  delay: number;
+  reconnectDelay: number;
+  failedConnects: number;
+}
+
+/**
+ * How long to wait before the next attempt, and what the counters become.
+ *
+ * A session only forgives the backoff if it LASTED. Reaching `ready` used to be enough by
+ * itself, which silently assumed a connection could only die before that point; a socket the
+ * server closes for spending too much dies long after it, so the forgiveness fired on every
+ * cycle and the client sat in a one-second loop re-streaming the snapshot that got it closed.
+ *
+ * Pure, and returning the whole next state rather than just a delay, because the sharp edge
+ * here is that `readyAt` has to be CONSUMED. Left in place it latches: one healthy session
+ * makes every later failure, however long afterwards, read as healthy too, and the backoff
+ * never engages again. The caller clears it; this signature is what makes that testable.
+ *
+ * Never worse than resetting on `ready` did: a connection that never got there is counted
+ * exactly as before, and one that lasted resets exactly as before. Only the short session
+ * that used to reset for free now costs a step.
+ */
+export function reconnectPlan(state: ReconnectState): ReconnectPlan {
+  const lasted = state.readyAt > 0 && state.nowMs - state.readyAt >= HEALTHY_SESSION_MS;
+  const failedConnects = lasted ? 0 : state.failedConnects + 1;
+  const reconnectDelay = lasted ? 1000 : state.reconnectDelay;
   const delay = failedConnects >= FAILED_CONNECTS_BEFORE_COOLDOWN
     ? Math.max(reconnectDelay, FAILED_CONNECT_DELAY)
     : reconnectDelay;
+  return { delay, reconnectDelay, failedConnects };
+}
+
+function scheduleReconnect() {
+  // First, before anything is consumed: several paths report the same failure (the connect
+  // timeout and then `onConnectError`, or `onConnectError` and then `onDisconnect`), and
+  // past this point the plan below would charge for it twice.
+  if (reconnectTimer) return;
+  const plan = reconnectPlan({ readyAt, nowMs: Date.now(), reconnectDelay, failedConnects });
+  // Consumed, not merely read. See `reconnectPlan`.
+  readyAt = 0;
+  failedConnects = plan.failedConnects;
+  reconnectDelay = plan.reconnectDelay;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
     connect();
-  }, delay);
+  }, plan.delay);
 }
 
 // True when the server has created an identity_link aliasing this device to
@@ -690,7 +757,10 @@ function reconnectNow() {
   // network flap, which fires `online` regardless of visibility, would wake every background
   // tab and re-subscribe the world behind it.
   if (hiddenPaused && typeof document !== "undefined" && document.hidden) return;
+  // Same reasoning as `pauseForHiddenTab`: the network coming back, or the player looking at
+  // the tab again, is a fresh start rather than the next step of a retry ladder.
   reconnectDelay = 1000;
+  failedConnects = 0;
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
@@ -784,8 +854,12 @@ function pauseForHiddenTab() {
     connectTimeoutTimer = null;
   }
   // Coming back is not a retry, so it starts from a clean delay rather than inheriting the
-  // backoff of whatever outage happened to be underway when the tab was hidden.
+  // backoff of whatever outage happened to be underway when the tab was hidden. The failure
+  // count goes with it for the same reason: it is no longer zeroed on every `ready`, so
+  // without this a tab hidden during a bad patch carries that patch back with it.
   reconnectDelay = 1000;
+  failedConnects = 0;
+  readyAt = 0;
   try {
     conn?.disconnect();
   } catch {

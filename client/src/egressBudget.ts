@@ -84,8 +84,11 @@ function normalizeGroup(group: string): string {
  * go or no one could ever connect; the refill rate is what bounds the socket from then on.
  */
 export class ByteBudget {
-  private capacity: number;
-  private ratePerMs: number;
+  // Fixed for the life of the socket: every budget is built from the one pair of
+  // `EGRESS_BURST_BYTES` / `EGRESS_RATE_BYTES_PER_SEC` constants, so nothing may raise or
+  // lower a live socket's allowance and `readonly` is what says so.
+  private readonly capacity: number;
+  private readonly ratePerMs: number;
   private tokens: number;
   private updatedAt: number;
 
@@ -94,12 +97,6 @@ export class ByteBudget {
     this.ratePerMs = refillBytesPerSec / 1000;
     this.tokens = burstBytes;
     this.updatedAt = nowMs;
-  }
-
-  /** Bytes currently available. Exposed for the log line that explains a disconnect. */
-  remaining(nowMs: number): number {
-    this.refill(nowMs);
-    return this.tokens;
   }
 
   /**
@@ -116,29 +113,6 @@ export class ByteBudget {
     }
     this.tokens -= bytes;
     return true;
-  }
-
-  /**
-   * Raise the limits on a socket that has since been recognised as a real player.
-   *
-   * A connection is admitted before we know whether its identity has passed the browser
-   * check — the check is looked up asynchronously, and blocking the handshake on it would put
-   * a database round trip in front of every connect. So a socket starts on the low tier and is
-   * promoted when the answer arrives, which means the promotion has to hand over the
-   * difference in burst as well as the new rate: the bootstrap it already paid for came out of
-   * the small allowance, and without the top-up an ordinary player would spend the rest of the
-   * session recovering from having connected.
-   *
-   * Never lowers anything. Demotion would be a second way for a live socket to die, for an
-   * attestation that expired while somebody was playing, which is exactly when a player has
-   * done nothing wrong.
-   */
-  promote(burstBytes: number, refillBytesPerSec: number, nowMs: number): void {
-    this.refill(nowMs);
-    const gained = Math.max(0, burstBytes - this.capacity);
-    this.capacity = Math.max(this.capacity, burstBytes);
-    this.ratePerMs = Math.max(this.ratePerMs, refillBytesPerSec / 1000);
-    this.tokens = Math.min(this.capacity, this.tokens + gained);
   }
 
   private refill(nowMs: number): void {
@@ -221,6 +195,61 @@ export class RollingBytes {
         if (minute < oldest) perMinute.delete(minute);
       }
       if (perMinute.size === 0) this.buckets.delete(key);
+    }
+  }
+}
+
+/**
+ * Keys that are refused for a while, with an expiry each.
+ *
+ * What this exists for: closing a socket for outspending its budget is only useful if the
+ * client does not immediately open another one. It does — the SDK reconnects on a one-second
+ * floor — and each replacement streams a fresh world snapshot before it is killed again. Left
+ * alone that loop runs the socket's own subnet through its hourly ceiling in a couple of
+ * minutes, at which point the proxy has locked every address in that /24 out of the game by
+ * itself, carrier NAT and all. Refusing the reconnect at the upgrade handler instead costs
+ * almost nothing and breaks the loop where it starts.
+ *
+ * Keyed on the single address rather than its subnet, deliberately: a subnet key here would
+ * cause the exact lockout the cooldown is meant to prevent.
+ */
+export class Cooldowns {
+  private readonly until = new Map<string, number>();
+  private readonly durationMs: number;
+
+  constructor(durationMs: number) {
+    this.durationMs = durationMs;
+  }
+
+  /** Start (or restart) `key`'s cooldown. */
+  set(key: string, nowMs: number): void {
+    this.until.set(key, nowMs + this.durationMs);
+  }
+
+  /**
+   * Whether `key` is still cooling down.
+   *
+   * Expired entries are dropped on the way past, so an address that is asked about after its
+   * cooldown ends does not need `prune` to have run first for the answer to be right.
+   */
+  has(key: string, nowMs: number): boolean {
+    const expiry = this.until.get(key);
+    if (expiry === undefined) return false;
+    if (expiry > nowMs) return true;
+    this.until.delete(key);
+    return false;
+  }
+
+  /**
+   * Drop every expired entry.
+   *
+   * `has` already expires the keys it is asked about, but an address that is cooled down and
+   * never comes back is never asked about, so without this the map keeps one entry per address
+   * ever refused. Same leak, and same reason, as `RollingBytes.prune`.
+   */
+  prune(nowMs: number): void {
+    for (const [key, expiry] of this.until) {
+      if (expiry <= nowMs) this.until.delete(key);
     }
   }
 }
