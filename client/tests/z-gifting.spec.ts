@@ -75,7 +75,10 @@ async function logCount(identity: string, logType: string): Promise<number> {
   return rows.length;
 }
 
-test.describe.serial("Giving bodies to a clanmate", () => {
+// Gifting is disabled: `GIFTING_ENABLED` in client/src/gifting.ts and `GIFTING_ENABLED` in
+// server/spacetimedb/src/command.rs are both `false`, so `give_bodies` rejects every call
+// and no Give control renders. Re-enable this suite when those flip back.
+test.describe.skip("Giving bodies to a clanmate", () => {
   let giver: Page;
   let receiver: Page;
   let giverId: string;

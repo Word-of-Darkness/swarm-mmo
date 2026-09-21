@@ -94,7 +94,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>It is marked in amber, with a ring that empties as the hour runs down and the time left written underneath.</p>
 <h2>Taking one</h2>
 <p>A meteorite starts neutral and is captured like any other planet (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). What it costs depends on where it landed: meteorites in the outer half of a galaxy hold <b>${b.neutralProbeRimMin} to ${b.neutralProbeRimMax} probes</b>, and the garrison climbs toward the core, up to <b>${b.neutralProbeCoreMin} to ${b.neutralProbeCoreMax} probes</b> at the centre. Most land in the outer half.</p>
-<p>It has no level and produces <b>no probes</b>, so its garrison only changes when swarms arrive or leave. You cannot upgrade it, you cannot point an <a href="/wiki/automation">automation</a> at it, and you cannot give it to a clanmate, since it would be gone within the hour. Take one by hand.</p>
+<p>It has no level and produces <b>no probes</b>, so its garrison only changes when swarms arrive or leave. You cannot upgrade it, and you cannot point an <a href="/wiki/automation">automation</a> at it, since it would be gone within the hour. Take one by hand.</p>
 <h2>The payout</h2>
 <p>Whoever owns the meteorite when the hour ends gets the credit, and it disappears. One nobody took, or one that fell back to neutral, pays nothing. Probes sitting on it are lost with it, and so are swarms still on their way.</p>
 <p>Meteorites are the steady way to earn credits without buying them, and they work on a guest account. <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a> lists the other free sources.</p>`,
@@ -147,7 +147,6 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <p>Drag from one of your planets onto an empty cell. That raises a <b>neutral</b> base holding ${b.baseNeutralGarrison} super-probes. Raising costs nothing and sends nothing, and the base is not yours: it belongs to nobody until somebody takes it.</p>
 <p>Taking it is an ordinary attack. Send more than its garrison and the remainder becomes your garrison, which at the flat conversion means about <b>${b.baseCaptureProbes} probes</b>. Anyone can do this, including a player who did not raise it, so a base raised within reach of an enemy is a base you may be handing them.</p>
 <p>You can only have one unclaimed base at a time. Take the one you raised, or lose it to somebody else, before raising another.</p>
-<p>An owned base can also be handed to a <a href="/wiki/clans">clanmate</a>, the same way a planet, sun or black hole can.</p>
 <p>While it stands, nothing else is ever placed on its cell: not a planet or sun the galaxy generates, and not a meteorite.</p>
 <h2>Upkeep and energy</h2>
 <p>A base burns <b>its level in super-probes every minute</b> and pays <b>the same number in energy</b>: one super-probe in, one energy out. A level-1 base eats 1 and pays 1; a level-${b.maxPlanetLevel} base eats ${b.maxPlanetLevel} and pays ${b.maxPlanetLevel}.</p>
@@ -309,7 +308,6 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     heading: "Clans",
     body: `
 <p>Start a clan from the clan panel, or accept an invite from another player. Founding or joining a clan needs a verified email; a guest account cannot. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.</p>
-<p>You can hand any planet, sun, black hole or base you own to a clanmate. It changes hands at once and keeps its probes and level; any automation on it is cleared, and only they can give it back. Meteorites cannot be given away.</p>
 <p>Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that. A clan takes a galaxy much faster than a solo player, and a contested galaxy is hard to take any other way.</p>
 <p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes to every member who holds a sun in that galaxy, and to the member who owned the black hole. A member who holds nothing there gains nothing, so it is worth each member taking a sun of their own rather than letting one of them hold all of them.</p>`,
     related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -331,7 +329,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 </ul>
 <p>The top-center readout shows how many are selected, and <b>Clear</b> empties the selection; clicking empty space or pressing <b>Escape</b> does the same. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
 <p>Click a planet or a sun to attack it from <b>all</b> selected planets or suns at once. The percentage you pick is sent from each one. Holding SPACE sets <b>attack automation</b> for the whole group instead. The selection stays after you send, so you can pick the next target and attack again right away.</p>
-<p>The readout's buttons act on the whole selection. For planets: <b>Upgrade</b> raises the level of each one that can afford it, and <b>Auto</b> toggles upgrade automation. <b>NoAuto</b> clears the attack automations of selected planets or the relays of selected suns. <b>Give</b> hands the selection, whichever kind it holds, to a <a href="/wiki/clans">clanmate</a>. Only one kind is selected at a time; selecting a planet, sun or black hole clears the other two.</p>
+<p>The readout's buttons act on the whole selection. For planets: <b>Upgrade</b> raises the level of each one that can afford it, and <b>Auto</b> toggles upgrade automation. <b>NoAuto</b> clears the attack automations of selected planets or the relays of selected suns. Only one kind is selected at a time; selecting a planet, sun or black hole clears the other two.</p>
 <h2>Zoom levels</h2>
 <p>Zooming out drops detail in three steps. Planets and suns become squares and the map buttons appear. Further out, only suns, black holes and meteorites are drawn, so a galaxy reads as a cluster of dots. Furthest out, a galaxy is a single disk in the colour of whoever holds its black hole, grey if it is still neutral. A collapsed galaxy leaves an empty patch of grid. The black hole's countdown moves to the middle of the disk.</p>
 <h2>Holding a galaxy</h2>
@@ -369,7 +367,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Upgrade automation</h2>
 <p>A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a meteorite, which can never be upgraded. A planet on Auto can be topped up to its next level in one drag with <b>C</b> held, and the upgrade fires on arrival rather than waiting for the planet to produce the rest.</p>
 <p>Auto switches itself off once a planet reaches level ${b.maxPlanetLevel}: there is nothing left to buy.</p>
-<p>Automation is cleared when a body changes hands, whether it was conquered or given to a <a href="/wiki/clans">clanmate</a>. The new owner sets their own.</p>
+<p>Automation is cleared when a body is conquered. The new owner sets their own.</p>
 <h2>Action bursts are throttled</h2>
 <p>The server limits how many actions one account may fire in quick succession. Playing normally never reaches the limit; scripted traffic does. Trip it and actions are refused for a few seconds, with a countdown at the bottom of the map.</p>
 <p>Selecting a group and acting on it counts as one action, not one per body, so a box-select over a hundred planets costs the same as a single click. Automations cost nothing at all.</p>
@@ -404,16 +402,16 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Send dial: 1-9, 0</td><td>Send 10%-90%, or all of it</td></tr>
 <tr><td>Send dial: C</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, or on a planet of your own, exactly enough for its next level</td></tr>
 <tr><td>Send dial: Enter</td><td>Send the amount the dial is set to</td></tr>
-<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / give / select), or the group send target with a selection live</td></tr>
-<tr><td>Click own base</td><td>Base menu (upgrade / give / select)</td></tr>
+<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select), or the group send target with a selection live</td></tr>
+<tr><td>Click own base</td><td>Base menu (upgrade / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
 <tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>
 <tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
 <tr><td>Ctrl / Cmd + drag</td><td>Box-select without switching the mode on</td></tr>
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (${b.megaProbeCost} super-probes = 1 megaprobe)</td></tr>
-<tr><td>Click own sun</td><td>Sun menu (give / select), or the group send target with a selection live</td></tr>
-<tr><td>Click own black hole</td><td>Black hole menu (give / select, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
+<tr><td>Click own sun</td><td>Sun menu (select), or the group send target with a selection live</td></tr>
+<tr><td>Click own black hole</td><td>Black hole menu (select, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
 <tr><td>Escape</td><td>Close the open menu; again to clear the selection</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
 <tr><td>Scroll / + / - / zoom buttons</td><td>Zoom in / out</td></tr>

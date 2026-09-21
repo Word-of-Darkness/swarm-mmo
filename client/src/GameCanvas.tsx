@@ -101,7 +101,7 @@ import { getAnimation } from "./animations";
 import { serverNow, sampleFromEvent } from "./serverClock";
 import ConfirmDialog from "./ConfirmDialog";
 import GiveBodyDialog from "./GiveBodyDialog";
-import { giftKind } from "./gifting";
+import { canGive, giftKind } from "./gifting";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import {
   ATTACK,
@@ -6033,7 +6033,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks("planet", selectedPlanetIds)}
                 />
-                {hasClanmates && (
+                {canGive({ isMine: true, hasClanmates }) && (
                   <IconButton
                     icon={<Gift size={18} />}
                     label={t("rim.give")}
@@ -6052,7 +6052,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   title={t("select.removeAutoAttacks")}
                   onClick={() => handleRemoveAutoAttacks("sun", selectedSunIds)}
                 />
-                {hasClanmates && (
+                {canGive({ isMine: true, hasClanmates }) && (
                   <IconButton
                     icon={<Gift size={18} />}
                     label={t("rim.give")}
@@ -6064,7 +6064,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             )}
             {/* A black hole neither launches nor upgrades, so Give is the only group action
                 it has. It relays nothing of its own to clear either. */}
-            {selectedBlackHoleCount > 0 && hasClanmates && (
+            {selectedBlackHoleCount > 0 && canGive({ isMine: true, hasClanmates }) && (
               <IconButton
                 icon={<Gift size={18} />}
                 label={t("rim.give")}
@@ -6075,7 +6075,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             {/* A base neither launches nor carries automation, so Give is the only group
                 action here too, and only for the bodies the caller actually owns: the
                 Command Center's base subject can select bases belonging to anyone. */}
-            {selectedBaseCount > 0 && hasClanmates && ownedSelectedBaseIds.length > 0 && (
+            {selectedBaseCount > 0 && canGive({ isMine: true, hasClanmates }) && ownedSelectedBaseIds.length > 0 && (
               <IconButton
                 icon={<Gift size={18} />}
                 label={t("rim.give")}

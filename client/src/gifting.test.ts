@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { GIFT_KIND_BASE, GIFT_KIND_BLACK_HOLE, GIFT_KIND_PLANET, GIFT_KIND_SUN } from "./balance.generated";
-import { canGive, giftKind } from "./gifting";
+import { canGive, GIFTING_ENABLED, giftKind } from "./gifting";
 
 describe("giftKind", () => {
   it("maps every giftable body kind to its wire byte", () => {
@@ -29,8 +29,15 @@ describe("giftKind", () => {
 describe("canGive", () => {
   const ok = { isMine: true, hasClanmates: true };
 
-  it("allows an owned body when the player has clanmates", () => {
-    expect(canGive(ok)).toBe(true);
+  it("is switched off, matching the server's own GIFTING_ENABLED", () => {
+    expect(GIFTING_ENABLED).toBe(false);
+  });
+
+  it("offers nothing while the mechanic is disabled, even to a clanmate", () => {
+    // The one case that would pass every other branch. Flipping `GIFTING_ENABLED` back
+    // is what this assertion exists to catch: it must flip on both sides at once, or the
+    // ring offers a Give the reducer refuses.
+    expect(canGive(ok)).toBe(false);
   });
 
   it("refuses a body the player does not own", () => {

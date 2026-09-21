@@ -9,6 +9,14 @@ import { GIFT_KIND_BASE, GIFT_KIND_BLACK_HOLE, GIFT_KIND_PLANET, GIFT_KIND_SUN }
 import type { BodyKind } from "./targeting";
 
 /**
+ * Master switch for the whole mechanic. Server-side, `give_bodies` rejects every call
+ * regardless of this constant; this just keeps the client from offering a control that
+ * would fail. Flip back to `true` (and the matching `GIFTING_ENABLED` in `command.rs`)
+ * to bring gifting back.
+ */
+export const GIFTING_ENABLED = false;
+
+/**
  * The `kind` byte `give_bodies` takes. Kept beside the gate rather than in
  * `launchSpec.ts`: that file is about (source, target) pairings for a launch, and a gift
  * has no target body.
@@ -34,6 +42,10 @@ export function giftKind(kind: BodyKind): number {
 /**
  * Whether the Give control should appear at all for this body.
  *
+ * The single gate every Give control goes through, the radial menus and the selection
+ * toolbar alike, which is why `GIFTING_ENABLED` is folded in here rather than repeated at
+ * each call site.
+ *
  * Mirrors the server's `gift_eligibility` for the one fact the client can know before a
  * recipient is picked: you must own the body. Whether the
  * recipient is a live clanmate is decided when one is chosen — `hasClanmates` only says
@@ -46,5 +58,5 @@ export function canGive({
   isMine: boolean;
   hasClanmates: boolean;
 }): boolean {
-  return isMine && hasClanmates;
+  return GIFTING_ENABLED && isMine && hasClanmates;
 }
