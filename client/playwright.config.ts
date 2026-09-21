@@ -34,7 +34,10 @@ export default defineConfig({
       // `testMatch` admits `*.test.ts` as well as `*.spec.ts`, so without this it collects
       // those files, fails on vitest's `describe` and takes the whole run down before a
       // single spec executes — the same collection-time failure `repro/**` is excluded for.
-      testIgnore: [/(?:mobile|ios)-.*\.spec\.ts/, "repro/**", "helpers/**"],
+      // `server/**` holds node-level vitest tests that drive the Express process directly
+      // (`vite.config.ts` runs `tests/server/**/*.test.ts`), and is excluded for exactly the
+      // reason `helpers/**` is: Playwright would collect them and fail on `describe`.
+      testIgnore: [/(?:mobile|ios)-.*\.spec\.ts/, "repro/**", "helpers/**", "server/**"],
     },
     {
       // A phone with `hasTouch`, so `page.touchscreen` fires real touch events. Without a

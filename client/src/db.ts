@@ -171,6 +171,18 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let connectTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = 1000; // start at 1s, exponential backoff
 const MAX_RECONNECT_DELAY = 30000;
+/**
+ * Connects that never reached `ready`, since the last one that did.
+ *
+ * A socket that opens and then dies before its subscriptions apply is the expensive kind of
+ * failure: the server has already begun streaming a world snapshot each time. Counting them
+ * separately from the backoff means a client stuck in that state stops paying for it, while
+ * a single dropped connection after hours of play still reconnects immediately.
+ */
+let failedConnects = 0;
+/** Consecutive failures before the retry delay is floored at `FAILED_CONNECT_DELAY`. */
+const FAILED_CONNECTS_BEFORE_COOLDOWN = 5;
+const FAILED_CONNECT_DELAY = 60_000;
 // Budget for the ENTIRE initial connect, not just the socket handshake: the UI only
 // leaves "connecting..." once the first two subscriptions have applied (see the phase-2
 // onApplied below), so the watchdog has to stay armed until then. A socket that connects
@@ -356,7 +368,12 @@ export function connect() {
       exposeIdentitiesForTests();
       localStorage.setItem(TOKEN_KEY, newToken);
       setConnectPhase("identity");
-      reconnectDelay = 1000; // reset backoff on successful connect
+      // NOT the place to reset the backoff: an open socket is not a working one. A
+      // connection that dies before its subscriptions apply would reset the delay on every
+      // attempt and retry forever at the floor, which is exactly what one client did for
+      // 7.5 minutes — 207 connections, each paying for a fresh world snapshot. The reset
+      // lives in the phase-2 `onApplied` below, the first point at which the client is
+      // usable.
       tokenRetryCount = 0; // reset token retry counter
       // Every subscription belonged to the old connection and is already gone, so forget
       // them rather than unsubscribing: the viewport re-subscribes on its next update,
@@ -396,6 +413,10 @@ export function connect() {
                 connectTimeoutTimer = null;
               }
               subscriptionReady = true;
+              // Reaching here is what "connected" means, so this is where the backoff and
+              // the failure count are forgiven. See the note in `onConnect`.
+              reconnectDelay = 1000;
+              failedConnects = 0;
               setConnectPhase("ready");
               // Start solving in the background now that we know which account this device
               // acts as. Spawning waits on the first solve (see `spawnAsGuest`); by the time
@@ -607,11 +628,17 @@ function checkTokenRejected() {
 
 function scheduleReconnect() {
   if (reconnectTimer) return;
+  // Every caller is a path that failed to reach `ready`, so this is the one place the
+  // count has to be kept.
+  failedConnects++;
+  const delay = failedConnects >= FAILED_CONNECTS_BEFORE_COOLDOWN
+    ? Math.max(reconnectDelay, FAILED_CONNECT_DELAY)
+    : reconnectDelay;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
     connect();
-  }, reconnectDelay);
+  }, delay);
 }
 
 // True when the server has created an identity_link aliasing this device to
@@ -1450,7 +1477,12 @@ export function updateChunkSubscriptions(
   zoom: number,
   includeSwarms: boolean,
 ) {
-  if (!conn) return;
+  // `subscriptionReady` as well as a live connection: the viewport is by far the largest
+  // thing a client asks for, and asking for it on a socket whose own bootstrap has not
+  // applied yet means paying for a region on a connection that may never become usable.
+  // Safe to skip rather than defer because the render loop calls this every 500ms, so the
+  // first call after the connection is ready puts the tiles up.
+  if (!conn || !subscriptionReady) return;
 
   // Galaxy-disk view: every galaxy is one filled disk, drawn from `galaxy` and `black_hole`,
   // which are globally subscribed. Nothing else is on screen, so nothing else needs to be

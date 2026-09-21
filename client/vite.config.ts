@@ -35,7 +35,13 @@ const analytics = (): Plugin => ({
 export default defineConfig({
   plugins: [react(), analytics()],
   test: {
-    include: ['src/**/*.test.ts', 'tests/helpers/**/*.test.ts'],
+    // `tests/server/**` holds node-level tests that drive the Express process itself. They
+    // live here rather than under Playwright because they speak raw TCP to the proxy and
+    // never open a browser; see the matching `testIgnore` in playwright.config.ts.
+    include: ['src/**/*.test.ts', 'tests/helpers/**/*.test.ts', 'tests/server/**/*.test.ts'],
+    // The proxy test spawns a server and waits for a real sweep, which is past vitest's 5s
+    // default. Only that file needs it, but a per-file timeout cannot be set from here.
+    testTimeout: 30_000,
   },
   server: {
     proxy: {

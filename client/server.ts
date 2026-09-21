@@ -28,6 +28,7 @@ import httpProxy from "http-proxy";
 import { createServer } from "http";
 import type { Socket } from "net";
 import { SocketCap, clientAddress } from "./src/socketCap.js";
+import { ByteBudget, RollingBytes, subnetKey } from "./src/egressBudget.js";
 import Stripe from "stripe";
 import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -2163,6 +2164,163 @@ const SOCKET_USAGE_LOG_MS = 5 * 60_000;
  */
 const socketCap = new SocketCap(MAX_SOCKETS_PER_IP);
 
+// ── Egress accounting ─────────────────────────────────────────────────────────
+//
+// The socket cap bounds how many connections one address may hold. It bounds nothing about
+// what they cost: a single connection may subscribe to any query the module exposes, and
+// re-subscribe as often as it likes, without issuing a second request. None of that is
+// visible from outside — Railway's HTTP log records one line per socket and carries no byte
+// counts — so over one weekend ~340 GB left through a handful of sockets held by pools of
+// neighbouring addresses, and nothing here could say which ones.
+//
+// So this counts what we actually send, which is the thing being billed, and stops a socket
+// that spends more than a player plausibly could. `socket.bytesWritten` is a cumulative
+// counter on the socket we hand to the proxy, so a periodic sweep of deltas needs no
+// knowledge of the WebSocket framing and works the same whether the client asked for
+// compressed frames or not.
+
+/** Burst allowance per socket. Has to cover one connect: a client is sent a snapshot of
+ *  everything it subscribes to before anything else, and ~2 MB is normal. */
+const EGRESS_BURST_BYTES = Math.max(1, Number(process.env.EGRESS_BURST_MB) || 16) * 1024 * 1024;
+
+/** Sustained allowance per socket once the burst is spent. 64 KB/s is ~5x what the busiest
+ *  real socket averaged over the calm week before the abuse. */
+const EGRESS_RATE_BYTES_PER_SEC = Math.max(1, Number(process.env.EGRESS_RATE_KBPS) || 64) * 1024;
+
+/** Hourly ceiling for one /24 or /64. Grouped rather than per-address because the pools that
+ *  did this were neighbours inside one /24; see `subnetKey`. */
+const EGRESS_SUBNET_BYTES_PER_HOUR =
+  (Number(process.env.EGRESS_SUBNET_GB_PER_HOUR) || 0.75) * 1024 * 1024 * 1024;
+
+/** Hourly ceiling for the whole service, and so the real bound on the bill. The calm
+ *  baseline is ~0.55 GB/h, the abuse ran at ~8 GB/h. */
+const EGRESS_GLOBAL_BYTES_PER_HOUR =
+  (Number(process.env.EGRESS_GLOBAL_GB_PER_HOUR) || 2.5) * 1024 * 1024 * 1024;
+
+/**
+ * Whether an exhausted budget actually closes anything.
+ *
+ * On by default — an unenforced limit does not bound a bill. It exists so that a threshold
+ * which turns out to be too tight can be defused with a variable change instead of a deploy,
+ * while still logging everything it would have done.
+ */
+const EGRESS_ENFORCE = (process.env.EGRESS_ENFORCE ?? "1") !== "0";
+
+/** Subnets refused outright, comma-separated (e.g. "79.127.178.0/24"). Empty by default:
+ *  Railway's edge rules are the better place to drop a range, since traffic blocked there
+ *  never reaches this process at all. This is the escape hatch for when they are not. */
+const BLOCKED_SUBNETS = new Set(
+  (process.env.BLOCKED_SUBNETS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+);
+
+/** How often deltas are collected. Short enough that a flood is cut off in seconds, long
+ *  enough that the sweep itself is free. Configurable so the proxy test can drive a whole
+ *  overspend in under a second rather than sitting through real sweeps. */
+const EGRESS_SWEEP_MS = Math.max(50, Number(process.env.EGRESS_SWEEP_MS) || 5_000);
+
+/** The window the subnet and global ceilings are measured over. */
+const EGRESS_WINDOW_MINUTES = 60;
+
+/** The single key the whole service's traffic is counted under. Not a possible subnet key. */
+const GLOBAL_KEY = "*";
+
+interface LiveSocket {
+  readonly id: string;
+  readonly socket: Socket;
+  readonly address: string;
+  readonly subnet: string;
+  readonly startedAt: number;
+  /** Last reading of `socket.bytesWritten`, i.e. the socket's lifetime total. */
+  bytesWritten: number;
+  readonly budget: ByteBudget;
+}
+
+const liveSockets = new Set<LiveSocket>();
+/** Per-socket totals over the window, so shedding can pick the socket that is actually
+ *  costing money rather than the one that has merely been connected longest. */
+const socketBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
+const subnetBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
+const globalBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
+let nextSocketId = 0;
+
+/** Whether this subnet has already spent its hour's worth. Survives the socket that spent
+ *  it, which is what stops a client reconnecting for a fresh per-socket burst. */
+function subnetOverBudget(subnet: string, nowMs: number): boolean {
+  return subnetBytes.bytesInWindow(subnet, nowMs) > EGRESS_SUBNET_BYTES_PER_HOUR;
+}
+
+function globalOverBudget(nowMs: number): boolean {
+  return globalBytes.bytesInWindow(GLOBAL_KEY, nowMs) > EGRESS_GLOBAL_BYTES_PER_HOUR;
+}
+
+function mib(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+/** Close a socket that has outspent its allowance, naming which allowance in the log. */
+function closeForEgress(live: LiveSocket, reason: string): void {
+  console.warn(
+    `Egress: closing ${live.address} after ${mib(live.bytesWritten)} `
+    + `in ${Math.round((Date.now() - live.startedAt) / 1000)}s (${reason})`,
+  );
+  live.socket.destroy();
+}
+
+/**
+ * Collect what every live socket has sent since the last pass and charge it.
+ *
+ * Deltas rather than absolute totals because a socket's allowance refills over time: what
+ * matters is the rate, and the rate is only visible between two readings.
+ */
+function sweepEgress(): void {
+  const now = Date.now();
+
+  for (const live of liveSockets) {
+    const written = live.socket.bytesWritten;
+    const delta = written - live.bytesWritten;
+    if (delta <= 0) continue;
+    live.bytesWritten = written;
+
+    socketBytes.add(live.id, delta, now);
+    subnetBytes.add(live.subnet, delta, now);
+    globalBytes.add(GLOBAL_KEY, delta, now);
+
+    if (!live.budget.charge(delta, now) && EGRESS_ENFORCE) {
+      closeForEgress(live, "socket budget");
+    }
+  }
+
+  // Over the service-wide ceiling, close the single biggest talker and let the next sweep
+  // judge again. One at a time rather than everything at once: the ceiling is an hourly
+  // figure, so a burst that crosses it does not mean every live socket is at fault, and
+  // disconnecting a room full of players to punish one of them is its own outage.
+  //
+  // Only a socket that has itself spent at least a full burst is eligible. The window
+  // remembers bytes sent by sockets that have since closed, so without that floor a service
+  // pushed over the line by traffic that has already ended would sit here killing whichever
+  // idle player happened to rank highest, once per sweep, for the rest of the hour. New
+  // connections are refused in the upgrade handler either way, which is the part that
+  // actually brings the total down.
+  if (EGRESS_ENFORCE && globalOverBudget(now)) {
+    let worst: LiveSocket | null = null;
+    let worstBytes = EGRESS_BURST_BYTES;
+    for (const live of liveSockets) {
+      const bytes = socketBytes.bytesInWindow(live.id, now);
+      if (bytes >= worstBytes) {
+        worst = live;
+        worstBytes = bytes;
+      }
+    }
+    if (worst) closeForEgress(worst, "global budget");
+  }
+
+  socketBytes.prune(now);
+  subnetBytes.prune(now);
+  globalBytes.prune(now);
+}
+
+setInterval(sweepEgress, EGRESS_SWEEP_MS).unref();
+
 // WebSocket proxy — only allow safe SpacetimeDB routes
 const proxy = httpProxy.createProxyServer({
   ws: true,
@@ -2191,8 +2349,27 @@ proxy.on("proxyReqWs", (_proxyReq, _req, socket) => {
   socket.setKeepAlive(true, 30000);
 });
 
+/**
+ * Rate limit on minting connection credentials.
+ *
+ * This is the entry point to the game socket and was the one unmetered door in the building:
+ * a fresh token costs a caller one request and buys a connection that can subscribe to
+ * anything. Its own limiter rather than `apiLimiter` for the reason that one documents — a
+ * shared bucket would let a reconnect loop starve the routes that actually need it.
+ *
+ * 60 a minute is far above a player: the SDK fetches one per connect, and a tab that
+ * reconnected that often would be broken in ways this limit is not the fix for.
+ */
+const identityLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many requests. Try again later." },
+});
+
 // Proxy allowed SpacetimeDB HTTP routes (identity endpoint required by TS SDK)
-app.all("/v1/identity/{*splat}", (req, res) => {
+app.all("/v1/identity/{*splat}", identityLimiter, (req, res) => {
   proxy.web(req, res, { target: SPACETIMEDB_INTERNAL_URL });
 });
 
@@ -2231,6 +2408,28 @@ server.on("upgrade", (req, socket: Socket, head) => {
   // connection rather than the connection itself.
   if (isSubscribe) {
     const ip = clientAddress(req.headers["x-forwarded-for"], socket.remoteAddress);
+    const subnet = subnetKey(ip);
+    const now = Date.now();
+
+    if (BLOCKED_SUBNETS.has(subnet)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    // Refused for spending, not for connecting. Both counters outlive the sockets that ran
+    // them up, so a client that exhausts one connection and immediately opens another is
+    // still refused — which is the hole a per-address socket count cannot close, because
+    // the address is the part that is cheap to change.
+    const subnetSpent = subnetOverBudget(subnet, now);
+    if (EGRESS_ENFORCE && (subnetSpent || globalOverBudget(now))) {
+      const scope = subnetSpent ? subnet : "service";
+      console.warn(`Egress: refused ${ip}, ${scope} over its hourly budget`);
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
     const release = socketCap.take(ip);
     if (!release) {
       console.warn(
@@ -2244,10 +2443,36 @@ server.on("upgrade", (req, socket: Socket, head) => {
       socket.destroy();
       return;
     }
+
+    const live: LiveSocket = {
+      id: `s${nextSocketId++}`,
+      socket,
+      address: ip,
+      subnet,
+      startedAt: now,
+      bytesWritten: socket.bytesWritten,
+      budget: new ByteBudget(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, now),
+    };
+    liveSockets.add(live);
+
+    // One line per socket, because until now nothing recorded what a connection cost and
+    // every threshold here is a guess without it. The subnet rather than the address: the
+    // full address is already logged when a socket is refused or closed for spending, and
+    // an ordinary disconnect does not need to name a player to be useful.
+    const finish = () => {
+      if (!liveSockets.delete(live)) return;
+      console.log(
+        `Egress: socket closed ${live.subnet} ${mib(socket.bytesWritten)} `
+        + `in ${Math.round((Date.now() - live.startedAt) / 1000)}s`,
+      );
+      release();
+    };
+
     // Both events fire for the same socket; `release` is idempotent, which is what keeps
-    // the count from drifting below what is really open.
-    socket.on("close", release);
-    socket.on("error", release);
+    // the count from drifting below what is really open, and the `delete` guard above gives
+    // the log line the same property.
+    socket.on("close", finish);
+    socket.on("error", finish);
   }
 
   socket.setKeepAlive(true, 30000);
@@ -2261,9 +2486,14 @@ server.on("upgrade", (req, socket: Socket, head) => {
 setInterval(() => {
   const { total, addresses, busiest, atCap } = socketCap.summary();
   if (addresses === 0) return;
+  const now = Date.now();
+  const hourly = globalBytes.bytesInWindow(GLOBAL_KEY, now);
+  const [worstSubnet] = subnetBytes.top(1, now);
   console.log(
     `WebSocket usage: ${total} open across ${addresses} addresses, `
-    + `busiest ${busiest}, at cap ${atCap} (max ${MAX_SOCKETS_PER_IP})`,
+    + `busiest ${busiest}, at cap ${atCap} (max ${MAX_SOCKETS_PER_IP}); `
+    + `egress ${mib(hourly)}/h of ${mib(EGRESS_GLOBAL_BYTES_PER_HOUR)}`
+    + (worstSubnet ? `, busiest subnet ${worstSubnet.key} at ${mib(worstSubnet.bytes)}` : ""),
   );
 }, SOCKET_USAGE_LOG_MS).unref();
 
