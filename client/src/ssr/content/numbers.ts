@@ -31,6 +31,7 @@ import {
   tieredThresholdFloor,
   MAX_LEVEL,
   MAX_LOGS_PER_PLAYER,
+  MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER,
   MAX_UPGRADE_LEVEL,
   fullDiskLifetimeDays,
   MEGAPROBE_COST,
@@ -323,6 +324,8 @@ export function balance(locale: Locale) {
 
     /** Log rows kept per player before the oldest are pruned. */
     logsKept: n(MAX_LOGS_PER_PLAYER),
+    /** Devices one account may have registered for push notifications at once. */
+    pushDevices: n(MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER),
   };
 }
 

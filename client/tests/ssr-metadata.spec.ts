@@ -19,6 +19,7 @@ import {
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   MAX_LEVEL,
   MAX_LOGS_PER_PLAYER,
+  MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER,
   upgradeCost,
 } from "../src/constants";
 
@@ -283,6 +284,7 @@ test.describe("Wiki and code agree on the numbers", () => {
       expect(b.meteoriteSpawnMinutes).toBe(String(METEORITE_SPAWN_INTERVAL_MS / 60_000));
       expect(b.maxPlanetLevel).toBe(String(MAX_LEVEL));
       expect(b.logsKept).toBe(String(MAX_LOGS_PER_PLAYER));
+      expect(b.pushDevices).toBe(String(MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER));
       expect(b.upgradeToLevel2).toBe(upgradeCost(1).toLocaleString(bcp47(locale)));
       expect(b.referralQualifyEnergy).toBe(
         REFERRAL_QUALIFY_TOTAL_ENERGY.toLocaleString(bcp47(locale)),
@@ -301,7 +303,7 @@ test.describe("Wiki and code agree on the numbers", () => {
 
       await quotes({ kind: "wiki-article", page: "black-holes" }, [b.collapseThreshold]);
       await quotes({ kind: "wiki-article", page: "meteorites" }, [b.meteoriteSpawnMinutes]);
-      await quotes({ kind: "wiki-article", page: "notifications" }, [b.logsKept]);
+      await quotes({ kind: "wiki-article", page: "notifications" }, [b.logsKept, b.pushDevices]);
       // The border toll falls with age rather than one bold figure, so what every locale
       // has to carry is the table of it. The rows are `<td>` cells the prose builds from
       // `b.borderToll`, which `borderToll.parity.test.ts` pins against the server's formula.

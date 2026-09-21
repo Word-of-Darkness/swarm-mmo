@@ -467,7 +467,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <p>Jede Gruppe hat einen Schalter, der alles darin auf einmal stummschaltet oder zurückholt. Öffne eine Gruppe, um ihre Einträge einzeln zu setzen.</p>
 <p>Stummschalten hält den Vorfall davon ab, überhaupt festgehalten zu werden, es kommt also nichts in der Liste an und es wird nichts verschickt. Bereits gespeicherte Einträge kommen zurück, wenn du die Art wieder einschaltest; was in der Zwischenzeit passiert ist, ist weg.</p>
 <h2>Push-Benachrichtigungen</h2>
-<p>Unter den Abonnements sitzt ein Schalter für <b>Push-Benachrichtigungen</b>, in Browsern, die sie unterstützen. Ist er an, kommt jeder festgehaltene Vorfall auch als Benachrichtigung auf diesem Gerät an. Das gilt pro Gerät, auf dem Handy einschalten lässt den Desktop also, wie er war, und eine stummgeschaltete Art schickt nichts.</p>`,
+<p>Unter den Abonnements sitzt ein Schalter für <b>Push-Benachrichtigungen</b>, in Browsern, die sie unterstützen. Ist er an, kommt jeder festgehaltene Vorfall auch als Benachrichtigung auf diesem Gerät an. Das gilt pro Gerät, auf dem Handy einschalten lässt den Desktop also, wie er war, und eine stummgeschaltete Art schickt nichts. Bis zu <b>${b.pushDevices}</b> Geräte können gleichzeitig angemeldet sein; schaltest du darüber hinaus eines ein, hört das am längsten angemeldete auf, Benachrichtigungen zu bekommen.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
     },
     {

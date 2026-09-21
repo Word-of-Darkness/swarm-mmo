@@ -280,6 +280,11 @@ async function globalSetup() {
       VAPID_PUBLIC_KEY: E2E_VAPID_PUBLIC_KEY,
       VAPID_PRIVATE_KEY: E2E_VAPID_PRIVATE_KEY,
       VAPID_SUBJECT: "mailto:e2e@test.swarm.game",
+      // Every spec in the suite calls /api from 127.0.0.1, so they all share one bucket
+      // that no real player shares. At the production 30/min the specs starve each other
+      // and fail as 429s that look like logic bugs. Raised only here; production is
+      // unchanged, and the limiter is still in the path so a route cannot lose it.
+      API_RATE_LIMIT_PER_MIN: "1000",
     },
   });
   expressProcess.stdout?.on("data", (d) => process.stdout.write(`[express] ${d}`));

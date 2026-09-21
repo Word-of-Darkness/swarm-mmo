@@ -204,12 +204,20 @@ pub const COMMAND_SCHEDULE_MAX_MINUTES: u32 = 1440;
 
 // ── social ────────────────────────────────────────────────────────────────
 //
-// Log retention, chat length and clan size.
+// Log retention, chat length, clan size and push device caps.
 
 pub const MAX_LOGS_PER_PLAYER: usize = 50;
 pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
 pub const MAX_CLAN_NAME_LENGTH: usize = 20;
 pub const MAX_CLAN_MEMBERS: usize = 10;
+/// Devices one account may have registered for push at once. Registering past this evicts the
+/// account's oldest. Enforced in register_push_subscription, because the Express cache is
+/// rebuilt from the table and a cap held only there would be erased by the next refresh.
+pub const MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER: usize = 10;
+/// Longest push-service endpoint accepted, in ASCII characters. The longest real ones are WNS
+/// channel URIs at roughly 500; FCM is ~200, Mozilla ~260, Apple ~380. Double the worst
+/// observed, and a hundredth of the 100 kB JSON body limit.
+pub const MAX_PUSH_ENDPOINT_LENGTH: usize = 1024;
 
 // ── scheduleStatus ────────────────────────────────────────────────────────
 //

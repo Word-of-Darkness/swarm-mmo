@@ -470,7 +470,7 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 <p>Chaque groupe a un interrupteur qui coupe ou rétablit tout son contenu d'un coup. Ouvrez un groupe pour régler ses entrées une par une.</p>
 <p>Couper un type empêche l'événement d'être enregistré du tout, donc rien n'arrive dans le panneau et rien n'est envoyé. Les entrées déjà enregistrées reviennent quand vous réactivez le type ; ce qui s'est passé pendant qu'il était coupé a disparu.</p>
 <h2>Notifications push</h2>
-<p>Sous les abonnements se trouve un interrupteur <b>Notifications push</b>, sur les navigateurs qui les prennent en charge. Activé, chaque événement enregistré arrive aussi comme notification sur cet appareil. C'est réglé par appareil, donc l'activer sur votre téléphone laisse votre ordinateur inchangé, et un type coupé n'envoie rien.</p>`,
+<p>Sous les abonnements se trouve un interrupteur <b>Notifications push</b>, sur les navigateurs qui les prennent en charge. Activé, chaque événement enregistré arrive aussi comme notification sur cet appareil. C'est réglé par appareil, donc l'activer sur votre téléphone laisse votre ordinateur inchangé, et un type coupé n'envoie rien. Jusqu'à <b>${b.pushDevices}</b> appareils peuvent être enregistrés à la fois ; au-delà, celui que vous avez activé il y a le plus longtemps cesse de recevoir des notifications.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
     },
     {

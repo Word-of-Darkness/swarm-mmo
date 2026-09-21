@@ -381,6 +381,8 @@ async function restartExpress(pids: { express?: number; [k: string]: unknown }, 
       VAPID_PUBLIC_KEY: E2E_VAPID_PUBLIC_KEY,
       VAPID_PRIVATE_KEY: E2E_VAPID_PRIVATE_KEY,
       VAPID_SUBJECT: "mailto:e2e@test.swarm.game",
+      // Must match global-setup.ts; see the note there for why the suite needs it raised.
+      API_RATE_LIMIT_PER_MIN: "1000",
     },
   });
   expressProcess.unref();

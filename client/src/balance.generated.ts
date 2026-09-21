@@ -320,7 +320,7 @@ export const SCHEDULE_MAX_MINUTES: number = 1440;
 
 // ── social ─────────────────────────────────────────────────────────────────────
 
-/** Log retention, chat length and clan size. */
+/** Log retention, chat length, clan size and push device caps. */
 
 export const MAX_LOGS_PER_PLAYER: number = 50;
 
@@ -329,6 +329,20 @@ export const MAX_CHAT_MESSAGE_LENGTH: number = 200;
 export const MAX_CLAN_NAME_LENGTH: number = 20;
 
 export const MAX_CLAN_MEMBERS: number = 10;
+
+/**
+ * Devices one account may have registered for push at once. Registering past this evicts the
+ * account's oldest. Enforced in register_push_subscription, because the Express cache is
+ * rebuilt from the table and a cap held only there would be erased by the next refresh.
+ */
+export const MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER: number = 10;
+
+/**
+ * Longest push-service endpoint accepted, in ASCII characters. The longest real ones are WNS
+ * channel URIs at roughly 500; FCM is ~200, Mozilla ~260, Apple ~380. Double the worst
+ * observed, and a hundredth of the 100 kB JSON body limit.
+ */
+export const MAX_PUSH_ENDPOINT_LENGTH: number = 1024;
 
 // ── scheduleStatus ─────────────────────────────────────────────────────────────────────
 

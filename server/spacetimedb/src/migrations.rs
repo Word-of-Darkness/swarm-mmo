@@ -66,10 +66,87 @@ pub fn migration_update(ctx: &ReducerContext) {
     // under a marker that never fires again.
     migrate_legacy_galaxy_creation_dates(ctx);
     migrate_seed_black_hole_consumption(ctx);
+    migrate_trim_push_subscriptions(ctx);
     // No migration for the "always one free galaxy an outsider can reach" invariant: a
     // deploy converges on it by itself, because `process_galaxy_maintenance` provisions the
     // open galaxy on its next tick. One added here would race that tick and leave two.
     ensure_world_loops(ctx);
+}
+
+/// How many `push_subscription` rows one `migration_update` deletes. Same reasoning as
+/// `MIGRATION_LOG_BUDGET` below: a transaction that blows its budget is rolled back whole,
+/// and until this ran nothing bounded the table, so it is the one place a genuinely
+/// enormous row count is plausible rather than theoretical.
+const MIGRATION_PUSH_TRIM_BUDGET: usize = 20_000;
+
+/// Bring `push_subscription` back inside the bounds `register_push_subscription` now
+/// enforces: the per-account device cap, and the endpoint and key lengths.
+///
+/// Until those existed, `POST /api/push/subscribe` stored whatever the request body
+/// carried, without a length or a count limit, so a row here can be arbitrarily long and an
+/// account can hold arbitrarily many. The reducer alone does not fix that: it only trims an
+/// account at the moment that account registers again, so a stuffed account that is then
+/// abandoned keeps its rows forever, and they go into every future snapshot.
+///
+/// Derived state, recomputed rather than marker-guarded, so it is idempotent and doubles as
+/// a repair pass — same reasoning as `migrate_backfill_chat_head`. A marker would be wrong
+/// twice over here: players recreate these rows constantly, so a one-shot could only clean
+/// what existed on one particular deploy, and a budgeted pass that marked itself done would
+/// abandon whatever it did not reach.
+fn migrate_trim_push_subscriptions(ctx: &ReducerContext) {
+    let mut budget = MIGRATION_PUSH_TRIM_BUDGET;
+    let mut too_long = 0usize;
+    let mut over_cap = 0usize;
+
+    // Oversized rows first, and by identity afterwards, so a row that is both only counts
+    // once and the cap is applied to what actually remains.
+    let oversized: Vec<u64> = ctx
+        .db
+        .push_subscription()
+        .iter()
+        .filter(|s| {
+            s.endpoint.len() > crate::balance::MAX_PUSH_ENDPOINT_LENGTH
+                || s.p256dh.len() > crate::auth::MAX_PUSH_KEY_LENGTH
+                || s.auth.len() > crate::auth::MAX_PUSH_KEY_LENGTH
+        })
+        .map(|s| s.sub_id)
+        .take(budget)
+        .collect();
+    for id in oversized {
+        ctx.db.push_subscription().sub_id().delete(id);
+        too_long += 1;
+        budget -= 1;
+    }
+
+    let mut by_identity: HashMap<Identity, Vec<u64>> = HashMap::new();
+    for sub in ctx.db.push_subscription().iter() {
+        by_identity.entry(sub.identity).or_default().push(sub.sub_id);
+    }
+    for (_, ids) in by_identity {
+        if budget == 0 {
+            break;
+        }
+        // The same function the reducer uses, so the eviction policy is decided once.
+        for id in crate::auth::push_subscriptions_over_cap(
+            ids,
+            crate::balance::MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER,
+        ) {
+            if budget == 0 {
+                break;
+            }
+            ctx.db.push_subscription().sub_id().delete(id);
+            over_cap += 1;
+            budget -= 1;
+        }
+    }
+
+    if too_long > 0 || over_cap > 0 {
+        log::info!(
+            "migration_update: push trim deleted {} oversized row(s) and {} past the per-player cap",
+            too_long,
+            over_cap
+        );
+    }
 }
 
 /// Seed `chat_head` from the existing `chat_message` backlog.

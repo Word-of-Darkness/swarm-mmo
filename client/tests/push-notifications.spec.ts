@@ -23,6 +23,7 @@ import {
   E2E_VAPID_PUBLIC_KEY,
 } from "./helpers/test-utils";
 import { col, identityOf, querySqlAsOwner } from "./helpers/db";
+import { MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER } from "../src/balance.generated";
 
 const EXPRESS = "http://127.0.0.1:8081";
 const STUB_ENDPOINT = "https://push.test.invalid/e2e-endpoint";
@@ -50,7 +51,8 @@ function subscriptionBody(endpoint = STUB_ENDPOINT) {
   return {
     endpoint,
     keys: {
-      // Lengths do not matter to the server; it stores whatever the browser handed it.
+      // The real sizes, and the server now requires them: RFC 8291 fixes p256dh at a
+      // 65-byte P-256 point (87 base64url characters) and auth at 16 bytes (22).
       p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM",
       auth: "tBHItJI5svbpez7KI4CCXg",
     },
@@ -128,12 +130,23 @@ test.describe("Push endpoints", () => {
     const token = await getToken(page);
     const identity = await identityOf(page);
 
-    // Each of these is missing exactly one field the server requires.
+    const valid = subscriptionBody().keys;
     const bad = [
+      // Missing exactly one field the server requires.
       { endpoint: STUB_ENDPOINT },
       { endpoint: STUB_ENDPOINT, keys: { auth: "a" } },
       { endpoint: STUB_ENDPOINT, keys: { p256dh: "p" } },
       { keys: { p256dh: "p", auth: "a" } },
+      // Present but the wrong type, which the old truthiness check let through.
+      { endpoint: 42, keys: valid },
+      { endpoint: [STUB_ENDPOINT], keys: valid },
+      // Not a push endpoint: no push service is plain http, and one aimed at this host's
+      // own network would make the server POST into it.
+      { endpoint: "http://push.test.invalid/x", keys: valid },
+      { endpoint: "https://127.0.0.1/x", keys: valid },
+      // Keys that are not the sizes RFC 8291 fixes.
+      { endpoint: STUB_ENDPOINT, keys: { p256dh: "short", auth: valid.auth } },
+      { endpoint: STUB_ENDPOINT, keys: { p256dh: valid.p256dh, auth: "short" } },
     ];
     for (const subscription of bad) {
       const res = await post("/api/push/subscribe", { token, subscription });
@@ -156,6 +169,40 @@ test.describe("Push endpoints", () => {
     const off = await post("/api/push/unsubscribe", { token, endpoint: STUB_ENDPOINT });
     expect(off.status, await off.text()).toBe(200);
     await expect.poll(() => endpointsFor(identity), { timeout: 15000 }).toEqual([]);
+  });
+
+  test("an oversized endpoint is refused and stored nowhere", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const token = await getToken(page);
+    const identity = await identityOf(page);
+
+    // The leak this cap exists for: the endpoint went into a process-lifetime cache and
+    // into the table verbatim, so anything up to the 100 kB body limit was kept forever.
+    const huge = "https://push.test.invalid/" + "a".repeat(2000);
+    const res = await post("/api/push/subscribe", { token, subscription: subscriptionBody(huge) });
+    expect(res.status).toBe(400);
+    expect(await endpointsFor(identity), "an oversized endpoint was stored").toEqual([]);
+  });
+
+  test("an account cannot hold more than the device cap", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    const token = await getToken(page);
+    const identity = await identityOf(page);
+
+    const all = Array.from(
+      { length: MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER + 2 },
+      (_, i) => `https://push.test.invalid/e2e-cap-${i}`,
+    );
+    for (const endpoint of all) {
+      expect((await post("/api/push/subscribe", { token, subscription: subscriptionBody(endpoint) })).status)
+        .toBe(200);
+    }
+
+    await expect.poll(() => endpointsFor(identity), { timeout: 15000 })
+      .toHaveLength(MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER);
+    // The policy, not merely the count: the two devices registered longest ago are the ones
+    // that went, so the device the player just enabled is never the one dropped.
+    expect((await endpointsFor(identity)).sort()).toEqual(all.slice(2).sort());
   });
 
   test("registering the same endpoint twice leaves one row", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Identity } from "spacetimedb";
-import { hexOf, hexOfOrNull, identityIs, hexKey } from "./identityHex";
+import { hexOf, hexOfOrNull, identityIs, hexKey, hexCacheSize, HEX_CACHE_MAX } from "./identityHex";
 
 const HEX_A = "a".repeat(64);
 const HEX_B = "0123456789abcdef".repeat(4);
@@ -64,5 +64,33 @@ describe("hexKey / identityIs", () => {
     expect(hexKey("abc")).toBeNull();
     expect(hexKey("z".repeat(64))).toBeNull();
     expect(hexKey(HEX_A + "0")).toBeNull();
+  });
+});
+
+describe("cache bound", () => {
+  /** A distinct, valid identity hex for `n`, so each call is a fresh cache key. */
+  const identityFor = (n: number) => new Identity(n.toString(16).padStart(64, "0"));
+
+  it("stays at the cap however many identities the session sees", () => {
+    // The key space is every identity the tab ever observes — rows that later leave the
+    // client cache, chat and log authors, eliminated players — not the ones it holds now.
+    // Uncapped, a long session grew this forever.
+    for (let i = 1; i <= HEX_CACHE_MAX * 2; i++) hexOf(identityFor(i));
+    expect(hexCacheSize()).toBe(HEX_CACHE_MAX);
+  });
+
+  it("returns the SDK's own value for an entry that was evicted", () => {
+    // Eviction is a cache miss, never a wrong answer.
+    const evicted = identityFor(1);
+    for (let i = 1; i <= HEX_CACHE_MAX + 10; i++) hexOf(identityFor(i));
+    expect(hexOf(evicted)).toBe(evicted.toHexString());
+    expect(hexCacheSize()).toBeLessThanOrEqual(HEX_CACHE_MAX);
+  });
+
+  it("caps the seeding path too", () => {
+    for (let i = 1; i <= HEX_CACHE_MAX + 50; i++) {
+      hexKey(i.toString(16).padStart(64, "0"));
+    }
+    expect(hexCacheSize()).toBe(HEX_CACHE_MAX);
   });
 });

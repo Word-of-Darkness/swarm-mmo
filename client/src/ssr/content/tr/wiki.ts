@@ -467,7 +467,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <p>Her grubun, içindekilerin tümünü birden susturan ya da geri getiren bir anahtarı var. Girdileri tek tek ayarlamak için grubu aç.</p>
 <p>Susturmak olayın hiç kaydedilmemesini sağlar, yani panele hiç ulaşmaz ve bildirim gönderilmez. Zaten kayıtlı girdiler türü tekrar açtığında geri gelir; arada olanlar gitmiştir.</p>
 <h2>Anlık bildirimler</h2>
-<p>Aboneliklerin altında, destekleyen tarayıcılarda bir <b>anlık bildirim</b> anahtarı var. Açıkken kaydedilen her olay o cihaza bildirim olarak da gelir. Cihaz başınadır, yani telefonunda açmak masaüstünü olduğu gibi bırakır; susturulmuş bir tür hiçbir şey göndermez.</p>`,
+<p>Aboneliklerin altında, destekleyen tarayıcılarda bir <b>anlık bildirim</b> anahtarı var. Açıkken kaydedilen her olay o cihaza bildirim olarak da gelir. Cihaz başınadır, yani telefonunda açmak masaüstünü olduğu gibi bırakır; susturulmuş bir tür hiçbir şey göndermez. Aynı anda en çok <b>${b.pushDevices}</b> cihaz kayıtlı olabilir; bunun üstüne bir tane daha açarsan en uzun süredir kayıtlı olan bildirim almayı bırakır.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
     },
     {

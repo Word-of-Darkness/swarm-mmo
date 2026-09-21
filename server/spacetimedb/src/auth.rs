@@ -330,6 +330,29 @@ pub fn verify_email(
     Ok(())
 }
 
+/// Crude upper bound on the two opaque key fields, in bytes.
+///
+/// 87 base64url characters for the P-256 point plus one padding character. Deliberately a
+/// bound and not a parse: client/server.ts validates the exact RFC 8291 sizes and the
+/// base64url alphabet at the edge, and writing that parser a second time in a second
+/// language is exactly the drift the shared-constants rule exists to prevent. What this
+/// has to guarantee is only that a row cannot be arbitrarily large.
+pub(crate) const MAX_PUSH_KEY_LENGTH: usize = 88;
+
+/// Sub ids that must go so an account holds at most `max`, oldest first.
+///
+/// Pure so `mod tests` can cover it without a `ReducerContext`. Takes the ids in any order
+/// because the table iterator guarantees none; `sub_id` is `#[auto_inc]`, so ascending id
+/// is registration order and the lowest ids are the stalest devices.
+pub(crate) fn push_subscriptions_over_cap(mut sub_ids: Vec<u64>, max: usize) -> Vec<u64> {
+    if sub_ids.len() <= max {
+        return Vec::new();
+    }
+    sub_ids.sort_unstable();
+    sub_ids.truncate(sub_ids.len() - max);
+    sub_ids
+}
+
 #[reducer]
 pub fn register_push_subscription(
     ctx: &ReducerContext,
@@ -340,6 +363,18 @@ pub fn register_push_subscription(
 ) -> Result<(), String> {
     require_service(ctx)?;
 
+    // Bounded here as well as at the Express edge. `require_service` decides who may call
+    // this, not what they may send, and the table's own size invariant belongs with the
+    // table: several Express containers write to it, and the next caller to appear would
+    // otherwise be free to reintroduce an unbounded row. A hard Err, because the edge
+    // already answers 400 first and so this only ever fires for a caller that skipped it.
+    if endpoint.len() > crate::balance::MAX_PUSH_ENDPOINT_LENGTH {
+        return Err(format!("Push endpoint too long: {} bytes", endpoint.len()));
+    }
+    if p256dh.len() > MAX_PUSH_KEY_LENGTH || auth.len() > MAX_PUSH_KEY_LENGTH {
+        return Err("Push subscription key too long".to_string());
+    }
+
     // Store under the account's primary identity: game logs are written under the
     // primary, and the notifier looks subscriptions up by that identity. Registering
     // under a device alias would silently deliver no pushes to that device.
@@ -347,11 +382,21 @@ pub fn register_push_subscription(
     let target = primary_identity(ctx, device);
 
     // Check for existing endpoint — update keys if found (they may change on re-subscribe)
-    let existing: Option<u64> = ctx.db.push_subscription().identity().filter(target)
-        .find(|s| s.endpoint == endpoint)
-        .map(|s| s.sub_id);
-    if let Some(id) = existing {
-        ctx.db.push_subscription().sub_id().delete(id);
+    let existing: Option<PushSubscription> = ctx.db.push_subscription().identity().filter(target)
+        .find(|s| s.endpoint == endpoint);
+
+    // An unchanged re-registration writes nothing at all. `initPushIfEnabled` re-POSTs the
+    // same subscription on every page load, so the delete-and-insert below used to run for
+    // every reload of every push-enabled player, each time handing the row a new, higher
+    // `sub_id`. That churned the commitlog and, worse, destroyed the one ordering the
+    // eviction below depends on: with it, `sub_id` means registration order again.
+    if let Some(row) = &existing {
+        if row.p256dh == p256dh && row.auth == auth {
+            return Ok(());
+        }
+    }
+    if let Some(row) = existing {
+        ctx.db.push_subscription().sub_id().delete(row.sub_id);
     }
 
     ctx.db.push_subscription().insert(PushSubscription {
@@ -361,6 +406,17 @@ pub fn register_push_subscription(
         p256dh,
         auth,
     });
+
+    // Drop the account's stalest devices past the cap, the same shape as the
+    // MAX_LOGS_PER_PLAYER prune in chat.rs. `identity` is indexed, so this is a lookup
+    // rather than a scan. An evicted device re-registers itself on its next page load, so
+    // only an account genuinely holding more than the cap churns.
+    let ids: Vec<u64> = ctx.db.push_subscription().identity().filter(target)
+        .map(|s| s.sub_id)
+        .collect();
+    for id in push_subscriptions_over_cap(ids, crate::balance::MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER) {
+        ctx.db.push_subscription().sub_id().delete(id);
+    }
     Ok(())
 }
 

@@ -465,7 +465,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <p>Each group has a switch that mutes or restores everything in it at once. Open a group to set its entries individually.</p>
 <p>Muting stops the event being recorded at all, so nothing arrives in the panel and nothing is sent. Entries already stored come back when you turn the type on again; what happened while it was muted is gone.</p>
 <h2>Push notifications</h2>
-<p>Below the subscriptions is a <b>Push notifications</b> switch, on browsers that support them. With it on, each recorded event also arrives as a notification on that device. It is per device, so enabling it on your phone leaves your desktop as it was, and a muted type sends nothing.</p>`,
+<p>Below the subscriptions is a <b>Push notifications</b> switch, on browsers that support them. With it on, each recorded event also arrives as a notification on that device. It is per device, so enabling it on your phone leaves your desktop as it was, and a muted type sends nothing. Up to <b>${b.pushDevices}</b> devices can be registered at once; turning it on past that stops notifications on the one you enabled longest ago.</p>`,
     related: ["controls", "attacking", "black-holes", "clans"],
   },
   {

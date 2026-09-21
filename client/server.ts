@@ -29,6 +29,12 @@ import { createServer } from "http";
 import type { Socket } from "net";
 import { SocketCap, clientAddress } from "./src/socketCap.js";
 import { ByteBudget, RollingBytes, subnetKey } from "./src/egressBudget.js";
+import {
+  capSubscriptionList,
+  parsePushSubscription,
+  type PushSubscriptionData,
+} from "./src/pushSubscription.js";
+import { MAX_PUSH_ENDPOINT_LENGTH } from "./src/balance.generated.js";
 import Stripe from "stripe";
 import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -238,10 +244,9 @@ if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
 }
 
 // --- Push subscription helpers (stored in SpacetimeDB) ---
-interface PushSubscriptionData {
-  endpoint: string;
-  keys: { p256dh: string; auth: string };
-}
+//
+// `PushSubscriptionData` is defined in ./src/pushSubscription.js and can only be built by
+// `parsePushSubscription`, so every value below is already length-bounded and well formed.
 
 /**
  * Server-side cache of the whole push_subscription table, keyed by owner identity.
@@ -266,19 +271,31 @@ let pushWritesDuringRefresh: Array<() => void> = [];
 const PUSH_SUBS_REFRESH_MS = 5 * 60 * 1000;
 
 /** Parse a SpacetimeDB `/sql` response body into push subscriptions keyed by identity. */
-function parsePushSubscriptionRows(data: unknown): Map<string, PushSubscriptionData[]> {
+function parsePushSubscriptionRows(data: unknown): { byIdentity: Map<string, PushSubscriptionData[]>; dropped: number } {
   const byIdentity = new Map<string, PushSubscriptionData[]>();
-  if (!Array.isArray(data) || data.length === 0) return byIdentity;
+  let dropped = 0;
+  if (!Array.isArray(data) || data.length === 0) return { byIdentity, dropped };
   const result = data[0] as { rows?: unknown[]; schema?: { elements?: Array<{ name: string | { some: string } }> } };
-  if (!Array.isArray(result.rows)) return byIdentity;
+  if (!Array.isArray(result.rows)) return { byIdentity, dropped };
 
+  // The table is the source of truth for the cache, so it is also the other door into it:
+  // a row that predates the reducer's own validation, or that some other writer put there,
+  // must not be able to refill what the edge now refuses. Parsing here is what bounds RAM
+  // on the first refresh after deploy, whatever the table still holds.
   const add = (identity: unknown, endpoint: unknown, p256dh: unknown, auth: unknown) => {
     const hex = parseIdentityHex(identity);
-    if (!hex || !endpoint || !p256dh || !auth) return;
+    if (!hex) return;
+    const parsed = parsePushSubscription({
+      endpoint,
+      keys: { p256dh, auth },
+    });
+    if (!parsed.ok) {
+      dropped++;
+      return;
+    }
     const list = byIdentity.get(hex);
-    const sub = { endpoint: String(endpoint), keys: { p256dh: String(p256dh), auth: String(auth) } };
-    if (list) list.push(sub);
-    else byIdentity.set(hex, [sub]);
+    if (list) list.push(parsed.value);
+    else byIdentity.set(hex, [parsed.value]);
   };
 
   // Handle both array-of-arrays and array-of-objects row formats
@@ -299,7 +316,7 @@ function parsePushSubscriptionRows(data: unknown): Map<string, PushSubscriptionD
       }
     }
   }
-  return byIdentity;
+  return { byIdentity, dropped };
 }
 
 /**
@@ -312,9 +329,27 @@ async function refreshPushSubscriptions(): Promise<void> {
   pushRefreshInFlight = true;
   pushWritesDuringRefresh = [];
   try {
-    const parsed = parsePushSubscriptionRows(await sqlQuery("SELECT * FROM push_subscription"));
+    const { byIdentity, dropped } = parsePushSubscriptionRows(await sqlQuery("SELECT * FROM push_subscription"));
     pushSubsByIdentity.clear();
-    for (const [identity, subs] of parsed) pushSubsByIdentity.set(identity, subs);
+    // Capped here as well as in the reducer: the table is what this map is rebuilt from, so
+    // the cap has to survive the rebuild, and a row the module has not trimmed yet must not
+    // put the process back over it.
+    let overCap = 0;
+    for (const [identity, subs] of byIdentity) {
+      const capped = capSubscriptionList(subs);
+      overCap += subs.length - capped.length;
+      pushSubsByIdentity.set(identity, capped);
+    }
+    // One aggregate line, never one per row: a leaked table is exactly when per-row logging
+    // becomes its own problem.
+    if (dropped > 0 || overCap > 0) {
+      console.warn(`[Push] refresh dropped ${dropped} invalid row(s) and ${overCap} past the per-player cap`);
+    }
+    // Dropping every row is not a leak being cleaned up, it is this parse disagreeing with
+    // the row format, and it would otherwise look exactly like "nobody has push enabled".
+    if (dropped > 0 && pushSubsByIdentity.size === 0) {
+      console.error(`[Push] every subscription row was rejected (${dropped}) — the cache is empty and no notification will be sent`);
+    }
     // The snapshot predates any register/unregister that landed mid-query, so re-apply
     // those on top of it rather than losing them until the next reconcile.
     for (const op of pushWritesDuringRefresh) op();
@@ -360,7 +395,10 @@ function cachePushSubscription(identityHex: string, sub: PushSubscriptionData): 
     const list = pushSubsByIdentity.get(key) ?? [];
     const next = list.filter((s) => s.endpoint !== sub.endpoint);
     next.push(sub);
-    pushSubsByIdentity.set(key, next);
+    // The reducer applies the same cap to the table. Applying it here too keeps the
+    // optimistic write inside the bound during the up-to-five-minute window before the
+    // next reconcile would otherwise correct it.
+    pushSubsByIdentity.set(key, capSubscriptionList(next));
   });
 }
 
@@ -465,27 +503,11 @@ function setupLogNotifications(conn: DbConnection) {
     const subs = getPushSubscriptions(playerHex);
     if (subs.length === 0) return;
 
-    // Filter out subscriptions with invalid keys
-    const validSubs = subs.filter((sub) => {
-      try {
-        const p256dhBytes = Buffer.from(sub.keys.p256dh, "base64url");
-        const authBytes = Buffer.from(sub.keys.auth, "base64url");
-        if (p256dhBytes.length !== 65) {
-          console.error(`[Push] Invalid p256dh length: ${p256dhBytes.length} bytes (raw value: "${sub.keys.p256dh}")`);
-          return false;
-        }
-        if (authBytes.length !== 16) {
-          console.error(`[Push] Invalid auth length: ${authBytes.length} bytes (raw value: "${sub.keys.auth}")`);
-          return false;
-        }
-        return true;
-      } catch (e) {
-        console.error(`[Push] Invalid subscription keys:`, e);
-        return false;
-      }
-    });
-
-    if (validSubs.length === 0) return;
+    // No key filter here any more. Both doors into `pushSubsByIdentity` — the subscribe
+    // handler and the SQL refresh — go through `parsePushSubscription`, which already
+    // enforces the RFC 8291 key sizes, so a bad key cannot be in the map to begin with.
+    // This ran per log row game-wide at combat rate and logged the offending value in full,
+    // which a fabricated key turned into a second problem of its own.
 
     // Same catalogue the Logs panel renders from, so the two cannot drift again, and the
     // same renderer, so a structured row becomes a sentence here too. Until a per-player
@@ -497,7 +519,7 @@ function setupLogNotifications(conn: DbConnection) {
       tag: `swarm-log-${log.logId}`,
     });
 
-    for (const sub of validSubs) {
+    for (const sub of subs) {
       webpush.sendNotification(sub, payload).catch((err: { statusCode?: number; message?: string }) => {
         console.error(`[Push] sendNotification failed: ${err.message || err.statusCode}`);
         if (err.statusCode === 410 || err.statusCode === 404) {
@@ -1313,10 +1335,17 @@ const emailIdentityLimiter = rateLimit({
   },
 });
 
-// Rate limiting: general API calls
+// Rate limiting: general API calls.
+//
+// The ceiling is env-tunable for one reason: the whole e2e suite drives every /api route
+// from a single address, so it shares one bucket that no real player ever shares, and a
+// spec that legitimately makes a dozen calls (registering past the push device cap) then
+// starves whatever spec runs next. The harness raises it; nothing else sets the variable,
+// so every deployment gets 30.
+const API_RATE_LIMIT_PER_MIN = Number(process.env.API_RATE_LIMIT_PER_MIN) || 30;
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 30, // 30 requests per IP per minute
+  max: API_RATE_LIMIT_PER_MIN, // per IP per minute
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests. Try again later." },
@@ -1799,18 +1828,25 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
     res.status(400).json({ error: "Authentication token required" });
     return;
   }
-  if (!subscription || !subscription.endpoint || !subscription.keys?.p256dh || !subscription.keys?.auth) {
+  // The one conversion of this body into something storable. Anything that does not come
+  // out of here is refused; `subscription` is not referenced again below.
+  const parsed = parsePushSubscription(subscription);
+  if (!parsed.ok) {
+    // The reason goes in the log, not in the reply: it tells an operator which rule fired
+    // without telling a caller how to shape the next attempt.
+    console.warn(`[Push] rejected subscription (${parsed.reason})`);
     res.status(400).json({ error: "Invalid push subscription" });
     return;
   }
+  const sub = parsed.value;
 
   try {
     const deviceHex = await getIdentityFromToken(token);
     await serviceConn.reducers.registerPushSubscription({
       identityHex: deviceHex,
-      endpoint: subscription.endpoint,
-      p256Dh: subscription.keys.p256dh,
-      auth: subscription.keys.auth,
+      endpoint: sub.endpoint,
+      p256Dh: sub.keys.p256dh,
+      auth: sub.keys.auth,
     });
     // Mirror the write into the cache so this device gets notifications immediately
     // instead of waiting for the next reconcile.
@@ -1820,10 +1856,7 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
     // is also the primary. Caching under the device identity put the entry somewhere
     // nothing reads, so on a second device this optimistic write bought nothing.
     const accountHex = await resolvePrimaryIdentity(deviceHex);
-    cachePushSubscription(accountHex, {
-      endpoint: subscription.endpoint,
-      keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
-    });
+    cachePushSubscription(accountHex, sub);
     res.json({ success: true });
   } catch (err) {
     console.error("Push subscribe error:", err);
@@ -1842,7 +1875,10 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
     res.status(400).json({ error: "Authentication token required" });
     return;
   }
-  if (!endpoint || typeof endpoint !== "string") {
+  // Bounded even though this path only deletes: there is no reason to carry 100 kB of
+  // request body into a reducer argument, and nothing longer than the cap can be stored,
+  // so nothing longer than the cap can need removing.
+  if (!endpoint || typeof endpoint !== "string" || endpoint.length > MAX_PUSH_ENDPOINT_LENGTH) {
     res.status(400).json({ error: "Endpoint required" });
     return;
   }

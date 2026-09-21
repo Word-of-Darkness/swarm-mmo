@@ -466,7 +466,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <p>Cada grupo tiene un interruptor que silencia o devuelve todo lo suyo de una vez. Abre un grupo para ajustar sus entradas una por una.</p>
 <p>Silenciar impide que el suceso se anote siquiera, así que no llega al panel y no manda notificación. Las entradas ya guardadas vuelven cuando reactivas el tipo; lo que pasó entretanto no está.</p>
 <h2>Notificaciones push</h2>
-<p>Debajo de las suscripciones hay un interruptor de <b>notificaciones push</b>, en los navegadores que las admiten. Con él activo, cada suceso anotado llega además como notificación en ese dispositivo. Es por dispositivo, así que activarlo en el móvil deja el ordenador como estaba, y un tipo silenciado no manda nada.</p>`,
+<p>Debajo de las suscripciones hay un interruptor de <b>notificaciones push</b>, en los navegadores que las admiten. Con él activo, cada suceso anotado llega además como notificación en ese dispositivo. Es por dispositivo, así que activarlo en el móvil deja el ordenador como estaba, y un tipo silenciado no manda nada. Puede haber hasta <b>${b.pushDevices}</b> dispositivos registrados a la vez; si lo activas en uno más, el que lleva registrado más tiempo deja de recibir notificaciones.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
     },
     {
