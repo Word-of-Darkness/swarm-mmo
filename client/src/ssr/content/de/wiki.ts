@@ -483,7 +483,7 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <h2>Was sie kaufen</h2>
 <ul>
 <li><b>Skins:</b> animierte Looks für deine Planeten, Sonnen und Schwärme, die alle sehen. Vor dem Kauf live ansehen.</li>
-<li><b>Partikeleffekte:</b> ein Zusatz auf einem beliebigen Skin, der das Aussehen der einzelnen Partikel ändert: Leuchten, Spur oder Pulsieren.</li>
+<li><b>Partikeleffekte:</b> ein Zusatz auf einem beliebigen Skin, der das Aussehen der einzelnen Partikel ändert: Leuchten oder Spur.</li>
 <li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung).</li>
 <li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (${b.upgradeResetCredits} Credits).</li>
 <li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen, Schwarze Löcher und Basen nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>

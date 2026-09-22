@@ -272,11 +272,10 @@ export const ANIMATION_COUNT: number = 6;
 export const PARTICLE_EFFECT_PRICE_CREDITS: Readonly<Record<number, number>> = {
   1: 125,
   2: 350,
-  3: 275,
 };
 export const PARTICLE_EFFECT_PRICE_CREDITS_DEFAULT: number = 400;
 
-export const PARTICLE_EFFECT_COUNT: number = 4;
+export const PARTICLE_EFFECT_COUNT: number = 3;
 
 export const QUEST_REWARD_CREDITS: number = 10;
 

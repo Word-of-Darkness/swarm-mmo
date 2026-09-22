@@ -3274,7 +3274,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (isOwned && showCosmetics) {
           const anim = getAnimation(playerColors.get(ownerHex)?.animation ?? 0);
           const effect = playerColors.get(ownerHex)?.particleEffect ?? 0;
-          withParticleEffect(ctx, effect, px, py, ringColor, now, (color, t) =>
+          withParticleEffect(ctx, effect, ringColor, now, (color, t) =>
             anim.drawBody?.(ctx, px, py, r, displayProbes, color, t),
           );
         }
@@ -3530,7 +3530,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const travelAngle = Math.atan2(ty - sy, tx - sx);
           const anim = getAnimation(playerColors.get(ownerId)?.animation ?? 0);
           const effect = playerColors.get(ownerId)?.particleEffect ?? 0;
-          withParticleEffect(ctx, effect, headX, headY, color, now, (c, t) =>
+          withParticleEffect(ctx, effect, color, now, (c, t) =>
             anim.drawTransit?.(ctx, headX, headY, remaining, c, t, isSuper, travelAngle),
           );
         }
@@ -3597,7 +3597,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (isOwned && showCosmetics) {
           const anim = getAnimation(playerColors.get(ownerHex)?.animation ?? 0);
           const effect = playerColors.get(ownerHex)?.particleEffect ?? 0;
-          withParticleEffect(ctx, effect, px, py, ringColor, now, (color, t) =>
+          withParticleEffect(ctx, effect, ringColor, now, (color, t) =>
             anim.drawBody?.(ctx, px, py, r, displayProbes, color, t),
           );
         }

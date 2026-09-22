@@ -28,7 +28,6 @@ export const PARTICLE_EFFECTS: ParticleEffect[] = [
   { id: 0, label: "None" },
   { id: 1, label: "Glow", price: PARTICLE_EFFECT_PRICE_CREDITS[1] },
   { id: 2, label: "Trail", price: PARTICLE_EFFECT_PRICE_CREDITS[2] },
-  { id: 3, label: "Pulse", price: PARTICLE_EFFECT_PRICE_CREDITS[3] },
 ];
 
 /** Resolve a stored particle effect id to its registry entry, falling back to "None". */
@@ -43,12 +42,10 @@ export function particleEffectPrice(id: number): number {
 
 // --- Applying an effect ----------------------------------------------------------------
 
-const GLOW_BLUR = 8;
-const TRAIL_STEPS = 3;
-const TRAIL_STEP_MS = 45;
-const TRAIL_ALPHA = 0.4;
-const PULSE_PERIOD_MS = 900;
-const PULSE_AMPLITUDE = 0.12;
+const GLOW_BLUR = 18;
+const TRAIL_STEPS = 5;
+const TRAIL_STEP_MS = 60;
+const TRAIL_ALPHA = 0.85;
 
 /**
  * Wrap a cosmetic animation draw call with the given particle effect. `draw(color, now)` must
@@ -59,13 +56,10 @@ const PULSE_AMPLITUDE = 0.12;
  * - Glow sets the shadow the batched `Path2D` fills already read at draw time.
  * - Trail redraws the same (pure-function-of-`now`) style at a few earlier instants, each
  *   dimmed via `withAlpha`, since every style already accepts `color` as a plain fill colour.
- * - Pulse scales the canvas around the body/head centre before the single draw call.
  */
 export function withParticleEffect(
   ctx: CanvasRenderingContext2D,
   effectId: number,
-  cx: number,
-  cy: number,
   color: string,
   now: number,
   draw: (color: string, now: number) => void,
@@ -85,16 +79,6 @@ export function withParticleEffect(
         draw(withAlpha(color, alpha), now - i * TRAIL_STEP_MS);
       }
       draw(color, now);
-      break;
-    }
-    case 3: { // Pulse
-      const scale = 1 + Math.sin((now / PULSE_PERIOD_MS) * Math.PI * 2) * PULSE_AMPLITUDE;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(scale, scale);
-      ctx.translate(-cx, -cy);
-      draw(color, now);
-      ctx.restore();
       break;
     }
     default:

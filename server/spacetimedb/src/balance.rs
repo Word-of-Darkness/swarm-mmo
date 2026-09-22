@@ -177,11 +177,10 @@ pub fn particle_effect_price_credits(key: u8) -> u64 {
     match key {
         1 => 125,
         2 => 350,
-        3 => 275,
         _ => 400,
     }
 }
-pub const PARTICLE_EFFECT_COUNT: u8 = 4;
+pub const PARTICLE_EFFECT_COUNT: u8 = 3;
 pub const QUEST_REWARD_CREDITS: u64 = 10;
 pub const REFERRAL_REWARD_CREDITS: u64 = 100;
 pub const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = 1000;

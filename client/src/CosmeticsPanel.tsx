@@ -124,7 +124,7 @@ export default function CosmeticsPanel({
       ctx.globalAlpha = 0.9;
       ctx.fill();
       ctx.globalAlpha = 1;
-      withParticleEffect(ctx, previewEffect, cx, cy, color, now, (c, t) =>
+      withParticleEffect(ctx, previewEffect, color, now, (c, t) =>
         anim.drawBody?.(ctx, cx, cy, bodyR, 300, c, t),
       );
 
@@ -140,7 +140,7 @@ export default function CosmeticsPanel({
       ctx.fill();
       // Travel direction = orbit tangent (heading counter-clockwise).
       const travelAngle = now * 0.0015 + Math.PI / 2;
-      withParticleEffect(ctx, previewEffect, hx, hy, color, now, (c, t) =>
+      withParticleEffect(ctx, previewEffect, color, now, (c, t) =>
         anim.drawTransit?.(ctx, hx, hy, 150, c, t, false, travelAngle),
       );
 
