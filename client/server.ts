@@ -37,16 +37,21 @@ import { MAX_PUSH_ENDPOINT_LENGTH } from "./src/balance.generated.js";
 import { ByteBudget, Cooldowns, RollingBytes, subnetKey } from "./src/egressBudget.js";
 import {
   identityFromUpgradeUrl,
+  identityFromWebsocketToken,
+  websocketTokenUrl,
   AttestationCache,
   socketsToPromote,
   type AttestationRow,
   type LinkRow,
 } from "./src/socketIdentity.js";
+import { ServiceHealth } from "./src/serviceHealth.js";
+import { formatMemoryLine, formatHeapLimitLine, type CacheSizes } from "./src/memoryReport.js";
 import Stripe from "stripe";
 import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import helmet from "helmet";
 import webpush from "web-push";
+import v8 from "v8";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 config({ path: resolve(__dirname, "..", ".env") });
@@ -711,9 +716,35 @@ interface EmailAccountRow {
  */
 const SERVICE_CALL_TIMEOUT_MS = 10_000;
 
-/** A reducer call on the service connection, bounded. See `SERVICE_CALL_TIMEOUT_MS`. */
+/**
+ * Two timeouts inside this window are treated as the service connection being dead rather
+ * than merely slow — see `ServiceHealth`'s own doc for why one alone is not enough evidence,
+ * and `forceServiceReconnect` for what happens once it trips.
+ */
+const serviceHealth = new ServiceHealth(60_000);
+
+/**
+ * A reducer call on the service connection, bounded. See `SERVICE_CALL_TIMEOUT_MS`.
+ *
+ * A timeout here is the only signal a half-open service socket ever produces: the SDK
+ * settles a reducer promise only on a reply, and never rejects one whose socket has died
+ * quietly, so `onDisconnect` (which is what normally drives reconnection) simply never
+ * fires. Feeding every timeout to `serviceHealth` is what lets repeated ones do what a
+ * missing `close` event cannot.
+ */
 function serviceCall<T>(label: string, call: Promise<T>): Promise<T> {
-  return withTimeout(call, SERVICE_CALL_TIMEOUT_MS, label);
+  return withTimeout(call, SERVICE_CALL_TIMEOUT_MS, label).then(
+    (result) => {
+      serviceHealth.recordSuccess();
+      return result;
+    },
+    (err) => {
+      if (err instanceof TimeoutError && serviceHealth.recordTimeout(Date.now())) {
+        forceServiceReconnect(`two reducer calls (most recently "${label}") timed out within a minute`);
+      }
+      throw err;
+    },
+  );
 }
 
 /**
@@ -742,13 +773,12 @@ function verifyFailureResponse(err: unknown, fallbackCode: string, fallbackText:
 /** Store a verification code in SpacetimeDB via reducer. */
 async function storePendingCode(identityHex: string, email: string, code: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) throw new Error("Invalid identity hex");
-  if (!serviceConn) throw new Error("Service connection not ready");
   const expiresAtMs = Date.now() + CODE_EXPIRY_MS;
   // SpacetimeDB Timestamp is microseconds since epoch
   const expiresAtUs = BigInt(expiresAtMs) * BigInt(1000);
   await serviceCall(
     "store_pending_code",
-    serviceConn.reducers.storePendingCode({ identityHex, email, code, expiresAtUs }),
+    requireService().reducers.storePendingCode({ identityHex, email, code, expiresAtUs }),
   );
 }
 
@@ -786,7 +816,7 @@ async function incrementPendingAttempts(identityHex: string): Promise<void> {
   if (!serviceConn) return;
   await serviceCall(
     "increment_pending_attempts",
-    serviceConn.reducers.incrementPendingAttempts({ identityHex }),
+    requireService().reducers.incrementPendingAttempts({ identityHex }),
   );
 }
 
@@ -794,7 +824,7 @@ async function incrementPendingAttempts(identityHex: string): Promise<void> {
 async function deletePendingCode(identityHex: string): Promise<void> {
   if (!/^[0-9a-f]+$/i.test(identityHex)) return;
   if (!serviceConn) return;
-  await serviceCall("delete_pending_code", serviceConn.reducers.deletePendingCode({ identityHex }));
+  await serviceCall("delete_pending_code", requireService().reducers.deletePendingCode({ identityHex }));
 }
 
 /**
@@ -990,70 +1020,6 @@ function logConnectionFailure(context: string, err: unknown, token: string): voi
     .catch(() => { /* diagnosis is best-effort */ });
 }
 
-/** How long a temporary connection has to become usable before we give up on it. */
-const TEMP_CONNECTION_TIMEOUT_MS = 10000;
-/** Grace period for a reducer call to reach the socket before it is closed under it. */
-const REDUCER_DISPATCH_GRACE_MS = 500;
-
-/** Helper: create a temporary SpacetimeDB connection, run a callback, then disconnect. */
-function withTempConnection<T>(token: string, fn: (conn: DbConnection) => T): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    // The handle every give-up path below closes. `build()` returns before the socket
-    // opens, so a connect that stalls rather than erroring fires no handler at all: the
-    // deadline used to reject the caller's promise and walk away, leaving the socket and
-    // its DbConnection — cache, deserializers and all — alive for the life of the
-    // process. Every auth, checkout and push request opens one of these, so a slow
-    // database turned ordinary traffic into permanent growth.
-    let built: DbConnection | null = null;
-    // Which of the deadline and the handlers got there first. Both may run: the deadline
-    // does not cancel a connect that is still in flight, it only stops waiting for it.
-    let settled = false;
-
-    const timeout = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      try { built?.disconnect(); } catch { /* never opened */ }
-      reject(new Error("SpacetimeDB connection timeout"));
-    }, TEMP_CONNECTION_TIMEOUT_MS);
-
-    built = DbConnection.builder()
-      .withUri(SPACETIMEDB_WS_URI)
-      .withDatabaseName(MODULE_NAME)
-      .withToken(token)
-      .onConnect((conn) => {
-        clearTimeout(timeout);
-        // Landed after the deadline. The caller already has its rejection and the socket
-        // is on its way out, so run nothing against it.
-        if (settled) {
-          conn.disconnect();
-          return;
-        }
-        settled = true;
-        try {
-          const result = fn(conn);
-          // Give reducer calls time to dispatch before disconnecting
-          setTimeout(() => {
-            conn.disconnect();
-            resolve(result);
-          }, REDUCER_DISPATCH_GRACE_MS);
-        } catch (err) {
-          conn.disconnect();
-          reject(err);
-        }
-      })
-      .onConnectError((conn, err) => {
-        clearTimeout(timeout);
-        // `error` does not close the socket; the SDK leaves that to the close event, which
-        // never arrives when the failure was in the token exchange rather than the socket.
-        try { conn.disconnect(); } catch { /* nothing to close */ }
-        if (settled) return;
-        settled = true;
-        logConnectionFailure("Temporary SpacetimeDB connection failed", err, token);
-        reject(new Error(describeConnectError(err)));
-      })
-      .build();
-  });
-}
 
 // --- Service connection for admin operations (credit grants, email, push) ---
 let serviceConn: DbConnection | null = null;
@@ -1090,6 +1056,42 @@ let serviceReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 // touch the live one. A close arriving after the replacement was built would otherwise
 // null out `serviceConn` and queue a second connection alongside the one already running.
 let serviceGeneration = 0;
+
+/** The service connection, or a thrown error when it is not there to use.
+ *
+ * `isActive` catches the same-tick window right after a real close (`onDisconnect` already
+ * nulls `serviceConn` there); it does nothing for a half-open socket, which is exactly why
+ * `serviceCall` also watches for repeated timeouts via `forceServiceReconnect`. */
+function requireService(): DbConnection {
+  if (!serviceConn || !serviceConn.isActive) {
+    throw new Error("Service connection not ready");
+  }
+  return serviceConn;
+}
+
+/**
+ * Treat the service connection as dead and reconnect, for the one failure mode that
+ * produces no `close`/`error` event of its own: a half-open socket, where the peer has
+ * stopped responding but the TCP connection has not yet been torn down by either side.
+ * `onDisconnect` never fires for this, so without this path a half-open service connection
+ * would sit in place forever, timing out every reducer call routed through `serviceCall`.
+ *
+ * Bumps the generation and nulls `serviceConn` itself, reusing the exact guard
+ * `onConnect`/`onConnectError`/`onDisconnect` already rely on, so the old socket's events —
+ * if it ever does get around to closing — land on a generation nothing acts on any more.
+ */
+function forceServiceReconnect(reason: string): void {
+  console.error(`Service connection: ${reason} — reconnecting`);
+  serviceGeneration++;
+  const dead = serviceConn;
+  serviceConn = null;
+  try {
+    dead?.disconnect();
+  } catch {
+    /* already on its way out */
+  }
+  scheduleServiceReconnect();
+}
 
 /**
  * Retry the service connection once, however many failure events describe the same
@@ -1134,6 +1136,11 @@ function connectServiceAccount(): void {
     .withUri(SPACETIMEDB_WS_URI)
     .withDatabaseName(MODULE_NAME)
     .withToken(SERVICE_TOKEN)
+    // Railway's private network, not a browser: there is no per-frame bandwidth to save
+    // here worth a native zlib inflate context on every message (see `setupLogNotifications`
+    // for the volume — game logs at combat rate). Compression exists to shrink what crosses
+    // the public internet to a browser; this socket never does.
+    .withCompression("none")
     .onConnect((conn) => {
       // A connection we already gave up on, arriving after its replacement was built.
       // Subscribing it would put a second `game_log` stream on the same logs.
@@ -1264,15 +1271,40 @@ if (VAPID_PUBLIC_KEY && SERVICE_TOKEN) {
   setInterval(refreshPushSubscriptions, PUSH_SUBS_REFRESH_MS).unref();
 }
 
-/** Get the identity hex string for a user by connecting with their token */
-function getIdentityFromToken(token: string): Promise<string> {
-  return withTempConnection(token, (conn) => {
-    const id = conn.identity?.toHexString();
-    if (id && /^[0-9a-f]+$/i.test(id)) {
-      return id;
-    }
-    throw new Error("Could not determine identity");
-  });
+/**
+ * The identity hex string for a long-lived auth token.
+ *
+ * Used to open a whole temporary `DbConnection` — a full SDK connection, with its own
+ * `TableCache` per table, every row deserializer, and a WebSocket — for the sole purpose of
+ * reading `conn.identity` back off it, once per auth/checkout/push/invite request. That is
+ * more than reading the answer needs: the SDK itself gets the identity with one HTTP call,
+ * `POST /v1/identity/websocket-token` (the same exchange `openWebSocket` makes before it
+ * ever opens a socket), whose returned short-lived JWT already carries the identity as a
+ * `hex_identity` claim — the server derives the connection's identity from this very token.
+ * See `identityFromWebsocketToken`'s doc comment for the detail. Reading the claim directly
+ * needs no socket, no per-connection SDK object, and no addition to the SDK's global
+ * type-serializer cache (`SERIALIZERS` in `algebraic_type.ts`), which a temporary connection
+ * grows by one entry every time this is called.
+ *
+ * Bounded by the same concurrency/timeout pattern as `sqlQuery`, since this hits the same
+ * SpacetimeDB HTTP API.
+ */
+async function getIdentityFromToken(token: string): Promise<string> {
+  await acquireSqlSlot();
+  try {
+    const res = await fetch(websocketTokenUrl(SPACETIMEDB_INTERNAL_URL), {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${token}` },
+      signal: AbortSignal.timeout(SQL_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`websocket-token ${res.status} ${res.statusText}`);
+    const body = (await res.json()) as { token?: unknown };
+    const identity = typeof body.token === "string" ? identityFromWebsocketToken(body.token) : null;
+    if (!identity) throw new Error("Could not determine identity");
+    return identity;
+  } finally {
+    releaseSqlSlot();
+  }
 }
 
 const app = express();
@@ -1332,12 +1364,17 @@ app.post("/api/stripe-webhook", express.raw({ type: "application/json" }), async
             return;
           }
           // Await so a failed grant throws → 500 → Stripe redelivers, instead of
-          // silently 200-ing and losing a paid purchase.
-          await serviceConn.reducers.grantCredits({
-            identityHex,
-            amount: BigInt(credits),
-            sessionId: session.id,
-          });
+          // silently 200-ing and losing a paid purchase. Bounded by `serviceCall`, same as
+          // every other awaited reducer call on this connection: unwrapped, a half-open
+          // socket would leave this webhook request pending until Stripe's own timeout.
+          await serviceCall(
+            "grant_credits",
+            requireService().reducers.grantCredits({
+              identityHex,
+              amount: BigInt(credits),
+              sessionId: session.id,
+            }),
+          );
         }
         break;
       }
@@ -1519,10 +1556,10 @@ app.get("/api/attest/config", (_req, res) => {
  * service-only reducer — the same division of labour as the Stripe webhook.
  *
  * The body carries the caller's identity rather than its SpacetimeDB token, and the
- * identity is deliberately NOT authenticated here. Proving possession would mean opening a
- * whole WebSocket per call via `getIdentityFromToken`, and it buys nothing: a Turnstile
- * token is single-use, so one solve yields exactly one attestation no matter whose identity
- * is named, and `cdata` already binds the solve to the identity claimed at render time.
+ * identity is deliberately NOT authenticated here. Proving possession would mean an extra
+ * `getIdentityFromToken` round trip per call, and it buys nothing: a Turnstile token is
+ * single-use, so one solve yields exactly one attestation no matter whose identity is
+ * named, and `cdata` already binds the solve to the identity claimed at render time.
  * Attesting an identity you do not control is a favour, not an attack.
  */
 app.post("/api/attest", attestLimiter, async (req, res) => {
@@ -1605,10 +1642,13 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
   }
 
   try {
-    await serviceConn.reducers.recordAttestation({
-      identityHex: identity.toLowerCase(),
-      ttlMs: BigInt(ATTESTATION_TTL_MS),
-    });
+    await serviceCall(
+      "record_attestation",
+      requireService().reducers.recordAttestation({
+        identityHex: identity.toLowerCase(),
+        ttlMs: BigInt(ATTESTATION_TTL_MS),
+      }),
+    );
   } catch (err) {
     console.error("recordAttestation reducer failed:", err);
     res.status(503).json({ code: "api.attest.unavailable", error: "Browser check unavailable" });
@@ -1748,7 +1788,7 @@ app.post("/api/verify-code", apiLimiter, async (req, res) => {
     // device keeps its own SpacetimeDB identity but acts as the primary.
     await serviceCall(
       "verify_email",
-      serviceConn.reducers.verifyEmail({ identityHex: identity, email: pending.email }),
+      requireService().reducers.verifyEmail({ identityHex: identity, email: pending.email }),
     );
     await deletePendingCode(identity);
 
@@ -1869,14 +1909,24 @@ function unsubscribePage(body: string): string {
   </body></html>`;
 }
 
-/** Clear the subscription on every account holding this address. */
+/**
+ * Clear the subscription on every account holding this address.
+ *
+ * `requireService()` is called fresh inside the map, not hoisted above the await in
+ * `findIdentitiesByEmail`: the service connection can drop while that lookup is in flight,
+ * and reading it once beforehand (the previous `serviceConn!`) would carry a stale
+ * connection — or `null` — past the point where it was last known good.
+ */
 async function applyUnsubscribe(email: string): Promise<"ok" | "not-found" | "failed"> {
   const identityHexes = await findIdentitiesByEmail(email);
   if (identityHexes.length === 0) return "not-found";
 
   const results = await Promise.allSettled(
     identityHexes.map((identityHex) =>
-      serviceConn!.reducers.setEmailUnsubscribed({ identityHex, unsubscribed: true })
+      serviceCall(
+        "set_email_unsubscribed",
+        requireService().reducers.setEmailUnsubscribed({ identityHex, unsubscribed: true }),
+      )
     )
   );
   return results.every((r) => r.status === "rejected") ? "failed" : "ok";
@@ -1981,12 +2031,15 @@ app.post("/api/push/subscribe", apiLimiter, async (req, res) => {
 
   try {
     const deviceHex = await getIdentityFromToken(token);
-    await serviceConn.reducers.registerPushSubscription({
-      identityHex: deviceHex,
-      endpoint: sub.endpoint,
-      p256Dh: sub.keys.p256dh,
-      auth: sub.keys.auth,
-    });
+    await serviceCall(
+      "register_push_subscription",
+      requireService().reducers.registerPushSubscription({
+        identityHex: deviceHex,
+        endpoint: sub.endpoint,
+        p256Dh: sub.keys.p256dh,
+        auth: sub.keys.auth,
+      }),
+    );
     // Mirror the write into the cache so this device gets notifications immediately
     // instead of waiting for the next reconcile.
     //
@@ -2024,7 +2077,10 @@ app.post("/api/push/unsubscribe", apiLimiter, async (req, res) => {
 
   try {
     const deviceHex = await getIdentityFromToken(token);
-    await serviceConn.reducers.unregisterPushSubscription({ identityHex: deviceHex, endpoint });
+    await serviceCall(
+      "unregister_push_subscription",
+      requireService().reducers.unregisterPushSubscription({ identityHex: deviceHex, endpoint }),
+    );
     // Same key as the register path, and the more visible of the two if it is wrong:
     // dropping the device's key left the real entry (under the account) in the cache, so
     // a player who turned notifications off on a second device kept receiving them until
@@ -2328,8 +2384,10 @@ app.use(express.static(dist, { index: false, maxAge: "1h" }));
  */
 const MAX_SOCKETS_PER_IP = numberFromEnv("MAX_SOCKETS_PER_IP", 4, 1);
 
-/** How often the aggregate socket count is logged. */
-const SOCKET_USAGE_LOG_MS = 5 * 60_000;
+/** How often the aggregate socket count, and the memory report below it, are logged.
+ *  Env-tunable so a soak test can read the memory line at a cadence shorter than 5
+ *  minutes without waiting out real time. */
+const SOCKET_USAGE_LOG_MS = numberFromEnv("SOCKET_USAGE_LOG_MS", 5 * 60_000, 1000);
 
 /**
  * Live proxied game sockets per client address. The counting and the address extraction
@@ -2974,11 +3032,41 @@ server.on("upgrade", (req, socket: Socket, head) => {
 // assumed. Deliberately aggregate: the per-address map is what the cap runs on, but
 // publishing a list of player addresses — on a route or in a log line — is not something
 // this needs in order to answer "is anything actually hitting the cap".
+/**
+ * Every cache size this process keeps unbounded-in-principle (a Map or Set that only ever
+ * loses entries through its own pruning, never a hard cap), read fresh for the memory line
+ * below. Nothing here is a fix by itself; it is what turns "RSS grew" into "which of these
+ * grew with it, and by how much" from the Railway logs alone.
+ */
+function currentCacheSizes(): CacheSizes {
+  let pushSubDevices = 0;
+  for (const subs of pushSubsByIdentity.values()) pushSubDevices += subs.length;
+  return {
+    pushSubPlayers: pushSubsByIdentity.size,
+    pushSubDevices,
+    attestation: attestCache.stats(),
+    liveSockets: liveSockets.size,
+    galaxyEmailsSent: galaxyEmailsSent.size,
+    sqlActive,
+    sqlQueued: sqlQueue.length,
+    gameLogRows: serviceConn ? Number(serviceConn.db.game_log2.count()) : null,
+    galaxyRows: serviceConn ? Number(serviceConn.db.galaxy.count()) : null,
+    rollingByteKeys: { socket: socketBytes.size, subnet: subnetBytes.size, global: globalBytes.size },
+    cooldowns: egressCooldowns.size,
+  };
+}
+
 setInterval(() => {
   const now = Date.now();
   const hourly = globalBytes.bytesInWindow(GLOBAL_KEY, now);
   const [worstSubnet] = subnetBytes.top(1, now);
   const { total, addresses, busiest, atCap } = socketCap.summary();
+
+  // Unconditional, and ahead of the "nothing connected" return below: an idle service —
+  // most visibly right after a restart, which is exactly the state a memory baseline is
+  // needed from — has `addresses === 0` and would otherwise never produce this line at all.
+  console.log(formatMemoryLine(process.memoryUsage(), currentCacheSizes()));
+
   // Ahead of the "nothing connected" return below, on purpose. The hour's total outlives the
   // sockets that ran it up, so the one moment this figure matters most — the service over its
   // ceiling, every socket shed, every new upgrade refused — is exactly the moment there are no
@@ -3003,6 +3091,10 @@ setInterval(() => {
 }, SOCKET_USAGE_LOG_MS).unref();
 
 server.listen(PORT, () => {
+  // Read once at boot, not on every memory line: this only ever changes with a
+  // `--max-old-space-size` edit in `entrypoint.sh`, and logging it here is what makes a
+  // deployed flag change verifiable from the logs instead of assumed from the start command.
+  console.log(formatHeapLimitLine(v8.getHeapStatistics().heap_size_limit));
 });
 
 // Graceful shutdown on SIGTERM (Railway sends this when stopping containers)

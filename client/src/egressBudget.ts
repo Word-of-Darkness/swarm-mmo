@@ -194,6 +194,11 @@ export class RollingBytes {
     return total;
   }
 
+  /** How many distinct keys are currently tracked, for the periodic memory report. */
+  get size(): number {
+    return this.buckets.size;
+  }
+
   /** The `n` busiest keys, most bytes first. Ties keep insertion order. */
   top(n: number, nowMs: number): Talker[] {
     const totals: Talker[] = [];
@@ -247,6 +252,11 @@ export class Cooldowns {
   /** Start (or restart) `key`'s cooldown. */
   set(key: string, nowMs: number): void {
     this.until.set(key, nowMs + this.durationMs);
+  }
+
+  /** How many keys are currently tracked (expired or not), for the periodic memory report. */
+  get size(): number {
+    return this.until.size;
   }
 
   /**

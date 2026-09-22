@@ -23,8 +23,9 @@
  */
 
 /**
- * The identity claimed by a SpacetimeDB websocket-token, or `null` for no token, a token
- * that does not parse, or a payload with no `hex_identity` claim.
+ * The identity claimed by a SpacetimeDB websocket-token (the short-lived JWT exchanged at
+ * `/v1/identity/websocket-token`), or `null` for a token that does not parse, a payload
+ * with no `hex_identity` claim, or a claim that is not a well-formed identity hex string.
  *
  * SpacetimeDB's short-lived token is a JWT whose payload carries the identity directly —
  * confirmed by decoding a real one, not assumed: `{"hex_identity": "...", "sub": "...",
@@ -33,20 +34,20 @@
  * (`spacetimedb-lib-2.8.3/src/identity.rs`), but the token already carries the answer to
  * that computation as a claim, so reading it is a plain base64url decode.
  *
- * Deliberately NOT signature-checked. The claim is trusted only to pick a budget tier; a
- * forged token still fails the handshake against SpacetimeDB itself and gets no bytes
- * either way, so verifying the signature here would buy nothing but the cost of doing it on
- * every connect.
+ * Deliberately NOT signature-checked. Read from the egress proxy's upgrade handler, the
+ * claim is trusted only to pick a budget tier; a forged token still fails the handshake
+ * against SpacetimeDB itself and gets no bytes either way, so verifying the signature there
+ * would buy nothing but the cost of doing it on every connect. Read from `server.ts`'s
+ * `getIdentityFromToken` (the caller that resolves a *long-lived* auth token to an
+ * identity), the claim is what `conn.identity` would report anyway — the server derives the
+ * connection's identity from this very short-lived token (see `openWebSocket` in the SDK) —
+ * so there is nothing left to verify by opening a socket.
+ *
+ * The hex check matters here in a way it did not when this only picked a budget tier: the
+ * result is interpolated straight into SQL as `x'...'` by several callers in `server.ts`.
+ * Anything that is not `/^[0-9a-f]{1,64}$/i` is refused rather than lowercased and trusted.
  */
-export function identityFromUpgradeUrl(url: string): string | null {
-  let token: string | null;
-  try {
-    token = new URL(url, "http://upgrade").searchParams.get("token");
-  } catch {
-    return null;
-  }
-  if (!token) return null;
-
+export function identityFromWebsocketToken(token: string): string | null {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   let payload: unknown;
@@ -57,7 +58,35 @@ export function identityFromUpgradeUrl(url: string): string | null {
   }
   if (typeof payload !== "object" || payload === null) return null;
   const claim = (payload as Record<string, unknown>).hex_identity;
-  return typeof claim === "string" && claim.length > 0 ? claim.toLowerCase() : null;
+  if (typeof claim !== "string" || !/^[0-9a-f]{1,64}$/i.test(claim)) return null;
+  return claim.toLowerCase();
+}
+
+/** The identity claimed by a SpacetimeDB websocket-token found on an upgrade URL's `?token=`
+ *  query parameter, or `null` for no token, a malformed URL, or anything
+ *  `identityFromWebsocketToken` itself rejects. */
+export function identityFromUpgradeUrl(url: string): string | null {
+  let token: string | null;
+  try {
+    token = new URL(url, "http://upgrade").searchParams.get("token");
+  } catch {
+    return null;
+  }
+  if (!token) return null;
+  return identityFromWebsocketToken(token);
+}
+
+/**
+ * The URL of SpacetimeDB's short-lived-token exchange, from an http(s) base.
+ *
+ * `new URL("v1/identity/websocket-token", base)` — a relative resolve — drops the last path
+ * segment of a base that has one and no trailing slash (e.g. `.../v1` would resolve against
+ * `.../` and lose `v1`). `SPACETIMEDB_INTERNAL_URL` has no path today, but the base is
+ * operator-supplied, so the trailing slash is added rather than assumed.
+ */
+export function websocketTokenUrl(httpBase: string): string {
+  const withSlash = httpBase.endsWith("/") ? httpBase : `${httpBase}/`;
+  return new URL("v1/identity/websocket-token", withSlash).toString();
 }
 
 /** One row of `human_attestation2`, as the service reads it over SQL. Keyed on the PRIMARY
@@ -128,18 +157,35 @@ export class AttestationCache {
     for (const { identityHex, expiresAtMs } of attestations) {
       nextAttested.set(identityHex, expiresAtMs);
     }
+    // Marks older than this snapshot's query are already reflected in `attestations` (or
+    // correctly dropped, if the row expired or was revoked) — carrying them forward would
+    // only ever re-add a stale expiry. Rebuilding `markedAt` down to the survivors is what
+    // keeps it from growing by one entry for every solve this replica has ever seen; without
+    // it there was nothing pruning a Map that otherwise lives for the process lifetime.
+    const nextMarkedAt = new Map<string, number>();
     for (const [primaryHex, at] of this.markedAt) {
       if (at >= queryStartedAtMs) {
         nextAttested.set(primaryHex, this.attestedUntil.get(primaryHex) as number);
+        nextMarkedAt.set(primaryHex, at);
       }
     }
     this.attestedUntil = nextAttested;
+    this.markedAt = nextMarkedAt;
 
     const nextPrimaryOf = new Map<string, string>();
     for (const { deviceHex, primaryHex } of links) {
       nextPrimaryOf.set(deviceHex, primaryHex);
     }
     this.primaryOf = nextPrimaryOf;
+  }
+
+  /** Entry counts for the periodic memory report. */
+  stats(): { attested: number; marked: number; links: number } {
+    return {
+      attested: this.attestedUntil.size,
+      marked: this.markedAt.size,
+      links: this.primaryOf.size,
+    };
   }
 }
 

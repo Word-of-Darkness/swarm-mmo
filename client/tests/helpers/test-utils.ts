@@ -10,7 +10,9 @@ import { commandOf, OWN_PROCESS, reclaimPort } from "./port-owner";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const TEST_SPACETIMEDB_PORT = 3001;
+// Exported so a spec that needs to talk to the test SpacetimeDB instance directly (e.g. the
+// `/v1/identity/websocket-token` exchange) does not have to redeclare this port itself.
+export const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_EXPRESS_PORT = 8081;
 const TEST_DB_NAME = "swarm-mmo-test";
 

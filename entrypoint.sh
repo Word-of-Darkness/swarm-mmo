@@ -49,8 +49,37 @@ else
   echo "         spacetime call ${MODULE_NAME} migration_update --server ${PUBLISH_URL}" >&2
 fi
 
+# Runtime memory bounds for the Node web process. Left unset, RSS grows slowly and steadily
+# over days with no cap and nothing to explain it: this box reports 48 visible CPUs, and
+# glibc's default arena count is 8x that, so this process (V8's platform workers, libuv's
+# pool, its ArrayBuffer sweeper) can spread its allocations across dozens of 64 MiB arenas
+# that each only return memory when their own top chunk is free. glibc also raises its mmap
+# threshold every time a large block is freed (up to 32 MiB), and after that anything below
+# the new threshold comes from the brk heap and cannot be returned unless it happens to sit
+# at the top — this process routinely frees blocks that size (the `/sql` JSON bodies for
+# push_subscription and human_attestation2, leaderboard scans, coalesced proxy socket reads).
+#
+# MALLOC_ARENA_MAX caps the arena sprawl; MALLOC_MMAP_THRESHOLD_ fixes the mmap threshold so
+# it stops adapting, so anything >= 128 KiB is mmapped and genuinely returned to the OS on
+# free; MALLOC_TRIM_THRESHOLD_ makes the one remaining (main) arena give its top back once
+# more than 1 MiB sits free there. All three are overridable from a Railway variable without
+# a rebuild, in case one needs retuning.
+#
+# --max-old-space-size bounds V8's heap instead of leaving it to grow toward the ~4 GB
+# default this box's memory would imply, which gives V8 no pressure to run the major GCs
+# that release the malloc-backed buffers behind Buffers and sockets in the first place.
+# 512 MB is comfortably above the heap this process actually uses (watch the `Memory:` line
+# server.ts logs) while still forcing regular collection.
+#
+# See client/src/memoryReport.ts and the `Memory:` log line in server.ts for how to tell
+# whether these are working: `heap_size_limit` at boot should read this value, and `native`
+# (rss minus what V8 itself accounts for) should plateau rather than climb.
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export MALLOC_MMAP_THRESHOLD_="${MALLOC_MMAP_THRESHOLD_:-131072}"
+export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-1048576}"
+
 # The bundle built by client/vite.config.server.ts. Plain node: nothing transpiles at
 # runtime, so no TypeScript toolchain sits resident in the web process for the life of the
 # container. `--enable-source-maps` picks up server.js.map so stack traces name the original
 # .ts files.
-exec node --enable-source-maps server.js
+exec node --enable-source-maps --max-old-space-size="${NODE_MAX_OLD_SPACE_MB:-512}" server.js

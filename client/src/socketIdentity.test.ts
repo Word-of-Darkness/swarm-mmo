@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   identityFromUpgradeUrl,
+  identityFromWebsocketToken,
+  websocketTokenUrl,
   AttestationCache,
   socketsToPromote,
   type PromotableSocket,
@@ -41,6 +43,51 @@ describe("identityFromUpgradeUrl", () => {
 
   it("returns null for a malformed url rather than throwing", () => {
     expect(identityFromUpgradeUrl("://not a url")).toBeNull();
+  });
+
+  it("returns null for a claim that is not valid identity hex", () => {
+    // Interpolated straight into SQL as x'...' by server.ts callers, so anything that is
+    // not hex must never come back trusted.
+    const token = jwt({ hex_identity: "not-hex; DROP TABLE player", sub: "x", iss: "y" });
+    expect(identityFromUpgradeUrl(`/v1/database/m/subscribe?token=${token}`)).toBeNull();
+  });
+});
+
+describe("identityFromWebsocketToken", () => {
+  it("reads hex_identity directly off the token, lowercased", () => {
+    const token = jwt({ hex_identity: "C200ABCDEF", sub: "x", iss: "y" });
+    expect(identityFromWebsocketToken(token)).toBe("c200abcdef");
+  });
+
+  it("returns null for a non-hex claim", () => {
+    const token = jwt({ hex_identity: "zz", sub: "x", iss: "y" });
+    expect(identityFromWebsocketToken(token)).toBeNull();
+  });
+
+  it("returns null for an empty claim", () => {
+    const token = jwt({ hex_identity: "", sub: "x", iss: "y" });
+    expect(identityFromWebsocketToken(token)).toBeNull();
+  });
+
+  it("returns null for a payload with no hex_identity claim", () => {
+    const token = jwt({ sub: "x", iss: "y" });
+    expect(identityFromWebsocketToken(token)).toBeNull();
+  });
+
+  it("returns null for a token that is not three dot-separated parts", () => {
+    expect(identityFromWebsocketToken("not-a-jwt")).toBeNull();
+  });
+});
+
+describe("websocketTokenUrl", () => {
+  it("resolves against a base with no trailing slash", () => {
+    expect(websocketTokenUrl("http://spacetimedb.internal:3000"))
+      .toBe("http://spacetimedb.internal:3000/v1/identity/websocket-token");
+  });
+
+  it("resolves against a base that already has a trailing slash", () => {
+    expect(websocketTokenUrl("http://spacetimedb.internal:3000/"))
+      .toBe("http://spacetimedb.internal:3000/v1/identity/websocket-token");
   });
 });
 
@@ -112,6 +159,24 @@ describe("AttestationCache", () => {
     cache.mark("old", 90_000, 0);
     cache.replace([], [], 1000); // the query ran after the mark and saw nothing
     expect(cache.isAttested("old", 500)).toBe(false);
+  });
+
+  it("a mark older than the snapshot is forgotten, not just superseded", () => {
+    // Without pruning, `markedAt` grows by one entry for every solve this replica has ever
+    // seen, for the life of the process — this is the leak `stats()` exists to make visible.
+    const cache = new AttestationCache();
+    cache.mark("old", 90_000, 0);
+    cache.replace([], [], 1000);
+    expect(cache.stats().marked).toBe(0);
+  });
+
+  it("a mark newer than the snapshot survives one refresh, then is dropped by the next", () => {
+    const cache = new AttestationCache();
+    cache.mark("fresh", 90_000, 1500);
+    cache.replace([], [], 1000); // query predates the mark: carried forward
+    expect(cache.stats().marked).toBe(1);
+    cache.replace([{ identityHex: "fresh", expiresAtMs: 90_000 }], [], 2000); // now it does not
+    expect(cache.stats().marked).toBe(0);
   });
 });
 

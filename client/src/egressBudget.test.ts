@@ -139,7 +139,7 @@ describe("Cooldowns", () => {
     cooling.set("1.2.3.4", 0);
     cooling.set("5.6.7.8", 0);
     cooling.prune(60_000);
-    expect(size(cooling)).toBe(0);
+    expect(cooling.size).toBe(0);
   });
 
   it("keeps an entry that is still cooling down through a prune", () => {
@@ -147,21 +147,10 @@ describe("Cooldowns", () => {
     cooling.set("1.2.3.4", 0);
     cooling.set("5.6.7.8", 30_000);
     cooling.prune(60_000);
-    expect(size(cooling)).toBe(1);
+    expect(cooling.size).toBe(1);
     expect(cooling.has("5.6.7.8", 60_000)).toBe(true);
   });
 });
-
-/**
- * Entries a `Cooldowns` is holding, for the two leak tests above.
- *
- * Reaching past `private` rather than exposing a `size` the production code would never call:
- * the leak is real (see `prune`'s comment) but "the map is empty" is not something the proxy
- * has any reason to ask, and a getter added only for a test is a worse trade than this cast.
- */
-function size(cooling: Cooldowns): number {
-  return (cooling as unknown as { until: Map<string, number> }).until.size;
-}
 
 describe("RollingBytes", () => {
   it("keeps a subnet's total across the sockets that produced it", () => {
@@ -198,5 +187,14 @@ describe("RollingBytes", () => {
     expect(rolling.top(10, 60 * 60_000).map((t) => t.key)).toEqual(["b"]);
     // And the pruned key reads as zero rather than throwing.
     expect(rolling.bytesInWindow("a", 60 * 60_000)).toBe(0);
+    expect(rolling.size, "the quiet key's entry was not actually dropped").toBe(1);
+  });
+
+  it("reports its key count for the periodic memory report", () => {
+    const rolling = new RollingBytes(60);
+    expect(rolling.size).toBe(0);
+    rolling.add("a", 100, 0);
+    rolling.add("b", 100, 0);
+    expect(rolling.size).toBe(2);
   });
 });
