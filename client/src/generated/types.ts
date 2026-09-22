@@ -396,7 +396,6 @@ export const Player = __t.object("Player", {
   animation: __t.u8(),
   totalEnergy: __t.u64(),
   collapseCount: __t.u32(),
-  particleEffect: __t.u8(),
 });
 export type Player = __Infer<typeof Player>;
 

@@ -503,7 +503,6 @@ export const tr: Catalog = {
   "skins.colourHue": "Renk tonu",
   "skins.applyColour": "Rengi uygula",
   "skins.skins": "Kaplamalar",
-  "skins.particleEffects": "Parçacık Efektleri",
   "skins.equip": "Kuşan",
   "skins.equipped": "Kuşanıldı",
   "skins.copy": "Kopyala",

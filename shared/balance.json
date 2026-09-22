@@ -223,13 +223,6 @@
           "note": "Keyed by animation id; id 0 is free. An unknown id falls back to `default` so a new skin cannot sell cheap by omission."
         },
         "ANIMATION_COUNT": { "type": "u8", "value": 6 },
-        "PARTICLE_EFFECT_PRICE_CREDITS": {
-          "type": "map<u8,u64>",
-          "value": { "1": 125, "2": 350 },
-          "default": 400,
-          "note": "Keyed by particle effect id; id 0 (None) is free. An unknown id falls back to `default` so a new effect cannot sell cheap by omission. Distinct from every SKIN_PRICE_CREDITS value: both registries render Buy buttons in the same Cosmetics panel, and cosmetics.spec.ts locates a Buy button by its price text alone."
-        },
-        "PARTICLE_EFFECT_COUNT": { "type": "u8", "value": 3 },
         "QUEST_REWARD_CREDITS": { "type": "u64", "value": 10 },
         "REFERRAL_REWARD_CREDITS": { "type": "u64", "value": 100 },
         "REFERRAL_QUALIFY_TOTAL_ENERGY": { "type": "u64", "value": 1000 },

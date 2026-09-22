@@ -485,7 +485,6 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>能买什么</h2>
 <ul>
 <li><b>外观：</b>你的行星、恒星和蜂群的动态造型，所有人都看得到。购买前可以实时预览。</li>
-<li><b>粒子效果：</b>叠加在任意外观之上的修饰，改变单个粒子的样子：发光或拖尾。</li>
 <li><b>颜色：</b>给你的帝国改色（每次 ${b.setColourCredits} 点数）。</li>
 <li><b>重置升级：</b>在科技面板里退回花在科技升级上的全部能量，并把它们重置到 0 级（${b.upgradeResetCredits} 点数）。</li>
 <li><b><a href="/zh/wiki/command-center">指挥中心：</a></b>按条件选出行星、恒星、黑洞和基地，对全部匹配项施加同一个操作（${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天，或 ${b.commandCentreDayCredits} 点数管 1 天）。</li>
