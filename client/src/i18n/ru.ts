@@ -497,6 +497,7 @@ export const ru: Catalog = {
   "skins.colourHue": "Оттенок цвета",
   "skins.applyColour": "Применить цвет",
   "skins.skins": "Скины",
+  "skins.particleEffects": "Эффекты частиц",
   "skins.equip": "Надеть",
   "skins.equipped": "Надето",
   "skins.copy": "Копировать",

@@ -42,8 +42,9 @@ export function particleEffectPrice(id: number): number {
 
 // --- Applying an effect ----------------------------------------------------------------
 
-const GLOW_BLUR = 18;
-const TRAIL_STEPS = 5;
+const GLOW_BLUR = 22;
+const GLOW_PASSES = 3;
+const TRAIL_STEPS = 4;
 const TRAIL_STEP_MS = 60;
 const TRAIL_ALPHA = 0.85;
 
@@ -53,7 +54,10 @@ const TRAIL_ALPHA = 0.85;
  * timestamp, so effects can layer on top of any of the 6 styles without those styles knowing
  * about effects at all:
  *
- * - Glow sets the shadow the batched `Path2D` fills already read at draw time.
+ * - Glow sets the shadow the batched `Path2D` fills already read at draw time, and layers it
+ *   `GLOW_PASSES` times under additive blending. A single pass reads as a faint blur because
+ *   its opacity is capped by the particle's own (often low, blinking) alpha; `lighter`
+ *   compositing lets repeated passes accumulate into a bright halo regardless.
  * - Trail redraws the same (pure-function-of-`now`) style at a few earlier instants, each
  *   dimmed via `withAlpha`, since every style already accepts `color` as a plain fill colour.
  */
@@ -67,10 +71,13 @@ export function withParticleEffect(
   switch (effectId) {
     case 1: { // Glow
       ctx.save();
+      ctx.globalCompositeOperation = "lighter";
       ctx.shadowColor = color;
       ctx.shadowBlur = GLOW_BLUR;
-      draw(color, now);
+      for (let i = 0; i < GLOW_PASSES; i++) draw(color, now);
       ctx.restore();
+      // The particles themselves, crisp and at their own alpha, on top of the halo.
+      draw(color, now);
       break;
     }
     case 2: { // Trail
