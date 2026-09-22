@@ -483,6 +483,7 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <h2>Ne alır</h2>
 <ul>
 <li><b>Kaplamalar:</b> gezegenlerin, güneşlerin ve sürülerin için herkesin görebildiği hareketli kaplamalar. Satın almadan önce canlı önizle.</li>
+<li><b>Parçacık efektleri:</b> herhangi bir kaplamanın üzerine eklenen, tek tek parçacıkların görünümünü değiştiren bir katman: parlama, iz veya nabız.</li>
 <li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına ${b.setColourCredits} kredi).</li>
 <li><b>Yükseltmeleri sıfırla:</b> Teknoloji panelinden, teknolojiye harcanan bütün enerjiyi iade al ve hepsini 0. seviyeye döndür (${b.upgradeResetCredits} kredi).</li>
 <li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri, kara delikleri ve üsleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi, ya da tek bir gün için ${b.commandCentreDayCredits} kredi).</li>

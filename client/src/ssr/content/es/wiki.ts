@@ -482,6 +482,7 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <h2>Qué compran</h2>
 <ul>
 <li><b>Skins:</b> aspectos animados para tus planetas, soles y enjambres que ve todo el mundo. Míralos en vivo antes de comprar.</li>
+<li><b>Efectos de partículas:</b> un modificador que se añade a cualquier skin y cambia el aspecto de sus partículas individuales: brillo, estela o pulso.</li>
 <li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio).</li>
 <li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (${b.upgradeResetCredits} créditos).</li>
 <li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles, agujeros negros y bases por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>

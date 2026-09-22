@@ -473,6 +473,7 @@ export const en = {
   "skins.colourHue": "Color hue",
   "skins.applyColour": "Apply color",
   "skins.skins": "Skins",
+  "skins.particleEffects": "Particle Effects",
   "skins.equip": "Equip",
   "skins.equipped": "Equipped",
   "skins.copy": "Copy",

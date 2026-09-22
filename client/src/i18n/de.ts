@@ -441,6 +441,7 @@ export const de: Catalog = {
   "skins.colourHue": "Farbton",
   "skins.applyColour": "Farbe übernehmen",
   "skins.skins": "Skins",
+  "skins.particleEffects": "Partikeleffekte",
   "skins.equip": "Anlegen",
   "skins.equipped": "Angelegt",
   "skins.copy": "Kopieren",

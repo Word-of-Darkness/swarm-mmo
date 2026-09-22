@@ -494,6 +494,7 @@ export const es: Catalog = {
   "skins.colourHue": "Tono",
   "skins.applyColour": "Aplicar el color",
   "skins.skins": "Skins",
+  "skins.particleEffects": "Efectos de partículas",
   "skins.equip": "Equipar",
   "skins.equipped": "Equipada",
   "skins.copy": "Copiar",
