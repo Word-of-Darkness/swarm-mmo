@@ -494,6 +494,7 @@ export const zh: Catalog = {
   "skins.colourHue": "色相",
   "skins.applyColour": "应用颜色",
   "skins.skins": "外观",
+  "skins.particleEffects": "粒子效果",
   "skins.equip": "装备",
   "skins.equipped": "已装备",
   "skins.copy": "复制",
