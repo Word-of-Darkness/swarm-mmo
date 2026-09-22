@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { callAsPlayer, enterGame, execSql, focusPlayer, querySql, getServiceToken } from "./helpers/test-utils";
-import { hex, identityOf, UNOWNED_KEY } from "./helpers/db";
+import { hex, identityOf, querySqlAsOwner, UNOWNED_KEY } from "./helpers/db";
 
 /**
  * Sun-sourced launches, driven through the canvas the way a player drives them: press on an
@@ -460,7 +460,7 @@ test.describe("Sun launches", () => {
     // source has to be on screen: the relay is set through the reducer.
     await ownSunAt(page, source.id, 1, centre);
     const relays = () =>
-      querySql(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${source.id}`);
+      querySqlAsOwner(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${source.id}`);
     // Far above the garrison, so the relay stays put instead of firing and emptying the sun
     // while the test is still driving the toolbar.
     expect(

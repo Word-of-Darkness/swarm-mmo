@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { callAsOwner, callAsPlayer, enterGame, execSql, focusPlayer, querySql } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 
 // One grid cell in world pixels. `focusPlayer` pins the camera at zoom 1, so a cell is also
 // 120 screen pixels — that is what makes a neighbour's position computable from the canvas
@@ -411,7 +412,7 @@ test.describe("Attack dial", () => {
 
     const autos = await waitFor(
       () =>
-        querySql(
+        querySqlAsOwner(
           `SELECT source_planet_id, target_planet_id FROM attack_automation ` +
             `WHERE owner_id = x'${hex}'`,
         ),

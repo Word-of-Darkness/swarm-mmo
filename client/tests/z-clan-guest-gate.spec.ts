@@ -8,7 +8,7 @@ import {
   runMigrations,
   resetModuleState,
 } from "./helpers/test-utils";
-import { col, identityOf } from "./helpers/db";
+import { col, identityOf, querySqlAsOwner } from "./helpers/db";
 
 /**
  * Guests cannot found, join or be invited into a clan. See CLAUDE.md's guest-account
@@ -32,7 +32,7 @@ async function memberCount(clanId: number): Promise<number> {
 }
 
 async function inviteCount(clanId: number): Promise<number> {
-  return (await querySql(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`)).length;
+  return (await querySqlAsOwner(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`)).length;
 }
 
 test.describe.serial("Guests cannot use clans", () => {
@@ -114,7 +114,7 @@ test.describe.serial("Guests cannot use clans", () => {
           `VALUES (0, ${clanId}, x'${guestId}', x'${ownerId}')`,
       ),
     ).toBe(true);
-    const [invite] = await querySql(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`);
+    const [invite] = await querySqlAsOwner(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`);
     expect(invite, "the seeded invite is missing").toBeDefined();
     const inviteId = Number(col(invite, "invite_id", 0));
 
@@ -189,7 +189,7 @@ test.describe.serial("Guests cannot use clans", () => {
     // The guest-led clan is gone entirely: the clan row, its member, and its invite.
     expect(await clanIdOf("GuestLed")).toBeNull();
     expect(await querySql(`SELECT member_id FROM clan_member2 WHERE clan_id = ${guestLedId}`)).toHaveLength(0);
-    expect(await querySql(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${guestLedId}`)).toHaveLength(0);
+    expect(await querySqlAsOwner(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${guestLedId}`)).toHaveLength(0);
 
     // The mixed clan survives, minus its guest member.
     expect(await clanIdOf("MixedRoster")).toBe(mixedId);

@@ -61,7 +61,7 @@ test("a planet relay refilled and rescheduled within the cooldown does not fire 
   ).toHaveLength(1);
   const drainedProbes = await querySql(`SELECT probe_count FROM planet WHERE planet_id = ${homeId}`);
   expect(Number(col(drainedProbes[0], "probe_count", 0)), "the first firing did not drain the planet").toBe(0);
-  const autoRow = await querySql(
+  const autoRow = await querySqlAsOwner(
     `SELECT last_fired_at FROM attack_automation WHERE source_planet_id = ${homeId}`,
   );
   expect(autoRow.length, "the automation row is gone").toBe(1);
@@ -175,7 +175,7 @@ test("a sun relay blocked by the cooldown schedules its own retry", async ({ pag
   // A relay that actually fired spent its garrison, so there is nothing left to retry.
   expect(await wakeUps(), "a firing that succeeded armed a retry anyway").toHaveLength(0);
 
-  const autoRow = await querySql(
+  const autoRow = await querySqlAsOwner(
     `SELECT last_fired_at FROM sun_attack_automation WHERE source_sun_id = ${source.sunId}`,
   );
   expect(autoRow.length, "the relay row is gone").toBe(1);

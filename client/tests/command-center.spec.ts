@@ -174,9 +174,9 @@ test.describe("Command Center", () => {
     await expect(panel(page)).toContainText("1 day left", { timeout: 10000 });
     await expect(panel(page).getByRole("button", { name: "Apply" })).toBeEnabled();
 
-    const priv = await querySql(`SELECT credits FROM player_private WHERE identity = x'${id}'`);
+    const priv = await querySqlAsOwner(`SELECT credits FROM player_private WHERE identity = x'${id}'`);
     expect(Number(col(priv[0], "credits", 0))).toBe(1000 - 10);
-    const sub = await querySql(
+    const sub = await querySqlAsOwner(
       `SELECT expires_at FROM feature_subscription WHERE player_id = x'${id}'`
     );
     expect(sub.length).toBe(1);
@@ -187,11 +187,11 @@ test.describe("Command Center", () => {
     const id = await makePayingPlayer(page);
     expect(await callAsPlayer(page, "buy_command_center", [0])).toBe("");
 
-    const before = await querySql(
+    const before = await querySqlAsOwner(
       `SELECT expires_at FROM feature_subscription WHERE player_id = x'${id}'`
     );
     expect(await callAsPlayer(page, "buy_command_center", [1])).toBe("");
-    const after = await querySql(
+    const after = await querySqlAsOwner(
       `SELECT expires_at FROM feature_subscription WHERE player_id = x'${id}'`
     );
 
@@ -210,9 +210,9 @@ test.describe("Command Center", () => {
     const err = await callAsPlayer(page, "buy_command_center", [2]);
     expect(err).toContain("Unknown rental plan");
 
-    const priv = await querySql(`SELECT credits FROM player_private WHERE identity = x'${id}'`);
+    const priv = await querySqlAsOwner(`SELECT credits FROM player_private WHERE identity = x'${id}'`);
     expect(Number(col(priv[0], "credits", 0))).toBe(1000);
-    const sub = await querySql(
+    const sub = await querySqlAsOwner(
       `SELECT feature_id FROM feature_subscription WHERE player_id = x'${id}'`
     );
     expect(sub.length).toBe(0);
@@ -268,12 +268,12 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length,
+          (await querySqlAsOwner(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length,
         { timeout: 15000 }
       )
       .toBe(owned.length);
 
-    const logs = await querySql(`SELECT log_type FROM game_log2 WHERE player_id = x'${id}'`);
+    const logs = await querySqlAsOwner(`SELECT log_type FROM game_log2 WHERE player_id = x'${id}'`);
     expect(logs.length).toBeGreaterThan(0);
 
     // Re-running now changes nothing, and the panel says so by disabling Apply.
@@ -288,7 +288,7 @@ test.describe("Command Center", () => {
     // `recount_planets` — it is O(planets owned) and a batch would be quadratic — so the
     // quest evaluation that hangs off it is hoisted to once per slice instead. Before
     // that hoist this landed only on the player's next connect.
-    const before = await querySql(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${id}'`);
+    const before = await querySqlAsOwner(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${id}'`);
     expect(before.flat()).not.toContain(1); // QUEST_UPGRADE_PLANET
 
     // Level 1 -> 2 costs 100 probes; a fresh home planet starts with 10.
@@ -313,7 +313,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${id}'`)).flat(),
+          (await querySqlAsOwner(`SELECT quest_kind FROM player_quest2 WHERE player_id = x'${id}'`)).flat(),
         { timeout: 15000 }
       )
       .toContain(1);
@@ -373,7 +373,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () => {
-          const rows = await querySql(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
+          const rows = await querySqlAsOwner(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
           return rows.length > 0 ? Number(rows[0].cpu ?? rows[0][0]) : -1;
         },
         { timeout: 15000 }
@@ -512,7 +512,7 @@ test.describe("Command Center", () => {
     const id = await makePayingPlayer(page);
     expect(await callAsPlayer(page, "buy_command_center", [0])).toBe("");
     expect(
-      (await querySql(`SELECT feature_id FROM feature_subscription WHERE player_id = x'${id}'`)).length
+      (await querySqlAsOwner(`SELECT feature_id FROM feature_subscription WHERE player_id = x'${id}'`)).length
     ).toBe(1);
 
     // has_upgrade_auto (16) together with no_upgrade_auto (17).
@@ -553,7 +553,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).flat(),
+          (await querySqlAsOwner(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).flat(),
         { timeout: 15000 }
       )
       .toContain("Low planets");
@@ -579,7 +579,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length,
+          (await querySqlAsOwner(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length,
         { timeout: 15000 }
       )
       .toBe(0);
@@ -597,7 +597,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length,
+          (await querySqlAsOwner(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length,
         { timeout: 15000 }
       )
       .toBe(1);
@@ -606,7 +606,7 @@ test.describe("Command Center", () => {
     await save("upgrade_once");
     await expect
       .poll(
-        async () => await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`),
+        async () => await querySqlAsOwner(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`),
         { timeout: 15000 }
       )
       .toHaveLength(1);
@@ -638,7 +638,7 @@ test.describe("Command Center", () => {
     // The cap counts distinct names, so overwriting one of the ten still works.
     expect(await callAsPlayer(page, "save_command_preset", ["preset 3", req, ""])).toBe("");
     expect(
-      (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length
+      (await querySqlAsOwner(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).length
     ).toBe(10);
 
     expect(await callAsPlayer(page, "save_command_preset", ["   ", req, ""])).toContain(
@@ -676,7 +676,7 @@ test.describe("Command Center", () => {
       await expect
         .poll(
           async () =>
-            (await querySql(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).flat(),
+            (await querySqlAsOwner(`SELECT name FROM command_preset WHERE owner_id = x'${id}'`)).flat(),
           { timeout: 15000 }
         )
         .toContain(`map ${subject}`);
@@ -998,7 +998,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () => {
-          const rows = await querySql(`SELECT preset_id, name FROM command_preset WHERE owner_id = x'${id}'`);
+          const rows = await querySqlAsOwner(`SELECT preset_id, name FROM command_preset WHERE owner_id = x'${id}'`);
           const row = rows.find((r) => col(r, "name", 1) === name);
           presetId = row ? Number(col(row, "preset_id", 0)) : 0;
           return presetId;
@@ -1015,7 +1015,7 @@ test.describe("Command Center", () => {
   }
 
   async function presetRow(id: string, presetId: number) {
-    const rows = await querySql(
+    const rows = await querySqlAsOwner(
       `SELECT interval_minutes, last_run_status, last_run_changed FROM command_preset WHERE preset_id = ${presetId} AND owner_id = x'${id}'`
     );
     expect(rows).toHaveLength(1);
@@ -1056,7 +1056,7 @@ test.describe("Command Center", () => {
     expect(timers).toHaveLength(1);
     expect(scheduleAtMs(col(timers[0], "scheduled_at", 0))).toBe(15 * 60_000);
     expect(
-      (await querySql(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length
+      (await querySqlAsOwner(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length
     ).toBe(0);
 
     // Fire it the way the scheduler would.
@@ -1064,7 +1064,7 @@ test.describe("Command Center", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length,
+          (await querySqlAsOwner(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length,
         { timeout: 15000 }
       )
       .toBe(owned.length);
@@ -1074,9 +1074,9 @@ test.describe("Command Center", () => {
     );
 
     // Priced per changed planet, the same 1 CPU each Apply charges, and logged the same way.
-    const cpu = await querySql(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
+    const cpu = await querySqlAsOwner(`SELECT cpu FROM player_private WHERE identity = x'${id}'`);
     expect(Number(col(cpu[0], "cpu", 0))).toBe(10000 - owned.length);
-    const logs = await querySql(`SELECT log_type FROM game_log2 WHERE player_id = x'${id}'`);
+    const logs = await querySqlAsOwner(`SELECT log_type FROM game_log2 WHERE player_id = x'${id}'`);
     expect(logs.filter((r) => col(r, "log_type", 0) === "command")).toHaveLength(1);
 
     // The timer survives the run.
@@ -1095,7 +1095,7 @@ test.describe("Command Center", () => {
     await expect(scheduleLine(page)).toHaveAttribute("data-status", "2", { timeout: 15000 });
     await expect(panel(page).getByTestId("cc-preset-schedule-status")).toContainText("not enough CPU");
     expect(
-      (await querySql(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length
+      (await querySqlAsOwner(`SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${id}'`)).length
     ).toBe(0);
     expect(await timersOf(presetId)).toHaveLength(1);
 

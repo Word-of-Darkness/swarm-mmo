@@ -17,7 +17,7 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import type { Browser, BrowserContext } from "@playwright/test";
 import { enterGameVerified, resetModuleState, querySql } from "./helpers/test-utils";
-import { col, hex, identityOf } from "./helpers/db";
+import { col, hex, identityOf, querySqlAsOwner } from "./helpers/db";
 
 test.beforeAll(async () => { await resetModuleState(); });
 
@@ -52,7 +52,7 @@ async function memberIdentities(clanId: number): Promise<string[]> {
 }
 
 async function inviteCount(clanId: number): Promise<number> {
-  return (await querySql(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`)).length;
+  return (await querySqlAsOwner(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`)).length;
 }
 
 /** Create a clan through the panel and return its id, asserting the row landed. */
@@ -156,7 +156,7 @@ test.describe("Clan panel: creation and its own invite field", () => {
     const clanId = await createClan(a, "NamedInviteClan");
     await inviteByUsername(a, bName, clanId);
 
-    const rows = await querySql(`SELECT to_player FROM clan_invite2 WHERE clan_id = ${clanId}`);
+    const rows = await querySqlAsOwner(`SELECT to_player FROM clan_invite2 WHERE clan_id = ${clanId}`);
     expect(rows.length).toBe(1);
     expect(hex(col(rows[0], "to_player", 0)), "the invite went to the wrong player").toBe(hex(bId));
 

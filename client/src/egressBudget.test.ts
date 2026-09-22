@@ -79,6 +79,30 @@ describe("ByteBudget", () => {
     expect(budget.charge(1000, 60_000)).toBe(true);
     expect(budget.charge(1, 60_000), "refill ran past the burst ceiling").toBe(false);
   });
+
+  it("hands a promoted socket the burst it did not have when it connected", () => {
+    // The case this exists for: a socket is admitted on the low tier because the proxy has
+    // not yet loaded who it belongs to, spends that small allowance on the bootstrap, and is
+    // then recognised as attested. Without the top-up they would spend the rest of the
+    // session recovering from having connected before the cache caught up.
+    const budget = new ByteBudget(6 * MB, 8 * 1024, 0);
+    expect(budget.charge(6 * MB, 0)).toBe(true);
+    expect(budget.charge(1, 0)).toBe(false);
+
+    budget.promote(16 * MB, 64 * 1024, 0);
+    expect(budget.charge(10 * MB, 0), "the top-up did not arrive").toBe(true);
+    expect(budget.charge(1, 0)).toBe(false);
+  });
+
+  it("never lowers a live socket's limits", () => {
+    // Demotion would kill a socket for an attestation that lapsed mid-session, which is
+    // precisely when the player has done nothing wrong.
+    const budget = new ByteBudget(16 * MB, 64 * 1024, 0);
+    budget.promote(6 * MB, 8 * 1024, 0);
+    expect(budget.charge(16 * MB, 0), "promote lowered the existing burst").toBe(true);
+    expect(budget.charge(1, 0)).toBe(false);
+    expect(budget.charge(64 * 1024, 1000), "promote lowered the existing rate").toBe(true);
+  });
 });
 
 describe("Cooldowns", () => {

@@ -828,15 +828,50 @@ export async function waitForSpawnableWorld(timeout = 60000): Promise<void> {
 }
 
 /**
+ * Tables an unauthenticated query can no longer answer honestly.
+ *
+ * Ten of them carry a row-level security rule (see `server/spacetimedb/src/rls.rs`):
+ * unauthenticated SQL runs as some random per-request identity, so a query against one of
+ * these returns `[]` regardless of its own WHERE clause — not because the row is absent, but
+ * because the caller is nobody's owner. `player_upgrade` and the rest are plain `private`
+ * tables, which SpacetimeDB refuses outright (a 400, caught by the `!res.ok` branch below,
+ * so those were never silently empty — only the RLS-scoped ones are the new failure mode).
+ *
+ * Before this list existed, a test asserting zero rows against one of the RLS-scoped tables
+ * passed whether or not the assertion was true. `querySqlAsOwner` in `./db.ts` is the fix:
+ * the owner token bypasses every rule here, the same way the game's own service account
+ * does for the push-notification fan-out and the SSR leaderboard.
+ */
+const OWNER_ONLY_TABLES = [
+  "player_private", "player_action_meter", "game_log2", "log_preference", "player_unlock",
+  "player_quest2", "feature_subscription", "command_preset", "upgrade_automation",
+  "identity_link", "clan_chat_message", "clan_invite2", "attack_automation",
+  "sun_attack_automation", "player_upgrade", "human_attestation2", "referral2",
+  "referral_code2", "push_subscription", "player_email2", "guest_fingerprint",
+  "pending_verification", "service_config", "processed_purchase", "attestation_config",
+];
+const OWNER_ONLY_RE = new RegExp(`\\b(${OWNER_ONLY_TABLES.join("|")})\\b`);
+
+/**
  * Run SQL against the test database over SpacetimeDB's HTTP endpoint.
  *
  * Note it resolves to `[]` rather than throwing when the query is rejected, which is what
  * the specs that grew this helper have always relied on. A caller asserting something about
  * every returned row should therefore check the row count first, or a rejected query makes
  * the assertion vacuously true.
+ *
+ * Refuses `OWNER_ONLY_TABLES` outright rather than letting them through to that same silent
+ * `[]`: `querySqlAsOwner` in `./db.ts` is what those tables need, and a loud failure here is
+ * what makes a spec that forgets that fact fail instead of passing for the wrong reason.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SQL rows are dynamically shaped
 export async function querySql(sql: string): Promise<any[]> {
+  if (OWNER_ONLY_RE.test(sql)) {
+    throw new Error(
+      `querySql cannot read this table unauthenticated: ${sql}\n`
+      + "Use querySqlAsOwner from ./db instead.",
+    );
+  }
   const url = `http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/${TEST_DB_NAME}/sql`;
   const res = await fetch(url, {
     method: "POST",

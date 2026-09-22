@@ -13,6 +13,7 @@ import {
   BORDER_TOLL_OPEN_DAYS,
   megaprobesConsumedBy,
 } from "../src/constants";
+import { querySqlAsOwner } from "./helpers/db";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
@@ -184,7 +185,7 @@ test.describe("Unstable black holes", () => {
     // Everyone's prestige and credits before, so "nobody was paid" is a measurement rather
     // than a claim. This is the assertion that separates instability from a real collapse.
     const prestigeBefore = await querySql("SELECT collapse_count FROM player");
-    const creditsBefore = await querySql("SELECT credits FROM player_private");
+    const creditsBefore = await querySqlAsOwner("SELECT credits FROM player_private");
     const totalPrestige = (rows: unknown[]) =>
       rows.reduce((sum, r) => sum + Number(col(r, 0)), 0);
 
@@ -201,7 +202,7 @@ test.describe("Unstable black holes", () => {
 
     // Nobody gained a prestige level or a credit from it.
     const prestigeAfter = await querySql("SELECT collapse_count FROM player");
-    const creditsAfter = await querySql("SELECT credits FROM player_private");
+    const creditsAfter = await querySqlAsOwner("SELECT credits FROM player_private");
     expect(totalPrestige(prestigeAfter)).toBe(totalPrestige(prestigeBefore));
     expect(totalPrestige(creditsAfter)).toBe(totalPrestige(creditsBefore));
 

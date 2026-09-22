@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, getToken, seedPendingCode, apiCall, querySql } from "./helpers/test-utils";
+import { enterGame, getToken, seedPendingCode, apiCall } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 
 const EXPRESS = "http://127.0.0.1:8081";
 
@@ -24,7 +25,7 @@ async function identityOf(page: Page): Promise<string> {
 
 /** Reads `email_unsubscribed` off the account's player_private row. */
 async function isUnsubscribed(identityHex: string): Promise<boolean> {
-  const rows = await querySql(
+  const rows = await querySqlAsOwner(
     `SELECT email_unsubscribed FROM player_private WHERE identity = x'${identityHex}'`
   );
   expect(rows.length, "no player_private row for this account").toBeGreaterThan(0);

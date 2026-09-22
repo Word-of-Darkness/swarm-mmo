@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, callAsPlayer, querySql, resetModuleState } from "./helpers/test-utils";
-import { col, execSql, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
+import { col, execSql, hex, identityOf, querySqlAsOwner, UNOWNED_KEY } from "./helpers/db";
 
 /**
  * What a player leaves behind when they restart.
@@ -41,14 +41,18 @@ interface Holdings {
 
 async function holdingsOf(identity: string): Promise<Holdings> {
   const count = async (sql: string) => (await querySql(sql)).length;
+  // The two automation tables carry a row-level security rule (owner only), so an
+  // unauthenticated read of them returns nothing regardless of the WHERE clause — the
+  // owner token is what bypasses it, same reason `querySqlAsOwner` exists.
+  const countAsOwner = async (sql: string) => (await querySqlAsOwner(sql)).length;
   return {
     planets: await count(`SELECT planet_id FROM planet WHERE owner_key = x'${identity}'`),
     suns: await count(`SELECT sun_id FROM sun2 WHERE owner_key = x'${identity}'`),
     swarms: await count(`SELECT swarm_id FROM swarm WHERE owner_id = x'${identity}'`),
-    attackRelays: await count(
+    attackRelays: await countAsOwner(
       `SELECT source_planet_id FROM attack_automation WHERE owner_id = x'${identity}'`,
     ),
-    upgradeRelays: await count(
+    upgradeRelays: await countAsOwner(
       `SELECT planet_id FROM upgrade_automation WHERE owner_id = x'${identity}'`,
     ),
   };

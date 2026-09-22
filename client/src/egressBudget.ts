@@ -84,11 +84,10 @@ function normalizeGroup(group: string): string {
  * go or no one could ever connect; the refill rate is what bounds the socket from then on.
  */
 export class ByteBudget {
-  // Fixed for the life of the socket: every budget is built from the one pair of
-  // `EGRESS_BURST_BYTES` / `EGRESS_RATE_BYTES_PER_SEC` constants, so nothing may raise or
-  // lower a live socket's allowance and `readonly` is what says so.
-  private readonly capacity: number;
-  private readonly ratePerMs: number;
+  // Not `readonly`: a socket admitted before its identity is known starts on the low tier
+  // and `promote` raises both once the attestation cache says who it is. See `promote`.
+  private capacity: number;
+  private ratePerMs: number;
   private tokens: number;
   private updatedAt: number;
 
@@ -113,6 +112,30 @@ export class ByteBudget {
     }
     this.tokens -= bytes;
     return true;
+  }
+
+  /**
+   * Raise the limits on a socket that has since been recognised as attested.
+   *
+   * A connection is admitted before the proxy knows whether its identity holds a fresh
+   * browser check — the attestation cache is loaded on an interval, and blocking the
+   * handshake on a lookup would put a database round trip in front of every connect. So a
+   * socket starts on the low tier and is promoted when the answer arrives, which means the
+   * promotion has to hand over the difference in burst as well as the new rate: the
+   * bootstrap it already paid for came out of the small allowance, and without the top-up
+   * an attested player would spend the rest of the session recovering from having connected
+   * before the cache caught up.
+   *
+   * Never lowers anything. Demotion would be a second way for a live socket to die, for an
+   * attestation that expired while somebody was playing, which is exactly when a player has
+   * done nothing wrong — the client re-solves on its own timer well before that happens.
+   */
+  promote(burstBytes: number, refillBytesPerSec: number, nowMs: number): void {
+    this.refill(nowMs);
+    const gained = Math.max(0, burstBytes - this.capacity);
+    this.capacity = Math.max(this.capacity, burstBytes);
+    this.ratePerMs = Math.max(this.ratePerMs, refillBytesPerSec / 1000);
+    this.tokens = Math.min(this.capacity, this.tokens + gained);
   }
 
   private refill(nowMs: number): void {

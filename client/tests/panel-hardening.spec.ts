@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, querySql, suppressTips } from "./helpers/test-utils";
-import { col, execSql, identityOf } from "./helpers/db";
+import { col, execSql, identityOf, querySqlAsOwner } from "./helpers/db";
 
 /**
  * The panels and dialogs, exercised the way a player reaches them.
@@ -40,7 +40,7 @@ const PANELS = [
 ] as const;
 
 async function creditsOf(identity: string): Promise<number> {
-  const rows = await querySql(
+  const rows = await querySqlAsOwner(
     `SELECT credits FROM player_private WHERE identity = x'${identity}'`,
   );
   expect(rows.length, "the player has no private row").toBe(1);

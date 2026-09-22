@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, spawnMeteorite, getServiceToken, callAsPlayer } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 
 const TEST_SPACETIMEDB_PORT = 3001;
 const TEST_DB_NAME = "swarm-mmo-test";
@@ -280,7 +281,7 @@ test.describe("Meteorites", () => {
     ).toHaveLength(0);
     // Same number, same source, through the automation setter: it too resolves a planet.
     await callAsPlayer(page, "set_attack_automation", [Number(sourceId), Number(meteoriteId), 1000]);
-    const autos = await querySql(
+    const autos = await querySqlAsOwner(
       `SELECT target_planet_id FROM attack_automation WHERE source_planet_id = ${sourceId}`
     );
     for (const row of autos) {
@@ -377,7 +378,7 @@ test.describe("Meteorites", () => {
     const automationErr = await callAsPlayer(page, "set_upgrade_automation", [Number(meteoriteId)]);
     expect(automationErr).not.toBe("");
 
-    const autos = await querySql(
+    const autos = await querySqlAsOwner(
       `SELECT planet_id FROM upgrade_automation WHERE planet_id = ${meteoriteId}`
     );
     expect(autos.length).toBe(0);

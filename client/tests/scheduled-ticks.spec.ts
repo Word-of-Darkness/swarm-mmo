@@ -29,7 +29,7 @@ import {
   querySql,
   resetModuleState,
 } from "./helpers/test-utils";
-import { col, execSql, identityOf } from "./helpers/db";
+import { col, execSql, identityOf, querySqlAsOwner } from "./helpers/db";
 import { REFERRAL_QUALIFY_TOTAL_ENERGY, REFERRAL_REWARD_CREDITS } from "../src/balance.generated";
 
 // Both loops fire every 60 s. Three minutes leaves room for the fixture plus two windows.
@@ -40,13 +40,13 @@ test.describe.configure({ timeout: TICK_WAIT_MS + 60_000 });
 test.beforeAll(async () => { await resetModuleState(); });
 
 async function energyOf(identity: string): Promise<number> {
-  const rows = await querySql(`SELECT energy FROM player_private WHERE identity = x'${identity}'`);
+  const rows = await querySqlAsOwner(`SELECT energy FROM player_private WHERE identity = x'${identity}'`);
   expect(rows.length, "no player_private row").toBe(1);
   return Number(col(rows[0], "energy", 0));
 }
 
 async function creditsOf(identity: string): Promise<number> {
-  const rows = await querySql(`SELECT credits FROM player_private WHERE identity = x'${identity}'`);
+  const rows = await querySqlAsOwner(`SELECT credits FROM player_private WHERE identity = x'${identity}'`);
   expect(rows.length, "no player_private row").toBe(1);
   return Number(col(rows[0], "credits", 0));
 }
@@ -92,13 +92,13 @@ test.describe("Scheduled ticks", () => {
     await expect
       .poll(
         async () =>
-          (await querySql(`SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`)).length,
+          (await querySqlAsOwner(`SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`)).length,
         { timeout: 15_000 },
       )
       .toBe(1);
     const code = String(
       col(
-        (await querySql(`SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`))[0],
+        (await querySqlAsOwner(`SELECT code FROM referral_code2 WHERE identity = x'${referrer}'`))[0],
         "code",
         0,
       ),
@@ -114,7 +114,7 @@ test.describe("Scheduled ticks", () => {
     const invitee = await identityOf(inviteePage);
     expect(invitee).not.toBe(referrer);
 
-    const referral = await querySql(
+    const referral = await querySqlAsOwner(
       `SELECT paid FROM referral2 WHERE invitee = x'${invitee}'`,
     );
     expect(referral.length, "joining with a code wrote no referral row").toBe(1);
@@ -143,7 +143,7 @@ test.describe("Scheduled ticks", () => {
     await expect
       .poll(
         async () => {
-          const rows = await querySql(`SELECT paid FROM referral2 WHERE invitee = x'${invitee}'`);
+          const rows = await querySqlAsOwner(`SELECT paid FROM referral2 WHERE invitee = x'${invitee}'`);
           return rows.length === 1 ? col(rows[0], "paid", 0) : null;
         },
         { timeout: TICK_WAIT_MS, intervals: [5_000] },

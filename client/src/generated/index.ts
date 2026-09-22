@@ -140,7 +140,6 @@ import PlayerQuest2Row from "./player_quest_2_table";
 import PlayerScoreRow from "./player_score_table";
 import PlayerTechRow from "./player_tech_table";
 import PlayerUnlockRow from "./player_unlock_table";
-import PlayerUpgradeRow from "./player_upgrade_table";
 import Sun2Row from "./sun_2_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarm2Row from "./sun_swarm_2_table";
@@ -506,20 +505,6 @@ const tablesSchema = __schema({
       { name: 'player_unlock_unlock_id_key', constraint: 'unique', columns: ['unlockId'] },
     ],
   }, PlayerUnlockRow),
-  playerUpgrade: __table({
-    name: 'player_upgrade',
-    indexes: [
-      { accessor: 'player_id', name: 'player_upgrade_player_id_idx_btree', algorithm: 'btree', columns: [
-        'playerId',
-      ] },
-      { accessor: 'upgrade_id', name: 'player_upgrade_upgrade_id_idx_btree', algorithm: 'btree', columns: [
-        'upgradeId',
-      ] },
-    ],
-    constraints: [
-      { name: 'player_upgrade_upgrade_id_key', constraint: 'unique', columns: ['upgradeId'] },
-    ],
-  }, PlayerUpgradeRow),
   sun2: __table({
     name: 'sun2',
     indexes: [
@@ -754,8 +739,6 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "player_tech": Omit<typeof tablesSchema.schemaType.tables["playerTech"], "accessorName"> & { readonly accessorName: "player_tech" };
     /** @deprecated Use `playerUnlock` instead. This alias will be removed in the next major version. */
     readonly "player_unlock": Omit<typeof tablesSchema.schemaType.tables["playerUnlock"], "accessorName"> & { readonly accessorName: "player_unlock" };
-    /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
-    readonly "player_upgrade": Omit<typeof tablesSchema.schemaType.tables["playerUpgrade"], "accessorName"> & { readonly accessorName: "player_upgrade" };
     /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
     readonly "sun_attack_automation": Omit<typeof tablesSchema.schemaType.tables["sunAttackAutomation"], "accessorName"> & { readonly accessorName: "sun_attack_automation" };
     /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */
@@ -798,7 +781,6 @@ const tableAccessorAliases = {
   "player_score": "playerScore",
   "player_tech": "playerTech",
   "player_unlock": "playerUnlock",
-  "player_upgrade": "playerUpgrade",
   "sun_attack_automation": "sunAttackAutomation",
   "sun_swarm2": "sunSwarm2",
   "upgrade_automation": "upgradeAutomation",
@@ -858,8 +840,6 @@ export type DbView = __DbViewBase & {
   readonly "player_tech": __DbViewBase["playerTech"];
   /** @deprecated Use `playerUnlock` instead. This alias will be removed in the next major version. */
   readonly "player_unlock": __DbViewBase["playerUnlock"];
-  /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
-  readonly "player_upgrade": __DbViewBase["playerUpgrade"];
   /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
   readonly "sun_attack_automation": __DbViewBase["sunAttackAutomation"];
   /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */
@@ -906,8 +886,6 @@ export type Tables = __TablesBase & {
   readonly "player_tech": __TablesBase["playerTech"];
   /** @deprecated Use `playerUnlock` instead. This alias will be removed in the next major version. */
   readonly "player_unlock": __TablesBase["playerUnlock"];
-  /** @deprecated Use `playerUpgrade` instead. This alias will be removed in the next major version. */
-  readonly "player_upgrade": __TablesBase["playerUpgrade"];
   /** @deprecated Use `sunAttackAutomation` instead. This alias will be removed in the next major version. */
   readonly "sun_attack_automation": __TablesBase["sunAttackAutomation"];
   /** @deprecated Use `sunSwarm2` instead. This alias will be removed in the next major version. */

@@ -19,13 +19,12 @@ import {
   enterGame,
   resetModuleState,
   getToken,
-  querySql,
   mockSendCode,
   verifyEmailViaUi,
   readIdentities,
   E2E_STRIPE_WEBHOOK_SECRET,
 } from "./helpers/test-utils";
-import { col } from "./helpers/db";
+import { col, querySqlAsOwner } from "./helpers/db";
 
 const EXPRESS = "http://127.0.0.1:8081";
 // The same constant the test server is started with, imported rather than retyped: the two
@@ -90,7 +89,7 @@ function completedSession({
 }
 
 async function creditsOf(identity: string): Promise<number> {
-  const rows = await querySql(
+  const rows = await querySqlAsOwner(
     `SELECT credits FROM player_private WHERE identity = x'${identity}'`,
   );
   expect(rows.length, "no player_private row for this identity").toBe(1);

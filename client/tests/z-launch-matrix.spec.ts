@@ -6,7 +6,7 @@ import {
   querySql,
   spawnMeteorite,
 } from "./helpers/test-utils";
-import { col, execSql, hex, identityOf, UNOWNED_KEY } from "./helpers/db";
+import { col, execSql, hex, identityOf, querySqlAsOwner, UNOWNED_KEY } from "./helpers/db";
 import { planetsOf, planetState } from "./helpers/tech";
 import { garrisonOf, ownedSource, parkCell, type BodyKind } from "./helpers/launch";
 import { SUPERPROBE_COST, MEGAPROBE_COST } from "../src/balance.generated";
@@ -449,7 +449,7 @@ test.describe("Layer C: id-space hazards and guards", () => {
     // Same number, through the automation setter, which resolves the same `planet` table.
     await callAsPlayer(page, "set_attack_automation", [Number(planetId), Number(baseId), 1000]);
     expect(
-      await querySql(`SELECT source_planet_id FROM attack_automation WHERE target_base_id = ${baseId}`),
+      await querySqlAsOwner(`SELECT source_planet_id FROM attack_automation WHERE target_base_id = ${baseId}`),
     ).toHaveLength(0);
     await callAsPlayer(page, "clear_attack_automation", [Number(planetId)]);
 
@@ -608,7 +608,7 @@ test.describe("Layer E: the defender's incoming log", () => {
     expect(await callAsPlayer(page, "launch_swarm", [Number(planetId), Number(victimPlanetId), 100])).toBe(
       "",
     );
-    const logs = await querySql(
+    const logs = await querySqlAsOwner(
       `SELECT log_type FROM game_log2 WHERE player_id = x'${victimHex}' AND log_type = 'incoming'`,
     );
     expect(logs.length, "the defender was never warned").toBeGreaterThan(0);
@@ -624,7 +624,7 @@ test.describe("Layer E: the defender's incoming log", () => {
     expect(
       await callAsPlayer(page, "launch_swarm_at_sun", [Number(planetId), Number(enemySunId), 5000]),
     ).toBe("");
-    const logs = await querySql(
+    const logs = await querySqlAsOwner(
       `SELECT log_type FROM game_log2 WHERE player_id = x'${ENEMY_HEX}' AND log_type = 'sun_incoming'`,
     );
     expect(logs.length, "the defender was never warned").toBeGreaterThan(0);
@@ -643,7 +643,7 @@ test.describe("Layer E: the defender's incoming log", () => {
     expect(await execSql(`UPDATE planet SET probe_count = 5000 WHERE planet_id = ${planetId}`));
 
     expect(await callAsPlayer(page, "launch_swarm_at_base", [Number(planetId), baseId, 5000])).toBe("");
-    const logs = await querySql(
+    const logs = await querySqlAsOwner(
       `SELECT log_type FROM game_log2 WHERE player_id = x'${ENEMY_HEX}' AND log_type = 'incoming'`,
     );
     expect(logs.length, "the defender was never warned").toBeGreaterThan(0);
@@ -667,7 +667,7 @@ test.describe("Layer E: the defender's incoming log", () => {
     expect(
       await callAsPlayer(page, "launch_swarm_at_meteorite", [Number(planetId), Number(meteoriteId), 100]),
     ).toBe("");
-    const logs = await querySql(
+    const logs = await querySqlAsOwner(
       `SELECT log_type FROM game_log2 WHERE player_id = x'${ENEMY_HEX}' AND log_type = 'incoming'`,
     );
     expect(logs.length, "the defender was never warned").toBeGreaterThan(0);

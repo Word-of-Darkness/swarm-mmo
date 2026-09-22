@@ -7,7 +7,7 @@ import {
   suppressTips,
   verifyEmailViaUi,
 } from "./helpers/test-utils";
-import { col, execSql } from "./helpers/db";
+import { col, execSql, querySqlAsOwner } from "./helpers/db";
 
 /**
  * When a device does not get a guest, and what it is told.
@@ -156,7 +156,7 @@ test.describe("A fingerprint that belongs to somebody else", () => {
       expect(ids.raw).not.toBe(owner);
       expect(ids.raw, "the device must still act as itself").toBe(ids.primary);
       expect(
-        await querySql(`SELECT identity FROM identity_link WHERE identity = x'${ids.raw}'`),
+        await querySqlAsOwner(`SELECT identity FROM identity_link WHERE identity = x'${ids.raw}'`),
         "the device was aliased onto the account it collided with",
       ).toHaveLength(0);
       expect((await playerRows(ids.raw)).length, "a second guest was created").toBe(0);
@@ -172,7 +172,7 @@ test.describe("A fingerprint that belongs to somebody else", () => {
       const after = await readIdentities(other);
       expect(after.primary, "the stranger's account was taken over").not.toBe(owner);
       expect(
-        await querySql(`SELECT identity FROM identity_link WHERE primary_identity = x'${owner}'`),
+        await querySqlAsOwner(`SELECT identity FROM identity_link WHERE primary_identity = x'${owner}'`),
         "a device ended up aliased onto the account it collided with",
       ).toHaveLength(0);
       // `verified` is the readable half of "the address landed on this account": the

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { callAsOwner, enterGame, execSql, focusPlayer, querySql } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 import { MAX_LEVEL } from "../src/constants";
 
 /**
@@ -137,7 +138,7 @@ test.describe("selection toolbar Auto button with a maxed planet in the selectio
 
     const autoButton = page.locator(AUTO_BUTTON);
     const autoRowCount = async (planetId: string) =>
-      (await querySql(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length;
+      (await querySqlAsOwner(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length;
 
     // First press: the maxed planet can never hold the row (the server drops it as stale),
     // so only the planet below max gets one.

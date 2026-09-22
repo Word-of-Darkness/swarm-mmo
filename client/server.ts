@@ -35,6 +35,13 @@ import {
 } from "./src/pushSubscription.js";
 import { MAX_PUSH_ENDPOINT_LENGTH } from "./src/balance.generated.js";
 import { ByteBudget, Cooldowns, RollingBytes, subnetKey } from "./src/egressBudget.js";
+import {
+  identityFromUpgradeUrl,
+  AttestationCache,
+  socketsToPromote,
+  type AttestationRow,
+  type LinkRow,
+} from "./src/socketIdentity.js";
 import Stripe from "stripe";
 import crypto from "crypto";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
@@ -234,6 +241,13 @@ const TURNSTILE_VERIFY_URL =
   process.env.TURNSTILE_VERIFY_URL || "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const TURNSTILE_VERIFY_TIMEOUT_MS = 10_000;
 const ATTESTATION_TTL_MS = numberFromEnv("TURNSTILE_TTL_MINUTES", 30, 1) * 60 * 1000;
+// The module clamps whatever TTL it is given to [1 minute, 24 hours] before storing a row
+// (`clamp_attestation_ttl` in lib.rs) — an operator setting `TURNSTILE_TTL_MINUTES` above a
+// day gets a row that expires sooner than this constant implies. The response body already
+// reflects the unclamped value (`expiresAt: Date.now() + ATTESTATION_TTL_MS`, matching what
+// the client is told), but the proxy's own cache write-through must match what the module
+// actually stored, or it stays optimistic about an identity for longer than the row does.
+const ATTESTATION_TTL_CLAMPED_MS = Math.min(ATTESTATION_TTL_MS, 24 * 60 * 60 * 1000);
 // The whole feature keys off the secret being present. Without it we cannot verify a token,
 // so Express refuses to attest anyone and tells the module to stop enforcing — otherwise a
 // missing variable would lock every player out rather than degrade. This mirrors how push
@@ -502,6 +516,9 @@ const SCOPED_LOG_QUERY =
  */
 function subscribeToLogs(conn: DbConnection): void {
   conn.subscriptionBuilder()
+    .onApplied(() => {
+      void confirmPushFanoutIsAlive();
+    })
     .onError((ctx) => {
       console.error(
         `[Push] scoped log subscription rejected (${describeConnectError(ctx.event)}) — ` +
@@ -511,6 +528,56 @@ function subscribeToLogs(conn: DbConnection): void {
     })
     .subscribe([SCOPED_LOG_QUERY]);
 }
+
+/**
+ * A cross-check that this connection's subscription is really seeing rows, not just
+ * applying successfully with none.
+ *
+ * The service identity is the database owner and bypasses row-level security entirely —
+ * verified directly against a live server before `rls.rs` shipped a single rule — but that
+ * is exactly the kind of fact a later, unrelated change could quietly invalidate (a
+ * mis-issued token, a role change on the account behind `SERVICE_TOKEN`, a future
+ * SpacetimeDB version). If that ever happened, `SCOPED_LOG_QUERY`'s join would still apply
+ * successfully — no `onError`, nothing to see here — while silently delivering zero rows
+ * forever, which is indistinguishable from "nobody has push enabled" until a player asks
+ * why their phone never buzzed. This compares what the subscription actually delivered
+ * against what `/sql` (the same owner credentials, a different code path) says exists.
+ *
+ * Run once per connect, a few seconds after the subscription applies rather than the
+ * instant it does: `game_log2` rows insert continuously, so a snapshot taken immediately
+ * would be comparing two reads of a table that is still being written to. Not exact,
+ * because nothing here needs to be — either the two numbers are in the same ballpark or
+ * one of them is suspiciously and consistently zero.
+ */
+async function confirmPushFanoutIsAlive(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 5_000));
+  if (!serviceConn) return; // reconnected or torn down while we were waiting
+  const delivered = pendingLogFanoutCount;
+  let expected: number;
+  try {
+    // The aggregate needs its own column alias, or SpacetimeDB refuses the query outright
+    // ("Aggregate expressions must have column aliases") — confirmed against a live server.
+    const rows = await sqlQuery(
+      "SELECT COUNT(*) AS n FROM game_log2 JOIN push_subscription ON game_log2.player_id = push_subscription.identity",
+    );
+    const result = rows as Array<{ rows?: unknown[] }>;
+    const row = result[0]?.rows?.[0];
+    expected = Number(Array.isArray(row) ? row[0] : row);
+  } catch (err) {
+    console.error("[Push] fan-out cross-check could not run its own comparison query:", err);
+    return;
+  }
+  if (expected > 0 && delivered === 0) {
+    console.error(
+      `[Push] fan-out is dead: /sql counts ${expected} row(s) a push-enabled player should ` +
+      "have received, but this connection's own subscription delivered none. The owner " +
+      "bypass this feature depends on (see the doc comment above) may no longer hold.",
+    );
+  }
+}
+/** Rows `SCOPED_LOG_QUERY` has delivered since the connection now driving it was built, for
+ *  `confirmPushFanoutIsAlive` to compare against. Reset alongside `maxSeenLogId`. */
+let pendingLogFanoutCount = 0;
 
 function setupLogNotifications(conn: DbConnection) {
   if (!VAPID_PUBLIC_KEY) {
@@ -523,8 +590,12 @@ function setupLogNotifications(conn: DbConnection) {
   // every notification indefinitely. Safe to reset because guarding the reconnect snapshot
   // is the event tag's job, not the watermark's — the snapshot re-primes it on arrival.
   maxSeenLogId = 0n;
+  pendingLogFanoutCount = 0;
 
   conn.db.game_log2.onInsert((ctx, log) => {
+    // Every delivered row, snapshot or live, is evidence the subscription is actually
+    // seeing something — which is all `confirmPushFanoutIsAlive` asks of this counter.
+    pendingLogFanoutCount++;
     // Raise the watermark for every row, including ones we won't notify on, so the
     // checks below know what counts as new. Must happen before any early return.
     const isNew = log.logId > maxSeenLogId;
@@ -1544,6 +1615,17 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
     return;
   }
 
+  // Write-through to the egress proxy's own cache, so this solve takes effect on the next
+  // frame this socket sends rather than waiting for the periodic reload. `req.ip` is what
+  // hands the low tier off to the browser's tokenless FIRST socket — see `socketsToPromote`
+  // for why that promotion is capped to one recent anonymous socket, not every one at this
+  // address.
+  const nowMs = Date.now();
+  attestCache.mark(identity.toLowerCase(), nowMs + ATTESTATION_TTL_CLAMPED_MS, nowMs);
+  for (const match of socketsToPromote(candidatesFromLiveSockets(), attestCache.primary(identity.toLowerCase()), nowMs, req.ip)) {
+    match.live.budget.promote(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, nowMs);
+  }
+
   res.json({ success: true, expiresAt: Date.now() + ATTESTATION_TTL_MS });
 });
 
@@ -2334,6 +2416,22 @@ const EGRESS_SWEEP_MS = numberFromEnv("EGRESS_SWEEP_MS", 5_000, 50);
  *  Matches the client's own `FAILED_CONNECT_DELAY`; see `Cooldowns` for what it prevents. */
 const EGRESS_COOLDOWN_MS = numberFromEnv("EGRESS_COOLDOWN_SECONDS", 60, 1) * 1000;
 
+/**
+ * Burst and rate for a socket the proxy cannot place a fresh browser check behind: no token
+ * on the upgrade at all, or a token for an identity the attestation cache has not (yet, or
+ * ever) recorded a check for. 6 MB covers the ~2 MB bootstrap snapshot with room for the
+ * Turnstile solve that follows it; 8 KB/s is ~28 MB/h, well under the ~46 MB/h a real,
+ * attested socket averages — an unidentified socket simply cannot look like an average
+ * player. See `socketIdentity.ts` for why identity can only ever come from this one source.
+ */
+const EGRESS_LOW_BURST_BYTES = numberFromEnv("EGRESS_LOW_BURST_MB", 6, 1) * 1024 * 1024;
+const EGRESS_LOW_RATE_BYTES_PER_SEC = numberFromEnv("EGRESS_LOW_RATE_KBPS", 8, 1) * 1024;
+
+/** How often the attestation cache reloads `human_attestation2` and `identity_link` over
+ *  SQL. Both tables are one row per account or per linked device, so this is cheap; kept
+ *  short enough that a solve handled by another replica, or a restart, catches up quickly. */
+const ATTEST_CACHE_REFRESH_MS = numberFromEnv("ATTEST_CACHE_REFRESH_MS", 60_000, 1000);
+
 exitOnBadEnv();
 
 /** The window the subnet and global ceilings are measured over. */
@@ -2351,6 +2449,14 @@ interface LiveSocket {
   /** Last reading of `socket.bytesWritten`, i.e. the socket's lifetime total. */
   bytesWritten: number;
   readonly budget: ByteBudget;
+  /** The device identity claimed by this socket's upgrade token, or `null` for no token —
+   *  a brand-new browser's first-ever connect. See `identityFromUpgradeUrl`. */
+  readonly deviceHex: string | null;
+  /** `deviceHex` resolved through `identity_link` at the moment this socket was admitted.
+   *  Not re-resolved afterwards: a device linking mid-session reconnects anyway (see
+   *  `needsIdentityResolve` in `db.ts`), and this only ever needs to match a `mark`'s target
+   *  for the promotion this same connect might still be waiting on. */
+  readonly primaryHex: string | null;
   /**
    * Set once this socket has been destroyed for spending. `destroy` only emits `close` on a
    * later tick, so without this the same sweep's global-shed pass can still see the socket,
@@ -2378,6 +2484,154 @@ const globalBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
 const egressCooldowns = new Cooldowns(EGRESS_COOLDOWN_MS);
 let nextSocketId = 0;
 
+// ── Attestation-tiered budget ─────────────────────────────────────────────────────────────
+//
+// The byte budget above bounds what any one socket can cost; it says nothing about who is
+// holding it. A script that never solves Turnstile can still open a socket and stream, at
+// exactly the same allowance as a real player. `identityFromUpgradeUrl` reads the identity
+// the upgrade's own token claims, and `attestCache` says whether that identity has passed a
+// browser check — together they pick which of the two budgets in `EGRESS_*` / `EGRESS_LOW_*`
+// a socket is admitted with.
+
+const attestCache = new AttestationCache();
+/**
+ * Whether `attestCache` has completed a first successful load.
+ *
+ * False means "unknown", not "nobody is attested" — and those must not be treated the same.
+ * On a fresh boot, or a refresh that fails because SpacetimeDB is itself mid-restart (which
+ * is often the exact moment every player reconnects), an empty-because-unloaded cache would
+ * tier every reconnecting player onto the low budget. That drains in minutes against a real
+ * session and the proxy would then be closing every socket on the service, each with a
+ * cooldown, with nothing in the log to say why. So every socket is admitted FULL until the
+ * cache proves it has an answer; tiering only ever starts once it does.
+ */
+let attestCacheLoaded = false;
+
+/** Loads `human_attestation2` and `identity_link` over SQL, with the service token — the
+ *  same route `pushSubsByIdentity` uses, and for the same reason: `human_attestation2` is
+ *  `private` and has no client binding, so a periodic SQL pull is the only way to read it. */
+async function refreshAttestCache(): Promise<void> {
+  const queryStartedAtMs = Date.now();
+  try {
+    const [attestData, linkData] = await Promise.all([
+      sqlQuery("SELECT * FROM human_attestation2"),
+      sqlQuery("SELECT * FROM identity_link"),
+    ]);
+    const attestations = parseAttestationRows(attestData);
+    const links = parseLinkRows(linkData);
+    attestCache.replace(attestations, links, queryStartedAtMs);
+    // Logged only on the transition into "loaded", not every refresh: this is the one line
+    // that answers whether tiering is live at all, and it belongs with the other one-time
+    // boot confirmations, not repeated every `ATTEST_CACHE_REFRESH_MS`.
+    if (!attestCacheLoaded) {
+      console.log(
+        `Attestation cache loaded: ${attestations.length} attestation(s), ${links.length} link(s)`,
+      );
+    }
+    attestCacheLoaded = true;
+    promoteNewlyAttested(attestations, queryStartedAtMs);
+  } catch (err) {
+    // Keeps whatever the cache already had, per `attestCacheLoaded`'s doc: a failed refresh
+    // degrades to stale data (or, on the very first load, to "not loaded yet"), never to an
+    // empty cache read as "nobody is attested".
+    console.error("Attestation cache refresh failed:", err);
+  }
+}
+
+/** Parse a `human_attestation2` SQL response into rows, handling both row shapes the
+ *  endpoint has used across versions — see `parsePushSubscriptionRows` for the precedent. */
+function parseAttestationRows(data: unknown): AttestationRow[] {
+  const rows: AttestationRow[] = [];
+  if (!Array.isArray(data) || data.length === 0) return rows;
+  const result = data[0] as { rows?: unknown[]; schema?: { elements?: Array<{ name: string | { some: string } }> } };
+  if (!Array.isArray(result.rows)) return rows;
+  const colIdx = columnIndex(result.schema?.elements);
+  for (const row of result.rows) {
+    const obj = Array.isArray(row)
+      ? { identity: row[colIdx["identity"]], expires_at: row[colIdx["expires_at"]] }
+      : (row as Record<string, unknown>);
+    const identityHex = parseIdentityHex(obj.identity);
+    const expiresAtMs = microsToMs(obj.expires_at);
+    if (identityHex && expiresAtMs !== null) rows.push({ identityHex, expiresAtMs });
+  }
+  return rows;
+}
+
+/** Parse an `identity_link` SQL response into rows. */
+function parseLinkRows(data: unknown): LinkRow[] {
+  const rows: LinkRow[] = [];
+  if (!Array.isArray(data) || data.length === 0) return rows;
+  const result = data[0] as { rows?: unknown[]; schema?: { elements?: Array<{ name: string | { some: string } }> } };
+  if (!Array.isArray(result.rows)) return rows;
+  const colIdx = columnIndex(result.schema?.elements);
+  for (const row of result.rows) {
+    const obj = Array.isArray(row)
+      ? { identity: row[colIdx["identity"]], primary_identity: row[colIdx["primary_identity"]] }
+      : (row as Record<string, unknown>);
+    const deviceHex = parseIdentityHex(obj.identity);
+    const primaryHex = parseIdentityHex(obj.primary_identity);
+    if (deviceHex && primaryHex) rows.push({ deviceHex, primaryHex });
+  }
+  return rows;
+}
+
+/** A SpacetimeDB `timestamp` column comes back as microseconds since the epoch, as a string
+ *  (BigInt-precision) or a number. `null` for anything that is not one of those. */
+function microsToMs(value: unknown): number | null {
+  if (typeof value === "number") return Math.round(value / 1000);
+  if (typeof value === "string" && /^-?\d+$/.test(value)) return Number(BigInt(value) / 1000n);
+  return null;
+}
+
+/** A live socket as the shape `socketsToPromote` needs, carrying a way back to the real
+ *  object: `PromotableSocket` names the timestamp field `startedAtMs`, `LiveSocket` calls it
+ *  `startedAt`, and extra properties on a structurally-typed argument are otherwise fine. */
+function candidatesFromLiveSockets(): Array<{
+  primaryHex: string | null;
+  deviceHex: string | null;
+  address: string;
+  startedAtMs: number;
+  live: LiveSocket;
+}> {
+  return [...liveSockets].map((live) => ({
+    primaryHex: live.primaryHex,
+    deviceHex: live.deviceHex,
+    address: live.address,
+    startedAtMs: live.startedAt,
+    live,
+  }));
+}
+
+/** Promote every already-connected socket for an identity the refresh just found attested.
+ *  Simply re-promotes every attested row on every refresh rather than diffing for what
+ *  changed, since `ByteBudget.promote` is a no-op once a socket is already at the full
+ *  tier. No `address`: this path is never the reason an anonymous socket gets promoted, see
+ *  `socketsToPromote`. */
+function promoteNewlyAttested(attestations: AttestationRow[], nowMs: number): void {
+  const candidates = candidatesFromLiveSockets();
+  for (const { identityHex } of attestations) {
+    for (const match of socketsToPromote(candidates, identityHex, nowMs)) {
+      match.live.budget.promote(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, nowMs);
+    }
+  }
+}
+
+// Loaded at boot and on an interval, deliberately independent of `connectServiceAccount()`'s
+// WebSocket: `sqlQuery` only needs the service token, and the whole reason `attestCacheLoaded`
+// exists is to keep tiering off while SpacetimeDB itself is still coming up — tying this to
+// the WS connection would make that exact moment the one where the load is least likely to
+// have happened yet.
+//
+// Only runs when tiering can matter at all. `fullTier` in the upgrade handler already
+// short-circuits on `!TURNSTILE_ENABLED`, so skipping the load changes no behaviour — this
+// is purely to avoid a SQL round trip every `ATTEST_CACHE_REFRESH_MS` in local dev and the
+// whole Playwright suite, neither of which configures Turnstile, and to avoid logging a
+// "refresh failed" line in any deploy that has not set `SERVICE_TOKEN`.
+if (TURNSTILE_ENABLED && SERVICE_TOKEN) {
+  void refreshAttestCache();
+  setInterval(refreshAttestCache, ATTEST_CACHE_REFRESH_MS).unref();
+}
+
 /** Whether this subnet has already spent its hour's worth. Survives the socket that spent
  *  it, which is what stops a client reconnecting for a fresh per-socket burst. */
 function subnetOverBudget(subnet: string, nowMs: number): boolean {
@@ -2390,6 +2644,13 @@ function globalOverBudget(nowMs: number): boolean {
 
 function mib(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+/** A short, log-friendly tag for who a socket claims to be — the attribution the incident
+ *  that started this file lacked entirely. Eight hex characters, enough to spot a repeat
+ *  offender across log lines without printing a full identity into every one. */
+function identityTag(live: LiveSocket): string {
+  return live.primaryHex ? `identity ${live.primaryHex.slice(0, 8)}` : "no identity";
 }
 
 /**
@@ -2432,7 +2693,7 @@ function closeForEgress(live: LiveSocket, reason: string, cooldown: boolean): vo
   if (live.closing || live.judged.has(reason)) return;
   live.judged.add(reason);
   console.warn(
-    `Egress: ${EGRESS_ENFORCE ? "closing" : "would close"} ${live.address} `
+    `Egress: ${EGRESS_ENFORCE ? "closing" : "would close"} ${live.address} (${identityTag(live)}) `
     + `after ${mib(live.bytesWritten)} `
     + `in ${Math.round((Date.now() - live.startedAt) / 1000)}s (${reason})`,
   );
@@ -2636,6 +2897,31 @@ server.on("upgrade", (req, socket: Socket, head) => {
       return;
     }
 
+    // Identity, and the tier it buys. `deviceHex` is null for a token-less connect (a
+    // brand-new browser's first-ever socket) or a token whose claim does not parse; either
+    // way there is nothing to look up and the socket starts on the low tier, same as an
+    // identity the cache has no attestation for.
+    //
+    // Two things override that down-tiering entirely, to FULL:
+    //
+    // `!TURNSTILE_ENABLED` — the same flag that already tells the module to stop enforcing
+    // `require_attested` (`setAttestationEnforcement`, pushed on every service connect).
+    // Without a Turnstile secret configured, nobody can ever pass a browser check, so
+    // `human_attestation2` stays empty forever and tiering everyone down would not be
+    // bounding unproven traffic, it would be bounding ALL traffic — the local dev server and
+    // the whole Playwright suite included, neither of which configures Turnstile at all.
+    // Attestation-gated egress makes sense only when attestation itself is switched on.
+    //
+    // `!attestCacheLoaded` — an unloaded cache means "unknown", not "nobody is attested", so
+    // it must never tier anyone down either; see its own doc comment for why.
+    const deviceHex = identityFromUpgradeUrl(url);
+    const primaryHex = deviceHex !== null ? attestCache.primary(deviceHex) : null;
+    const attested = deviceHex !== null && attestCache.isAttested(deviceHex, now);
+    const fullTier = !TURNSTILE_ENABLED || !attestCacheLoaded || attested;
+    const budget = fullTier
+      ? new ByteBudget(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, now)
+      : new ByteBudget(EGRESS_LOW_BURST_BYTES, EGRESS_LOW_RATE_BYTES_PER_SEC, now);
+
     const live: LiveSocket = {
       id: `s${nextSocketId++}`,
       socket,
@@ -2643,9 +2929,11 @@ server.on("upgrade", (req, socket: Socket, head) => {
       subnet,
       startedAt: now,
       bytesWritten: socket.bytesWritten,
-      budget: new ByteBudget(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, now),
+      budget,
       closing: false,
       judged: new Set(),
+      deviceHex,
+      primaryHex,
     };
     liveSockets.add(live);
 
@@ -2665,7 +2953,7 @@ server.on("upgrade", (req, socket: Socket, head) => {
       // whatever was still queued, so the socket's counter can come back LOWER than what was
       // already charged. The stored total is the figure the ceilings actually saw.
       console.log(
-        `Egress: socket closed ${live.subnet} ${mib(live.bytesWritten)} `
+        `Egress: socket closed ${live.subnet} (${identityTag(live)}) ${mib(live.bytesWritten)} `
         + `in ${Math.round((closedAt - live.startedAt) / 1000)}s`,
       );
       release();

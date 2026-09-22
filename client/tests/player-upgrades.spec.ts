@@ -1,5 +1,6 @@
 import { test, expect } from "./helpers/base-test";
 import { enterGame, querySql } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 
 
 test.describe("Individual energy and tech upgrades", () => {
@@ -7,8 +8,10 @@ test.describe("Individual energy and tech upgrades", () => {
     await enterGame(page);
     await page.waitForTimeout(2000);
 
-    // Energy lives on the owner-scoped `player_private` companion table.
-    const players = await querySql(
+    // Energy lives on the owner-scoped `player_private` companion table, which carries a
+    // row-level security rule; an unauthenticated read of it sees no rows regardless of
+    // the WHERE clause, so this needs the owner token.
+    const players = await querySqlAsOwner(
       "SELECT player_private.energy FROM player_private JOIN player ON player_private.identity = player.identity WHERE player.eliminated = false"
     );
     expect(players.length).toBeGreaterThan(0);
@@ -23,7 +26,7 @@ test.describe("Individual energy and tech upgrades", () => {
     await page.waitForTimeout(2000);
 
     // Query should not error; a fresh player has no upgrades yet.
-    const upgrades = await querySql("SELECT upgrade_id FROM player_upgrade");
+    const upgrades = await querySqlAsOwner("SELECT upgrade_id FROM player_upgrade");
     expect(upgrades.length).toBe(0);
 
     // `player_tech` is the narrow mirror every client subscribes to. It carries a row

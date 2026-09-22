@@ -8,7 +8,7 @@ import {
   querySql,
   resetModuleState,
 } from "./helpers/test-utils";
-import { col, hex, identityOf } from "./helpers/db";
+import { col, hex, identityOf, querySqlAsOwner } from "./helpers/db";
 import { grantBaseAt } from "./helpers/tech";
 
 /**
@@ -69,7 +69,7 @@ async function sunCountOf(identity: string): Promise<number> {
 }
 
 async function logCount(identity: string, logType: string): Promise<number> {
-  const rows = await querySql(
+  const rows = await querySqlAsOwner(
     `SELECT log_id FROM game_log2 WHERE player_id = x'${identity}' AND log_type = '${logType}'`,
   );
   return rows.length;
@@ -104,7 +104,7 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     const clan = await querySql(`SELECT clan_id FROM clan2 WHERE name = '${CLAN}'`);
     const clanId = Number(col(clan[0], "clan_id", 0));
     expect(await callAsPlayer(giver, "invite_to_clan", [receiverId])).toBe("");
-    const invites = await querySql(
+    const invites = await querySqlAsOwner(
       `SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`,
     );
     expect(await callAsPlayer(receiver, "accept_clan_invite", [Number(col(invites[0], "invite_id", 0))])).toBe("");
@@ -134,7 +134,7 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     expect(await callAsPlayer(giver, "set_upgrade_automation", [planetId])).toBe("");
     await expect
       .poll(async () =>
-        (await querySql(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length,
+        (await querySqlAsOwner(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length,
       )
       .toBe(1);
 
@@ -156,7 +156,7 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     expect(Number(col(after[0], "probe_count", 0))).toBeGreaterThan(0);
 
     expect(
-      (await querySql(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length,
+      (await querySqlAsOwner(`SELECT planet_id FROM upgrade_automation WHERE planet_id = ${planetId}`)).length,
     ).toBe(0);
 
     await expect.poll(() => planetCountOf(giverId)).toBe(giverBefore - 1);
@@ -192,7 +192,7 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     ).toBe("");
     await expect
       .poll(async () =>
-        (await querySql(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${sunA}`)).length,
+        (await querySqlAsOwner(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${sunA}`)).length,
       )
       .toBe(1);
 
@@ -210,7 +210,7 @@ test.describe.skip("Giving bodies to a clanmate", () => {
     await expect.poll(() => sunCountOf(giverId)).toBe(giverBefore - 2);
     await expect.poll(() => sunCountOf(receiverId)).toBe(receiverBefore + 2);
     expect(
-      (await querySql(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${sunA}`)).length,
+      (await querySqlAsOwner(`SELECT source_sun_id FROM sun_attack_automation WHERE source_sun_id = ${sunA}`)).length,
     ).toBe(0);
 
     // Two bodies, one entry per side.

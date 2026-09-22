@@ -1,0 +1,196 @@
+/**
+ * Which SpacetimeDB identity a proxied game socket belongs to, and whether that identity
+ * currently holds a fresh browser-check attestation — the two facts the egress proxy needs
+ * to give an unproven socket a smaller budget than an attested one.
+ *
+ * Its own module, and pure, for the same reason `socketCap.ts` and `egressBudget.ts` are:
+ * `server.ts` starts a listener at import time and cannot be unit-tested, and the e2e suite
+ * never traverses the proxy at all.
+ *
+ * ## What the proxy can see, and what it cannot
+ *
+ * The SDK's token exchange (`index.browser.mjs`, `openWebSocket`) POSTs the caller's
+ * long-lived token to `/v1/identity/websocket-token` and puts the short-lived ticket it gets
+ * back on the subscribe URL as `?token=`. That query parameter is the ONLY credential the
+ * upgrade handler ever sees — no `Authorization` header on a WebSocket upgrade, no identity
+ * in `Sec-WebSocket-Protocol`, and `connection_id` never reaches the URL in this SDK version
+ * (the SDK sets it on a base URL that `new URL(".../subscribe", base)` then discards).
+ *
+ * A brand-new browser's FIRST socket carries no token at all: with `localStorage` empty the
+ * SDK skips the exchange entirely (`client/src/db.ts`'s `connect()`), so that socket cannot
+ * be identified for the session it opens in. `socketsToPromote`'s `address` matching exists
+ * for exactly that case.
+ */
+
+/**
+ * The identity claimed by a SpacetimeDB websocket-token, or `null` for no token, a token
+ * that does not parse, or a payload with no `hex_identity` claim.
+ *
+ * SpacetimeDB's short-lived token is a JWT whose payload carries the identity directly —
+ * confirmed by decoding a real one, not assumed: `{"hex_identity": "...", "sub": "...",
+ * "iss": "...", ...}`. That means no hashing is needed here at all: the identity in
+ * SpacetimeDB proper is `blake3("iss|sub")` with a version prefix
+ * (`spacetimedb-lib-2.8.3/src/identity.rs`), but the token already carries the answer to
+ * that computation as a claim, so reading it is a plain base64url decode.
+ *
+ * Deliberately NOT signature-checked. The claim is trusted only to pick a budget tier; a
+ * forged token still fails the handshake against SpacetimeDB itself and gets no bytes
+ * either way, so verifying the signature here would buy nothing but the cost of doing it on
+ * every connect.
+ */
+export function identityFromUpgradeUrl(url: string): string | null {
+  let token: string | null;
+  try {
+    token = new URL(url, "http://upgrade").searchParams.get("token");
+  } catch {
+    return null;
+  }
+  if (!token) return null;
+
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  let payload: unknown;
+  try {
+    payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof payload !== "object" || payload === null) return null;
+  const claim = (payload as Record<string, unknown>).hex_identity;
+  return typeof claim === "string" && claim.length > 0 ? claim.toLowerCase() : null;
+}
+
+/** One row of `human_attestation2`, as the service reads it over SQL. Keyed on the PRIMARY
+ *  identity — see `record_attestation` in `server/spacetimedb/src/auth.rs`. */
+export interface AttestationRow {
+  identityHex: string;
+  expiresAtMs: number;
+}
+
+/** One row of `identity_link`: a device identity and the primary it resolves to. */
+export interface LinkRow {
+  deviceHex: string;
+  primaryHex: string;
+}
+
+/**
+ * The proxy's copy of `human_attestation2` and `identity_link`, kept in memory.
+ *
+ * Both tables are read over SQL with the service token (`human_attestation2` is `private`
+ * and has no client binding at all; `identity_link` is public but this avoids a round trip
+ * per socket), the same reason `pushSubsByIdentity` exists in `server.ts`. `replace` is the
+ * periodic reload; `mark` is the write-through from a successful `/api/attest`, so a solve
+ * takes effect immediately rather than waiting for the next reload.
+ */
+export class AttestationCache {
+  private attestedUntil = new Map<string, number>();
+  private markedAt = new Map<string, number>();
+  private primaryOf = new Map<string, string>();
+
+  /** The primary identity `identityHex` acts as — itself, if it is not a linked device. */
+  primary(identityHex: string): string {
+    return this.primaryOf.get(identityHex) ?? identityHex;
+  }
+
+  /** Whether `identityHex` (device or primary) currently holds a fresh attestation. */
+  isAttested(identityHex: string, nowMs: number): boolean {
+    const until = this.attestedUntil.get(this.primary(identityHex));
+    return until !== undefined && until > nowMs;
+  }
+
+  /**
+   * Record a fresh attestation, resolved to `identityHex`'s primary.
+   *
+   * `record_attestation` on the module side does the same resolution before writing the
+   * row, so this has to match it: the identity `/api/attest` was told about is not
+   * necessarily the one the row ends up keyed on.
+   */
+  mark(identityHex: string, expiresAtMs: number, nowMs: number): void {
+    const primaryHex = this.primary(identityHex);
+    this.attestedUntil.set(primaryHex, expiresAtMs);
+    this.markedAt.set(primaryHex, nowMs);
+  }
+
+  /**
+   * Reload both tables from a fresh SQL snapshot.
+   *
+   * `queryStartedAtMs` is when the SQL that produced `attestations` was issued, not when
+   * this call runs. A `mark` stamped at or after that moment happened too late for the
+   * snapshot to have seen it — the common case is a player opening a second tab or
+   * reloading moments after their first solve — so it is kept rather than being overwritten
+   * back to "not attested" for the length of one refresh interval. This is the same problem
+   * `pushWritesDuringRefresh` solves for the push-subscription cache in `server.ts`, solved
+   * here by timestamp instead of a replay queue because a `mark` only ever advances an
+   * expiry and there is nothing to replay in order.
+   */
+  replace(attestations: AttestationRow[], links: LinkRow[], queryStartedAtMs: number): void {
+    const nextAttested = new Map<string, number>();
+    for (const { identityHex, expiresAtMs } of attestations) {
+      nextAttested.set(identityHex, expiresAtMs);
+    }
+    for (const [primaryHex, at] of this.markedAt) {
+      if (at >= queryStartedAtMs) {
+        nextAttested.set(primaryHex, this.attestedUntil.get(primaryHex) as number);
+      }
+    }
+    this.attestedUntil = nextAttested;
+
+    const nextPrimaryOf = new Map<string, string>();
+    for (const { deviceHex, primaryHex } of links) {
+      nextPrimaryOf.set(deviceHex, primaryHex);
+    }
+    this.primaryOf = nextPrimaryOf;
+  }
+}
+
+/** The shape `socketsToPromote` needs from a live socket. A subset of `LiveSocket`. */
+export interface PromotableSocket {
+  readonly primaryHex: string | null;
+  readonly deviceHex: string | null;
+  readonly address: string;
+  readonly startedAtMs: number;
+}
+
+/** How long an anonymous socket may still be promoted by a solve from its own address. The
+ *  solve follows the bootstrap by seconds, so this only ever reaches a session still mid
+ *  connect, never one that has been sitting idle. */
+const ANON_PROMOTE_WINDOW_MS = 3 * 60_000;
+
+/**
+ * Which of `sockets` a successful attestation for `primaryHex` should promote to the full
+ * tier.
+ *
+ * Two groups, and only two: every live socket that IS `primaryHex` (its own reconnects, and
+ * any linked device already connected as it), and — only when `address` is given, which is
+ * the `/api/attest` call site, never the periodic refresh sweep — the single MOST RECENT
+ * anonymous socket from that address within `ANON_PROMOTE_WINDOW_MS`. That is what a
+ * brand-new browser's first, tokenless socket needs: it cannot be identified by the upgrade
+ * handler, but the browser that just solved is at this address, and the newest anonymous
+ * socket there is almost certainly the one that solved.
+ *
+ * Deliberately at most one anonymous socket, not every anonymous socket at the address.
+ * Without that bound, an attacker holding several anonymous sockets behind one address gets
+ * all of them promoted by a single solve, and a NAT neighbour's unrelated anonymous socket
+ * is promoted on every re-solve the neighbour's own client happens to run. One solve buys
+ * one promotion.
+ */
+// Generic over `T`, rather than fixed to `PromotableSocket`, so a caller can pass its own
+// live-socket records (carrying whatever else it needs, e.g. a handle back to the real
+// object) and get the SAME objects back rather than a copy stripped to this interface.
+export function socketsToPromote<T extends PromotableSocket>(
+  sockets: readonly T[],
+  primaryHex: string,
+  nowMs: number,
+  address?: string,
+): readonly T[] {
+  const own = sockets.filter((s) => s.primaryHex === primaryHex);
+  if (address === undefined) return own;
+
+  let newestAnon: T | null = null;
+  for (const s of sockets) {
+    if (s.deviceHex !== null || s.address !== address) continue;
+    if (nowMs - s.startedAtMs > ANON_PROMOTE_WINDOW_MS) continue;
+    if (!newestAnon || s.startedAtMs > newestAnon.startedAtMs) newestAnon = s;
+  }
+  return newestAnon ? [...own, newestAnon] : own;
+}

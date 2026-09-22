@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGameVerified, callAsPlayer, querySql, resetModuleState } from "./helpers/test-utils";
-import { col, identityOf } from "./helpers/db";
+import { col, identityOf, querySqlAsOwner } from "./helpers/db";
 
 /**
  * Who is allowed to do what inside a clan, and what a refusal leaves behind.
@@ -46,7 +46,7 @@ async function memberCount(clanId: number): Promise<number> {
 }
 
 async function inviteIds(clanId: number): Promise<number[]> {
-  const rows = await querySql(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`);
+  const rows = await querySqlAsOwner(`SELECT invite_id FROM clan_invite2 WHERE clan_id = ${clanId}`);
   return rows.map((r) => Number(col(r, "invite_id", 0)));
 }
 

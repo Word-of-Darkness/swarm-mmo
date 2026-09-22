@@ -23,7 +23,7 @@ import {
   readIdentities,
   E2E_STRIPE_WEBHOOK_SECRET,
 } from "./helpers/test-utils";
-import { col } from "./helpers/db";
+import { col, querySqlAsOwner } from "./helpers/db";
 import { SKIN_PRICE_CREDITS } from "../src/balance.generated";
 import { ANIMATIONS, skinPrice } from "../src/animations";
 
@@ -37,13 +37,13 @@ test.beforeAll(async () => { await resetModuleState(); });
 const openCosmetics = (page: Page) => page.getByTestId("btn-skins").click();
 
 async function creditsOf(identity: string): Promise<number> {
-  const rows = await querySql(`SELECT credits FROM player_private WHERE identity = x'${identity}'`);
+  const rows = await querySqlAsOwner(`SELECT credits FROM player_private WHERE identity = x'${identity}'`);
   expect(rows.length, "no player_private row").toBe(1);
   return Number(col(rows[0], "credits", 0));
 }
 
 async function unlockedSkins(identity: string): Promise<number[]> {
-  const rows = await querySql(
+  const rows = await querySqlAsOwner(
     `SELECT item_id FROM player_unlock WHERE player_id = x'${identity}' AND item_kind = 0`,
   );
   return rows.map((r) => Number(col(r, "item_id", 0))).sort();

@@ -35,14 +35,62 @@ async function freePort(): Promise<number> {
   });
 }
 
+/** Canned rows for the fake upstream's `/sql` endpoint, mutable per test so one running
+ *  server can be told a different attestation state before each socket connects. */
+interface AttestFixture {
+  attestations: Array<{ identity: string; expiresAtUs: number }>;
+  links: Array<{ identity: string; primaryIdentity: string }>;
+  /** When set, every `/sql` request gets this HTTP status and no body — the "cache never
+   *  loads" case `attestCacheLoaded` exists for. */
+  sqlStatus: number | null;
+}
+
+/** A single-element `/sql` response body in the array-row shape `parseAttestationRows` /
+ *  `parseLinkRows` in server.ts read, for the given column names and rows. Each identity is
+ *  wrapped as `["0x..."]`, matching what SpacetimeDB itself sends for an `Identity` column
+ *  (a one-element tuple) — verified against a live server, not assumed. */
+function sqlRows(columns: string[], rows: unknown[][]): string {
+  return JSON.stringify([{
+    schema: { elements: columns.map((name) => ({ name: { some: name } })) },
+    rows,
+  }]);
+}
+
 /**
  * A stand-in for SpacetimeDB that answers an upgrade and then writes as fast as it is asked
- * to. Only floods for a request carrying `x-egress-test`, so the server's own service
- * connection — which dials the same address on a loop and cannot be switched off — does not
- * get a firehose of its own.
+ * to, and separately answers `/sql` from `fixture`. Only floods for a request carrying
+ * `x-egress-test`, so the server's own service connection — which dials the same address on
+ * a loop and cannot be switched off — does not get a firehose of its own.
  */
-function startUpstream(port: number): { close: () => Promise<void> } {
-  const upstream = createHttpServer();
+function startUpstream(port: number, fixture: AttestFixture): { close: () => Promise<void> } {
+  const upstream = createHttpServer((req, res) => {
+    if (req.method !== "POST" || !req.url?.endsWith("/sql")) {
+      res.writeHead(404).end();
+      return;
+    }
+    let body = "";
+    req.on("data", (c) => { body += c; });
+    req.on("end", () => {
+      if (fixture.sqlStatus !== null) {
+        res.writeHead(fixture.sqlStatus).end();
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (body.includes("human_attestation2")) {
+        res.end(sqlRows(
+          ["identity", "expires_at"],
+          fixture.attestations.map((a) => [[a.identity], String(a.expiresAtUs)]),
+        ));
+      } else if (body.includes("identity_link")) {
+        res.end(sqlRows(
+          ["identity", "primary_identity"],
+          fixture.links.map((l) => [[l.identity], [l.primaryIdentity]]),
+        ));
+      } else {
+        res.end(sqlRows([], []));
+      }
+    });
+  });
   // Tracked so teardown can end them: `Server.close` waits for every live connection, and
   // the Express process holds one open permanently for its service account, which it
   // reconnects on a loop and which nothing in a test can switch off.
@@ -169,14 +217,30 @@ function settles<T>(done: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([done, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 }
 
+/** A real-shaped, unsigned JWT carrying `hex_identity` — `identityFromUpgradeUrl` never
+ *  checks the signature (see its own doc comment for why), so the third segment can be
+ *  anything. Mirrors `socketIdentity.test.ts`'s `jwt` helper; kept local rather than
+ *  imported so this file's only dependency stays on `server.ts` and raw sockets. */
+function testToken(hexIdentity: string): string {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  return `${b64({ typ: "JWT", alg: "ES256" })}.${b64({ hex_identity: hexIdentity, sub: "s", iss: "i" })}.sig`;
+}
+
 /** Open a proxied game socket and report how it ended. */
 function openGameSocket(
   port: number,
-  // `as` sets X-Forwarded-For. Everything here dials 127.0.0.1, so without it the address
-  // and its /24 are the same key and no test could tell a per-address rule from a per-subnet
-  // one — which is the whole design decision behind the cooldown. `clientAddress` trusts the
-  // right-most hop, so one value is enough.
-  opts: { flood: boolean; as?: string },
+  opts: {
+    flood: boolean;
+    // Sets X-Forwarded-For. Everything here dials 127.0.0.1, so without it the address and
+    // its /24 are the same key and no test could tell a per-address rule from a per-subnet
+    // one — which is the whole design decision behind the cooldown. `clientAddress` trusts
+    // the right-most hop, so one value is enough.
+    as?: string;
+    // The identity this socket's upgrade claims, via `?token=` — see `testToken`. Omitted
+    // is the case every test before the attestation-tier suite exercises: a token-less
+    // connect, exactly like a brand-new browser's first-ever socket.
+    identity?: string;
+  },
 ): { socket: Socket; done: Promise<{ bytes: number; closed: boolean; head: string }> } {
   const socket = connect(port, "127.0.0.1");
   let bytes = 0;
@@ -192,8 +256,11 @@ function openGameSocket(
   });
 
   socket.on("connect", () => {
+    const path = opts.identity
+      ? `/v1/database/test/subscribe?token=${testToken(opts.identity)}`
+      : "/v1/database/test/subscribe";
     socket.write(
-      "GET /v1/database/test/subscribe HTTP/1.1\r\n"
+      `GET ${path} HTTP/1.1\r\n`
       + `Host: 127.0.0.1:${port}\r\n`
       + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
       + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
@@ -213,7 +280,7 @@ describe("egress enforcement at the proxy", () => {
 
   beforeAll(async () => {
     const upstreamPort = await freePort();
-    upstream = startUpstream(upstreamPort);
+    upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     port = await freePort();
     server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -263,7 +330,7 @@ describe("shedding when the service is over its ceiling", () => {
 
   beforeAll(async () => {
     const upstreamPort = await freePort();
-    upstream = startUpstream(upstreamPort);
+    upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     port = await freePort();
     server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -311,7 +378,7 @@ describe("blocked subnets", () => {
 
   beforeAll(async () => {
     const upstreamPort = await freePort();
-    upstream = startUpstream(upstreamPort);
+    upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     port = await freePort();
     server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -340,7 +407,7 @@ describe("the hourly subnet ceiling", () => {
 
   beforeAll(async () => {
     const upstreamPort = await freePort();
-    upstream = startUpstream(upstreamPort);
+    upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     port = await freePort();
     server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -401,7 +468,7 @@ describe("the cooldown on an address we closed ourselves", () => {
 
   beforeAll(async () => {
     const upstreamPort = await freePort();
-    upstream = startUpstream(upstreamPort);
+    upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     port = await freePort();
     server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -454,7 +521,7 @@ describe("dry run", () => {
 
   beforeAll(async () => {
     const upstreamPort = await freePort();
-    upstream = startUpstream(upstreamPort);
+    upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     port = await freePort();
     server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -510,7 +577,7 @@ describe("startup validation", () => {
 
   it("accepts the usual spellings of off", async () => {
     const upstreamPort = await freePort();
-    const upstream = startUpstream(upstreamPort);
+    const upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     const port = await freePort();
     const server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -531,7 +598,7 @@ describe("startup validation", () => {
 
   it("boots normally when a limit is simply unset", async () => {
     const upstreamPort = await freePort();
-    const upstream = startUpstream(upstreamPort);
+    const upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: null });
     const port = await freePort();
     const server = await startServer(port, {
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
@@ -539,5 +606,132 @@ describe("startup validation", () => {
     });
     server.child.kill("SIGKILL");
     await upstream.close();
+  });
+});
+
+describe("attestation tiers", () => {
+  let upstream: { close: () => Promise<void> };
+  let server: TestServer;
+  let port: number;
+  let fixture: AttestFixture;
+
+  const ATTESTED = "aabbccdd";
+  const NOT_ATTESTED = "eeff0011";
+  const DEVICE = "22334455";
+
+  beforeAll(async () => {
+    const upstreamPort = await freePort();
+    fixture = {
+      attestations: [{ identity: ATTESTED, expiresAtUs: (Date.now() + 3_600_000) * 1000 }],
+      links: [{ identity: DEVICE, primaryIdentity: ATTESTED }],
+      sqlStatus: null,
+    };
+    upstream = startUpstream(upstreamPort, fixture);
+    port = await freePort();
+    server = await startServer(port, {
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
+      EGRESS_LOW_BURST_MB: "1",
+      EGRESS_LOW_RATE_KBPS: "1",
+      EGRESS_BURST_MB: "4",
+      EGRESS_RATE_KBPS: "1",
+      EGRESS_SWEEP_MS: "100",
+      ATTEST_CACHE_REFRESH_MS: "60000",
+      EGRESS_COOLDOWN_SECONDS: "1",
+      // Non-empty, non-default: this is what makes TURNSTILE_ENABLED (and so tiering) true.
+      // Every OTHER describe in this file leaves these empty precisely to switch tiering
+      // off, which is why none of them needed a token to reach the full budget.
+      TURNSTILE_SECRET_KEY: "test-secret",
+      TURNSTILE_SITE_KEY: "test-site-key",
+      TURNSTILE_HOSTNAMES: "example.com",
+    });
+    // The boot-time load races the server accepting connections; wait for the one-time log
+    // line rather than a fixed delay, so this is exact instead of hopeful.
+    await server.waitFor(/Attestation cache loaded/, 5_000);
+  });
+
+  afterAll(async () => {
+    server?.child.kill("SIGKILL");
+    await upstream?.close();
+  });
+
+  // Distinct addresses per test: a socket killed for spending its (tiny, deliberately tight)
+  // budget cools its address down, and these tests would otherwise share 127.0.0.1 and
+  // refuse one another at the upgrade handler before a single tier decision was made.
+  //
+  // The low-tier upper bound below is loose (8 MiB against a 1 MiB burst) for the same
+  // reason the flood-cutoff test above allows up to 64 MiB: the flood writes a 256 KiB
+  // chunk every 10 ms, faster than the 100 ms sweep checks it, so a socket can be well past
+  // its burst before the sweep that kills it runs. What matters is that it lands nowhere
+  // near where an unbounded or full-tier socket would.
+
+  it("gives an attested identity the full tier", async () => {
+    const flood = openGameSocket(port, { flood: true, identity: ATTESTED, as: "203.0.114.1" });
+    const result = await flood.done;
+    expect(result.bytes, "an attested socket was cut at the low tier").toBeGreaterThan(1024 * 1024);
+    expect(result.bytes, "the flood was not actually cut off").toBeLessThan(64 * 1024 * 1024);
+  });
+
+  it("gives an identity the cache has no attestation for the low tier", async () => {
+    const flood = openGameSocket(port, { flood: true, identity: NOT_ATTESTED, as: "203.0.114.2" });
+    const result = await flood.done;
+    expect(result.bytes, "an unattested socket reached the full tier").toBeLessThan(8 * 1024 * 1024);
+  });
+
+  it("gives a token-less connect the low tier", async () => {
+    // The case a brand-new browser's first-ever socket always is.
+    const flood = openGameSocket(port, { flood: true, as: "203.0.114.3" });
+    const result = await flood.done;
+    expect(result.bytes, "a token-less socket reached the full tier").toBeLessThan(8 * 1024 * 1024);
+  });
+
+  it("gives a linked device the full tier through its primary's attestation", async () => {
+    const flood = openGameSocket(port, { flood: true, identity: DEVICE, as: "203.0.114.4" });
+    const result = await flood.done;
+    expect(result.bytes, "a linked device did not inherit its primary's tier")
+      .toBeGreaterThan(1024 * 1024);
+  });
+});
+
+describe("attestation cache never loads", () => {
+  let upstream: { close: () => Promise<void> };
+  let server: TestServer;
+  let port: number;
+
+  beforeAll(async () => {
+    const upstreamPort = await freePort();
+    // Every /sql call fails, so attestCacheLoaded never becomes true — the boot-time
+    // degradation `attestCacheLoaded`'s own doc comment describes.
+    upstream = startUpstream(upstreamPort, { attestations: [], links: [], sqlStatus: 500 });
+    port = await freePort();
+    server = await startServer(port, {
+      SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+      VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
+      EGRESS_LOW_BURST_MB: "1",
+      EGRESS_LOW_RATE_KBPS: "1",
+      EGRESS_BURST_MB: "4",
+      EGRESS_RATE_KBPS: "1",
+      EGRESS_SWEEP_MS: "100",
+      ATTEST_CACHE_REFRESH_MS: "1000",
+      TURNSTILE_SECRET_KEY: "test-secret",
+      TURNSTILE_SITE_KEY: "test-site-key",
+      TURNSTILE_HOSTNAMES: "example.com",
+    });
+    // Give the failing boot-time load a moment to actually fail, rather than racing it.
+    await server.waitFor(/Attestation cache refresh failed/, 5_000);
+  });
+
+  afterAll(async () => {
+    server?.child.kill("SIGKILL");
+    await upstream?.close();
+  });
+
+  it("admits every socket at the full tier rather than guessing nobody is attested", async () => {
+    // The failure mode this whole flag exists to prevent: an unloaded cache read as "empty"
+    // would tier every reconnecting real player onto the low budget on a bad SpacetimeDB
+    // restart, which is precisely the moment every player is reconnecting at once.
+    const flood = openGameSocket(port, { flood: true, identity: "ffffffff" });
+    const result = await flood.done;
+    expect(result.bytes, "an unloaded cache tiered a socket down").toBeGreaterThan(1024 * 1024);
   });
 });

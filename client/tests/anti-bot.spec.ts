@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { enterGame, callAsPlayer, querySql, execSql } from "./helpers/test-utils";
-import { col, identityOf } from "./helpers/db";
+import { col, identityOf, querySqlAsOwner } from "./helpers/db";
 import { BULK_MAX_BODIES } from "../src/launchSpec";
 
 /**
@@ -38,7 +38,7 @@ interface Meter {
 
 /** The caller's burst meter, or null before they have made a gated call. */
 async function meterOf(id: string): Promise<Meter | null> {
-  const rows = await querySql(
+  const rows = await querySqlAsOwner(
     `SELECT tokens, violations, locked_until_ms FROM player_action_meter WHERE identity = x'${id}'`,
   );
   if (rows.length === 0) return null;

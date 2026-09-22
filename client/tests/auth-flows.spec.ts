@@ -10,7 +10,7 @@ import {
   suppressTips,
   verifyEmailViaUi,
 } from "./helpers/test-utils";
-import { col } from "./helpers/db";
+import { col, querySqlAsOwner } from "./helpers/db";
 
 /**
  * Getting in, and staying the same player once you are.
@@ -122,7 +122,7 @@ test.describe("Guest play", () => {
     expect(after.raw, "the device should have a new raw identity").not.toBe(before.raw);
     expect(after.raw, "and must still act as itself").toBe(after.primary);
     expect(
-      await querySql(`SELECT identity FROM identity_link WHERE identity = x'${after.raw}'`),
+      await querySqlAsOwner(`SELECT identity FROM identity_link WHERE identity = x'${after.raw}'`),
       "the device was linked to the account it collided with",
     ).toHaveLength(0);
     // The account itself is untouched: same row, same name, no second guest.

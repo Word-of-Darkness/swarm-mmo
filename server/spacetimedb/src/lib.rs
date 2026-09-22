@@ -566,8 +566,10 @@ pub struct Player {
 /// the public `player` row from re-broadcasting to everyone.
 ///
 /// `public` (not private) is required: SpacetimeDB clients cannot subscribe to a
-/// truly private table at all. This matches the codebase's existing owner-scoped
-/// tables, whose scoping is enforced by the client's `WHERE` clause.
+/// truly private table at all. It is `public` so the owning client CAN subscribe;
+/// what stops every OTHER client from reading it too is the row-level security rule
+/// in `rls.rs` (`PLAYER_PRIVATE_OWN` / `PLAYER_PRIVATE_LINKED`), not the client's own
+/// `WHERE` clause.
 #[table(accessor = player_private, public)]
 pub struct PlayerPrivate {
     #[primary_key]
@@ -668,8 +670,8 @@ pub struct PlayerScore {
 ///
 /// `public` for the same reason every owner-scoped table here is: SpacetimeDB clients
 /// cannot subscribe to a truly private table at all, and the client needs
-/// `locked_until_ms` to tell the player why their clicks stopped landing. Scoped by the
-/// client's own `WHERE identity = <self>`, like `player_private` and `game_log`.
+/// `locked_until_ms` to tell the player why their clicks stopped landing. Scoped to the
+/// owner by the row-level security rule in `rls.rs`, like `player_private` and `game_log`.
 ///
 /// A missing row means a full bucket. Because this table is new rather than four columns
 /// grafted onto an existing one, nothing has to be backfilled and no column needs a
@@ -765,6 +767,14 @@ pub struct LogPreference {
 /// but every game action resolves to the account's primary identity through
 /// `acting_identity`. Public so each client can read its own link row (filtered
 /// by `identity`) to learn which identity owns its assets for subscriptions.
+///
+/// Deliberately carries NO row-level security rule of its own, unlike its neighbours — see
+/// the long comment in `rls.rs` where `IDENTITY_LINK_OWN` would otherwise be. Every one of
+/// the ten `_LINKED` rules that join INTO this table stopped applying as soon as this table
+/// had a rule of its own too, verified against a live server. This table therefore stays
+/// exactly as exposed as it always was: `primary_identity` is a public column and a client
+/// can enumerate device-to-primary links by reading the table whole. Not made worse by this
+/// file; the ten tables that DO scope correctly for a linked second device are worth it.
 #[table(accessor = identity_link, public)]
 pub struct IdentityLink {
     #[primary_key]
@@ -882,6 +892,9 @@ mod command;
 /// `clan_ops` because `clan` is already the accessor trait `#[table(accessor = clan)]`
 /// generates.
 mod clan_ops;
+/// Row-level security: which rows of a `public` table each connected identity may read.
+/// See its own doc comment for what is and is not covered and why.
+mod rls;
 #[allow(unused_imports)]
 use chat::*;
 #[allow(unused_imports)]
@@ -1187,12 +1200,14 @@ pub struct MeteoriteExpirySchedule {
 /// shared.
 ///
 /// `private`, not `public`: a code is only useful if nobody but its owner can read it off
-/// the wire and redeem harvested codes for themselves. Owner-scoped-by-client-WHERE
-/// (`player_private`'s pattern) does not apply here, because SpacetimeDB's `public` flag
-/// is table-wide — any client can subscribe or run raw SQL against the whole table, not
-/// just the rows its own query asks for. The owner reads their code through the
-/// `/api/invite-code` Express route instead, which resolves the caller from their
+/// the wire and redeem harvested codes for themselves. The owner reads their code through
+/// the `/api/invite-code` Express route instead, which resolves the caller from their
 /// SpacetimeDB token and queries this table with the service account's own access.
+///
+/// This predates row-level security (see `rls.rs`), which is now available and would let
+/// this table become `public` plus an owner-scoped rule, retiring the Express route. Left
+/// as `private` for now — this file is not the place to also change the client's referral
+/// panel and an HTTP contract.
 ///
 /// Canonical name `referral_code2`: renamed to drop a dead `created_at` column; see the
 /// note in `migrations.rs`.
@@ -1346,7 +1361,12 @@ pub struct Clan {
 /// 4=Conversion, 5=Assault, 6=Salvage, 7=Navigation, 8=Terraforming). Every upgrade only
 /// takes effect for planets/swarms in the area of a friendly sun.
 /// Upgrades are bought and owned by individual players using their own `Player.energy`.
-#[table(accessor = player_upgrade, public)]
+///
+/// `private`: the source of truth for `PlayerTech` (below), which is what the client
+/// actually subscribes to. Nothing in the browser ever reads this table directly, so unlike
+/// its neighbours it needs no row-level security rule in `rls.rs` — private already means
+/// nobody but the owner (the service account) can read it.
+#[table(accessor = player_upgrade, private)]
 pub struct PlayerUpgrade {
     #[primary_key]
     #[auto_inc]
@@ -1495,7 +1515,7 @@ pub struct HumanAttestation {
 /// database — every local dev database and the e2e test database — has no row, so the gate
 /// is inert until something deliberately turns it on. Without that, the whole Playwright
 /// suite would have to solve a captcha to spawn.
-#[table(accessor = attestation_config)]
+#[table(accessor = attestation_config, private)]
 pub struct AttestationConfig {
     #[primary_key]
     pub key: String,
