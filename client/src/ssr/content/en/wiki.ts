@@ -439,7 +439,10 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <tr><td>Box button</td><td>Tap to cycle off, replace, add. <b>Add</b> is Shift's job on a keyboard</td></tr>
 <tr><td>Top bar</td><td>Scrolls sideways when the buttons do not all fit</td></tr>
 </tbody>
-</table>`,
+</table>
+
+<h2>Installing as an app</h2>
+<p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>`,
     related: ["strategy", "automation", "getting-started", "notifications"],
   },
   {

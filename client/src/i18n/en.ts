@@ -401,6 +401,12 @@ export const en = {
   "install.title": "Install app",
   "install.cta": "Install SWARM",
 
+  // ── Install prompt (mobile, load-time popup) ───────────────────────────────────
+  "installPrompt.title": "Install SWARM",
+  "installPrompt.body":
+    "Add SWARM to your home screen. It opens full screen, with no browser address bar.",
+  "installPrompt.install": "Install",
+
   // ── Clan panel ─────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "You are not in a clan.",

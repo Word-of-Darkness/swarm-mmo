@@ -374,6 +374,12 @@ export const de: Catalog = {
   "install.title": "App installieren",
   "install.cta": "SWARM installieren",
 
+  // ── Installationshinweis (mobil, Popup beim Laden) ──────────────────────────────
+  "installPrompt.title": "SWARM installieren",
+  "installPrompt.body":
+    "Füge SWARM deinem Startbildschirm hinzu. Es öffnet sich im Vollbild, ohne Adressleiste des Browsers.",
+  "installPrompt.install": "Installieren",
+
   // ── Clan-Panel ─────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "Du bist in keinem Clan.",

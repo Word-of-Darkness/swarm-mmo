@@ -441,7 +441,15 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 <tr><td>Rahmen-Knopf</td><td>Antippen schaltet weiter: aus, ersetzen, hinzufügen. <b>Hinzufügen</b> ist am Keyboard Shifts Aufgabe</td></tr>
 <tr><td>Obere Leiste</td><td>Scrollt seitwärts, wenn nicht alle Schaltflächen Platz haben</td></tr>
 </tbody>
-</table>`,
+</table>
+
+<h2>Als App installieren</h2>
+<p>Das Download-Symbol in der oberen Leiste installiert SWARM auf jedem Gerät, das dies
+unterstützt, und öffnet es danach im Vollbild ohne Adressleiste des Browsers. Auf dem Handy
+bietet ein Popup dasselbe bei jedem Laden an; <b>Schliessen</b> blendet es für dieses Laden aus,
+und <b>Nicht mehr zeigen</b> schaltet es endgültig ab. Unter iOS, wo es keine Installation per
+Antippen gibt, erklären sowohl das Symbol als auch das Popup stattdessen, wie man SWARM über das
+Teilen-Menü zum Startbildschirm hinzufügt.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {

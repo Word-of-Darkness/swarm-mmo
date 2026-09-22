@@ -454,6 +454,15 @@ export const TIPS_HIDDEN_KEY = "swarm_tips_hidden";
 export const PATCH_NOTES_SEEN_KEY = "swarm_patch_notes_seen";
 
 /**
+ * localStorage key holding `"1"` once the player has turned off the load-time install
+ * popup for good.
+ *
+ * Absent means shown, same convention as TIPS_HIDDEN_KEY. Exported so a Playwright spec
+ * can seed it to keep the popup out of every other spec's way.
+ */
+export const INSTALL_PROMPT_HIDDEN_KEY = "swarm_install_prompt_hidden";
+
+/**
  * Mirror of the server `sanitize_referral_code`: same alphabet, same length, same
  * case-insensitivity.
  *

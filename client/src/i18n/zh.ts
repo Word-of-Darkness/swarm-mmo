@@ -376,6 +376,13 @@ export const zh: Catalog = {
   "install.label": "Install",
   "install.title": "安装应用",
   "install.cta": "安装 SWARM",
+
+  // ── 安装提示（移动设备，加载时弹窗） ────────────────────────────────────────────
+  "installPrompt.title": "安装 SWARM",
+  "installPrompt.body":
+    "将 SWARM 添加到主屏幕。它以全屏模式打开，没有浏览器地址栏。",
+  "installPrompt.install": "安装",
+
   "install.iosHelp": "点按浏览器工具栏中的分享按钮，然后选择添加到主屏幕。",
 
   // 连接状态，在连接断开期间于游戏内显示。登录界面不显示，它有自己直接读取 ConnectPhase 的状态行。

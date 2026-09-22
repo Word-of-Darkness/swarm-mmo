@@ -438,7 +438,12 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>框选按钮</td><td>点击依次切换关闭、替换、追加。<b>追加</b>在键盘上是 Shift 的活</td></tr>
 <tr><td>顶部栏</td><td>按钮放不下时可左右滑动</td></tr>
 </tbody>
-</table>`,
+</table>
+
+<h2>安装为应用</h2>
+<p>顶栏的下载图标可以把 SWARM 安装到支持这一功能的设备上，打开后会是全屏效果，没有浏览器地址栏。
+在手机上，每次加载都会弹出同样的提示；<b>关闭</b>只是关掉这一次，<b>不再显示</b>则会永久关闭它。
+在没有一键安装的 iOS 上，图标和弹窗都会改为说明如何通过分享菜单把它添加到主屏幕。</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {

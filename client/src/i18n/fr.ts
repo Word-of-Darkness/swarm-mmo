@@ -377,6 +377,13 @@ export const fr: Catalog = {
   "install.label": "Installer",
   "install.title": "Installer l'application",
   "install.cta": "Installer SWARM",
+
+  // ── Invite d'installation (mobile, fenêtre contextuelle au chargement) ──────────────
+  "installPrompt.title": "Installer SWARM",
+  "installPrompt.body":
+    "Ajoutez SWARM à votre écran d'accueil. Il s'ouvre en plein écran, sans barre d'adresse du navigateur.",
+  "installPrompt.install": "Installer",
+
   "install.iosHelp":
     "Appuyez sur le bouton Partager de la barre du navigateur, puis sur Ajouter à l'écran d'accueil.",
 

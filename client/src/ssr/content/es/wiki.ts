@@ -440,7 +440,15 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 <tr><td>Botón Marco</td><td>Tócalo para recorrer apagado, sustituir, sumar. <b>Sumar</b> es el trabajo de Mayús en un teclado</td></tr>
 <tr><td>Barra superior</td><td>Se desplaza hacia el lado si no caben todos los botones</td></tr>
 </tbody>
-</table>`,
+</table>
+
+<h2>Instalar como aplicación</h2>
+<p>El icono de descarga de la barra superior instala SWARM en cualquier dispositivo compatible,
+y lo abre a pantalla completa sin la barra de direcciones del navegador. En el móvil, una ventana
+emergente ofrece lo mismo en cada carga; <b>Cerrar</b> la descarta para esa carga y <b>No volver a
+mostrar</b> la desactiva para siempre. En iOS, donde no existe instalación con un solo toque,
+tanto el icono como la ventana emergente explican en su lugar cómo añadirlo a la pantalla de
+inicio desde el menú Compartir.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {

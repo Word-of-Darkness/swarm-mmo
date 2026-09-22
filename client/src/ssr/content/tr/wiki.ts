@@ -441,7 +441,14 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 <tr><td>Kutu düğmesi</td><td>Dokunarak kapalı, değiştir, ekle arasında dön. <b>Ekle</b> klavyede Shift'in işidir</td></tr>
 <tr><td>Üst çubuk</td><td>Düğmelerin hepsi sığmadığında yana kayar</td></tr>
 </tbody>
-</table>`,
+</table>
+
+<h2>Uygulama olarak kurmak</h2>
+<p>Üst çubuktaki indirme simgesi, destekleyen bir cihazda SWARM'ı kurar ve tarayıcı adres çubuğu
+olmadan tam ekran açılır. Telefonda her yüklemede aynısını sunan bir açılır pencere çıkar;
+<b>Kapat</b> o yükleme için kapatır, <b>Bir daha gösterme</b> ise kalıcı olarak kapatır. Tek
+dokunuşla kurulumun olmadığı iOS'ta, hem simge hem de açılır pencere bunun yerine Paylaş
+menüsünden Ana Ekrana eklemeyi anlatır.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
