@@ -124,14 +124,17 @@ test.describe("Skins", () => {
     await grantCredits(identity, 100, "cs_skins_list");
 
     await openCosmetics(page);
-    const panel = page.locator(".side-panel");
     for (const a of ANIMATIONS) {
-      await expect(panel.filter({ hasText: a.label }).first()).toBeVisible({ timeout: 10000 });
+      // Scoped to the label's own row: a skin's price can coincide with a particle effect's
+      // (both registries render Buy buttons in the same panel), so a page-wide lookup by
+      // price text alone would be ambiguous.
+      const row = page.getByText(a.label, { exact: true }).first().locator("..");
+      await expect(row).toBeVisible({ timeout: 10000 });
       if (a.id === 0) continue;
       const price = skinPrice(a.id);
       expect(price, `skin ${a.id} (${a.label}) is free client-side`).toBeGreaterThan(0);
       await expect(
-        page.getByRole("button", { name: `Buy \u00b7 ${price}` }),
+        row.getByRole("button", { name: `Buy \u00b7 ${price}` }),
         `no priced Buy button for ${a.label}`,
       ).toBeVisible({ timeout: 10000 });
     }
@@ -177,7 +180,8 @@ test.describe("Skins", () => {
     const before = await creditsOf(identity);
 
     await openCosmetics(page);
-    await page.getByRole("button", { name: `Buy · ${FIREFLY.price}` }).click();
+    const row = page.getByText(FIREFLY.label, { exact: true }).locator("..");
+    await row.getByRole("button", { name: `Buy · ${FIREFLY.price}` }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
 
     await page.waitForTimeout(1500);
@@ -191,7 +195,11 @@ test.describe("Skins", () => {
     await grantCredits(identity, FIREFLY.price - 1, "cs_skins_poor");
 
     await openCosmetics(page);
-    const buy = page.getByRole("button", { name: `Buy · ${FIREFLY.price}` });
+    // Scoped to Firefly's own row: its price can coincide with a particle effect's (both
+    // registries render Buy buttons in the same panel), so a page-wide lookup by price text
+    // alone would be ambiguous.
+    const row = page.getByText(FIREFLY.label, { exact: true }).locator("..");
+    const buy = row.getByRole("button", { name: `Buy · ${FIREFLY.price}` });
     await expect(buy, "an unaffordable skin was still offered").toBeDisabled();
 
     // And the server refuses it too, so the disabled attribute is not the only thing
@@ -211,14 +219,19 @@ test.describe("Particle effects", () => {
     await grantCredits(identity, 100, "cs_effects_list");
 
     await openCosmetics(page);
-    const panel = page.locator(".side-panel");
     for (const eff of PARTICLE_EFFECTS) {
-      await expect(panel.filter({ hasText: eff.label }).first()).toBeVisible({ timeout: 10000 });
+      // Scoped to the label's own row: see the equivalent skins test for why a page-wide
+      // lookup by price text alone is not reliable once both registries can share a price.
+      // "None" is also ambiguous with the skins list's own "None" row; the particle-effects
+      // section renders second in the DOM, so its "None" is the last match.
+      const label = page.getByText(eff.label, { exact: true });
+      const row = (eff.id === 0 ? label.last() : label).locator("..");
+      await expect(row).toBeVisible({ timeout: 10000 });
       if (eff.id === 0) continue;
       const price = particleEffectPrice(eff.id);
       expect(price, `effect ${eff.id} (${eff.label}) is free client-side`).toBeGreaterThan(0);
       await expect(
-        page.getByRole("button", { name: `Buy · ${price}` }),
+        row.getByRole("button", { name: `Buy · ${price}` }),
         `no priced Buy button for ${eff.label}`,
       ).toBeVisible({ timeout: 10000 });
     }
@@ -262,7 +275,8 @@ test.describe("Particle effects", () => {
     const before = await creditsOf(identity);
 
     await openCosmetics(page);
-    await page.getByRole("button", { name: `Buy · ${GLOW.price}` }).click();
+    const row = page.getByText(GLOW.label, { exact: true }).locator("..");
+    await row.getByRole("button", { name: `Buy · ${GLOW.price}` }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
 
     await page.waitForTimeout(1500);
@@ -276,7 +290,11 @@ test.describe("Particle effects", () => {
     await grantCredits(identity, GLOW.price - 1, "cs_effects_poor");
 
     await openCosmetics(page);
-    const buy = page.getByRole("button", { name: `Buy · ${GLOW.price}` });
+    // Scoped to Glow's own row: its price can coincide with a skin's (both registries
+    // render Buy buttons in the same panel), so a page-wide lookup by price text alone
+    // would be ambiguous.
+    const row = page.getByText(GLOW.label, { exact: true }).locator("..");
+    const buy = row.getByRole("button", { name: `Buy · ${GLOW.price}` });
     await expect(buy, "an unaffordable effect was still offered").toBeDisabled();
 
     // And the server refuses it too, so the disabled attribute is not the only thing
