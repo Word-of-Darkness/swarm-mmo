@@ -124,9 +124,12 @@ export default function CosmeticsPanel({
       ctx.globalAlpha = 0.9;
       ctx.fill();
       ctx.globalAlpha = 1;
-      withParticleEffect(ctx, previewEffect, color, now, (c, t) =>
-        anim.drawBody?.(ctx, cx, cy, bodyR, 300, c, t),
-      );
+      const { drawBody, drawTransit } = anim;
+      if (drawBody) {
+        withParticleEffect(ctx, previewEffect, color, now, (sink, t) =>
+          drawBody(sink, cx, cy, bodyR, 300, t),
+        );
+      }
 
       // Sample swarm head orbiting on the right.
       const ox = w * 0.78;
@@ -140,9 +143,11 @@ export default function CosmeticsPanel({
       ctx.fill();
       // Travel direction = orbit tangent (heading counter-clockwise).
       const travelAngle = now * 0.0015 + Math.PI / 2;
-      withParticleEffect(ctx, previewEffect, color, now, (c, t) =>
-        anim.drawTransit?.(ctx, hx, hy, 150, c, t, false, travelAngle),
-      );
+      if (drawTransit) {
+        withParticleEffect(ctx, previewEffect, color, now, (sink, t) =>
+          drawTransit(sink, hx, hy, 150, t, false, travelAngle),
+        );
+      }
 
       raf = requestAnimationFrame(render);
     };
