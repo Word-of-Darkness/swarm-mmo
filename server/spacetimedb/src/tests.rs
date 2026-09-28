@@ -2733,10 +2733,16 @@
     }
 
     #[test]
-    fn the_toll_truncates_to_the_higher_adjacent_percent() {
-        // A tenth of a day into the decay: 1 point should have fallen, not 0 rounded down
-        // further, so this pins the truncation direction (round toward the defender).
+    fn the_border_opens_the_moment_grace_is_over() {
+        // 100 means closed, so the decay rounds up: any time past grace must already read
+        // below it. Truncating instead held a galaxy at 100 for a tenth of a day after its
+        // countdown had run out, with the label stuck on "1m".
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 1), 99);
+        assert!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + 60_000) < UNREACHABLE_LOSS_PCT);
+        assert!(!accepts_spawns(next_border_toll(GALAXY_GRACE_PERIOD_MS + 1, UNREACHABLE_LOSS_PCT)));
+        // A full tenth of a day in, exactly one point has fallen.
         assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + DAY_MS / 10), 99);
+        assert_eq!(galaxy_border_toll(GALAXY_GRACE_PERIOD_MS + DAY_MS / 10 + 1), 98);
     }
 
     #[test]

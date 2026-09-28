@@ -3058,9 +3058,10 @@ fn compute_travel_time_ms(dist_gu: f64, source_x: i32, source_y: i32, cx: i32, c
 /// `BORDER_TOLL_DECAY_PCT_PER_DAY` points per day, floored at 0, so an old galaxy is cheap to
 /// reach whatever its claimed fraction is; how claimed a galaxy is no longer affects the toll.
 ///
-/// TRUNCATES rather than rounds (integer division below), so the toll is always the higher
-/// of the two adjacent whole percents — the toll only ever reads low once it has fully
-/// earned it.
+/// The decay ROUNDS UP, so the toll is the lower of the two adjacent whole percents. That is
+/// what keeps `UNREACHABLE_LOSS_PCT` reserved for the grace period: truncating would hold
+/// a galaxy at 100, closed, for the first 1 / BORDER_TOLL_DECAY_PCT_PER_DAY of a day after
+/// its countdown had already run out. Whole-day ages land exactly either way.
 ///
 /// The result is the CEILING for `Galaxy.cross_loss_pct`, not the value itself: a galaxy
 /// created without a shield starts below this curve and stays there, so writers go through
@@ -3077,7 +3078,7 @@ fn galaxy_border_toll(age_ms: u64) -> u32 {
     const DAY_MS: u64 = 24 * 3_600_000;
     let ms_to_zero = (100 / BORDER_TOLL_DECAY_PCT_PER_DAY) as u64 * DAY_MS;
     let ms_open = (age_ms - GALAXY_GRACE_PERIOD_MS).min(ms_to_zero);
-    let decayed_pct = (BORDER_TOLL_DECAY_PCT_PER_DAY as u64 * ms_open) / DAY_MS;
+    let decayed_pct = (BORDER_TOLL_DECAY_PCT_PER_DAY as u64 * ms_open).div_ceil(DAY_MS);
     UNREACHABLE_LOSS_PCT - decayed_pct.min(UNREACHABLE_LOSS_PCT as u64) as u32
 }
 

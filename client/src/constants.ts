@@ -208,7 +208,7 @@ export const BORDER_TOLL_OPEN_DAYS = GALAXY_GRACE_PERIOD_DAYS + 100 / BORDER_TOL
 export function borderTollAtAgeDays(ageDays: number): number {
   if (ageDays < GALAXY_GRACE_PERIOD_DAYS) return 100;
   const decayed = BORDER_TOLL_DECAY_PCT_PER_DAY * (ageDays - GALAXY_GRACE_PERIOD_DAYS);
-  return Math.max(0, 100 - Math.floor(decayed));
+  return Math.max(0, 100 - Math.ceil(decayed));
 }
 // The age → lost% rows the wiki quotes. `borderToll.parity.test.ts` pins these against
 // shared/fixtures/border-toll.json, which the server generates from the same formula.
