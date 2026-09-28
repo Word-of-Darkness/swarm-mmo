@@ -617,6 +617,11 @@ export const de: Catalog = {
     "Gastkonten sind nicht dauerhaft. Nach einer Weile kann der Zugang verloren gehen. Verknüpfe eine E-Mail, um dein Konto zu behalten.",
   "user.mailOnNewGalaxy": "E-Mail erhalten, wenn eine neue Galaxie entsteht",
   "user.showTips": "Beim Laden des Spiels einen Tipp zeigen",
+  "user.colourVision": "Farbsehen",
+  "user.colourVision.default": "Standard",
+  "user.colourVision.protanDeutan": "Protanopie / Deuteranopie (Rot-Grün)",
+  "user.colourVision.tritan": "Tritanopie (Blau-Gelb)",
+  "user.colourVision.highContrast": "Hoher Kontrast",
   "user.logOut": "Abmelden",
   "user.logOutGuestWarning":
     "Beim Abmelden gibst du dieses Gastkonto auf. Ohne E-Mail-Adresse gibt es keinen Weg zurück, und um auf diesem Gerät wieder zu spielen, brauchst du ein Konto.",

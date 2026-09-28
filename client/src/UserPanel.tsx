@@ -17,6 +17,7 @@ import {
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 import { setTipsEnabled, tipsEnabled } from "./tips";
+import { COLOUR_VISION_MODES, parseColourVision, setColourVision, useColourVision } from "./colourVision";
 import { useRestartPlayer } from "./useRestartPlayer";
 import { REDUCER_CALL_TIMEOUT_MS, withTimeout } from "./timeout";
 import { safeLocal } from "./storage";
@@ -38,6 +39,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   // A browser preference rather than account state: it is stored in localStorage, so it does
   // not follow the player to another device and there is no reducer behind it.
   const [showTips, setShowTips] = useState(() => tipsEnabled());
+  const colourMode = useColourVision();
 
   useDbChange([conn.db.player, conn.db.player_private]);
 
@@ -231,6 +233,22 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
           style={{ accentColor: CYAN }}
         />
         {t("user.showTips")}
+      </label>
+
+      {/* Ungated like the tips toggle, and a browser preference like it. Applies at once:
+          the canvas and every open panel re-render from useColourVision. */}
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED }}>
+        <span style={{ flexShrink: 0 }}>{t("user.colourVision")}</span>
+        <select
+          value={colourMode}
+          onChange={(e) => setColourVision(parseColourVision(e.target.value))}
+          data-testid="colour-vision"
+          style={panelInputStyle}
+        >
+          {COLOUR_VISION_MODES.map((mode) => (
+            <option key={mode} value={mode}>{t(`user.colourVision.${mode}`)}</option>
+          ))}
+        </select>
       </label>
 
       {/* Logging out of a guest is one-way. The token is the only thing that reaches the

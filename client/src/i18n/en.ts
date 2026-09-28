@@ -686,6 +686,11 @@ export const en = {
     "Guest accounts are not permanent. You may lose access after a while. Link an email to keep your account.",
   "user.mailOnNewGalaxy": "Receive mail when a new galaxy spawns",
   "user.showTips": "Show a tip when the game loads",
+  "user.colourVision": "Colour vision",
+  "user.colourVision.default": "Default",
+  "user.colourVision.protanDeutan": "Protanopia / Deuteranopia (red-green)",
+  "user.colourVision.tritan": "Tritanopia (blue-yellow)",
+  "user.colourVision.highContrast": "High contrast",
   "user.logOut": "Log out",
   "user.logOutGuestWarning":
     "Logging out abandons this guest account. There is no way back into it without an email, and playing on this device again needs an account.",

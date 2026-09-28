@@ -3,6 +3,7 @@ import { useT, useFmt } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN, hueToColor, MAX_CLAN_MEMBERS, MAX_CLAN_NAME_LENGTH } from "./constants";
+import { useColourVision } from "./colourVision";
 import { CLAN_ROLE_LEADER } from "./balance.generated";
 import {
   PanelBox,
@@ -31,6 +32,7 @@ interface Props {
 
 export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlayer }: Props) {
   const t = useT();
+  const colourMode = useColourVision();
   const f = useFmt();
   const [clanName, setClanName] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
@@ -240,7 +242,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                         width: 8,
                         height: 8,
                         borderRadius: "50%",
-                        background: m.color !== null ? hueToColor(m.color) : "#555",
+                        background: m.color !== null ? hueToColor(m.color, colourMode) : "#555",
                         flexShrink: 0,
                       }}
                     />

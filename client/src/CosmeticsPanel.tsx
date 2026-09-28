@@ -11,6 +11,7 @@ import {
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   referralLink,
 } from "./constants";
+import { useColourVision } from "./colourVision";
 import {
   PanelBox,
   SectionLabel,
@@ -55,6 +56,7 @@ export default function CosmeticsPanel({
   onClose: () => void;
 }) {
   const t = useT();
+  const colourMode = useColourVision();
   useDbChange([conn.db.player, conn.db.player_private, conn.db.player_unlock]);
 
   const player = [...conn.db.player.iter()].find(
@@ -113,7 +115,7 @@ export default function CosmeticsPanel({
 
     const render = () => {
       const now = performance.now();
-      const color = hueToColor(previewHue);
+      const color = hueToColor(previewHue, colourMode);
       const anim = getAnimation(previewSkin);
 
       ctx.clearRect(0, 0, w, h);
@@ -154,7 +156,7 @@ export default function CosmeticsPanel({
     };
     raf = requestAnimationFrame(render);
     return () => cancelAnimationFrame(raf);
-  }, [open, previewHue, previewSkin, previewEffect]);
+  }, [open, previewHue, previewSkin, previewEffect, colourMode]);
 
   // --- Invite link ---
   // `referral_code2` and `referral2` are private tables (a code and its counts must be

@@ -463,6 +463,11 @@ export const es: Catalog = {
     "Las cuentas de invitado no son permanentes. Puedes perder el acceso al cabo de un tiempo. Vincula un correo para conservar tu cuenta.",
   "user.mailOnNewGalaxy": "Recibir un correo cuando aparezca una galaxia nueva",
   "user.showTips": "Mostrar un consejo al cargar el juego",
+  "user.colourVision": "Visión del color",
+  "user.colourVision.default": "Predeterminado",
+  "user.colourVision.protanDeutan": "Protanopía / Deuteranopía (rojo-verde)",
+  "user.colourVision.tritan": "Tritanopía (azul-amarillo)",
+  "user.colourVision.highContrast": "Alto contraste",
   "user.logOut": "Cerrar sesión",
   "user.logOutGuestWarning":
     "Al cerrar la sesión abandonas esta cuenta de invitado. Sin un correo no hay forma de volver a ella, y para jugar otra vez en este dispositivo hace falta una cuenta.",

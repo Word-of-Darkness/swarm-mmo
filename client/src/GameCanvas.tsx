@@ -62,6 +62,7 @@ import {
   GALAXY_ENTITY_MIN_PX,
   zoomedOutBodySize,
 } from "./constants";
+import { useColourVision } from "./colourVision";
 import {
   computeProbes,
   computeSwarmProgress,
@@ -832,6 +833,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const [boxMode, setBoxMode] = useState<BoxMode>("off");
   const boxModeRef = useRef(boxMode);
   useEffect(() => { boxModeRef.current = boxMode; }, [boxMode]);
+  // The Colour vision setting. The render loop reads the ref; the player-colour map below
+  // takes the value directly and re-seeds when it changes.
+  const colourMode = useColourVision();
+  const colourModeRef = useRef(colourMode);
+  useEffect(() => { colourModeRef.current = colourMode; }, [colourMode]);
   const [isZoomedOutState, setIsZoomedOutState] = useState(false);
   const isZoomedOutRef = useRef(false);
   // Attack/reinforce menu state. `sources` is the list of selected source planets
@@ -1735,7 +1741,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     type PlayerRow = { identity: Identity; color: number; username: string; animation: number; particleEffect: number };
     const infoOf = (p: PlayerRow) => ({
-      color: hueToColor(p.color),
+      color: hueToColor(p.color, colourMode),
       username: p.username,
       animation: p.animation,
       particleEffect: p.particleEffect,
@@ -1777,7 +1783,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       conn.db.player.removeOnUpdate(onUpdate);
       conn.db.player.removeOnDelete(onDelete);
     };
-  }, [conn, myIdentity]);
+  }, [conn, myIdentity, colourMode]);
 
   // Maintain spatial grid index for planets incrementally
   useEffect(() => {
@@ -2456,6 +2462,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // Build player color map (cached in ref, rebuilt only when player table changes)
       const playerColors = playerColorsRef.current;
+      const colourMode = colourModeRef.current;
       const myColor = playerColors.get(myIdentity)?.color || CYAN;
       const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
       // Cosmetic skins draw up to 60 individually filled arcs per owned body and 25 per
@@ -2607,7 +2614,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ownerHex = isOwned ? hexOf(bh.ownerId!) : "";
         const isMine = isOwned && ownerHex === myIdentity;
         const ringColor = bhStrategic
-          ? (isOwned ? strategicColor(bhRelationOf(ownerHex)) : NEUTRAL_RING)
+          ? (isOwned ? strategicColor(bhRelationOf(ownerHex), colourMode) : NEUTRAL_RING)
           : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
         bhByGalaxy?.set(bh.galaxyId, {
           color: ringColor,
@@ -3798,8 +3805,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         isMine: boolean, isOwned: boolean, ownerHex: string, neutralColor: string
       ): string => {
         if (currentMapMode === "strategic") {
-          if (isMine) return strategicColor("self");
-          if (isOwned) return strategicColor(strategicRelationOf(ownerHex));
+          if (isMine) return strategicColor("self", colourMode);
+          if (isOwned) return strategicColor(strategicRelationOf(ownerHex), colourMode);
           return neutralColor;
         }
         // default and logistics use the same color scheme
@@ -4033,7 +4040,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const targetRel = strategicRelationOf(planetOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
             const blink = senderRel === "enemy" && isFriendly(targetRel);
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
-              strategicColor(senderRel), false, blink,
+              strategicColor(senderRel, colourMode), false, blink,
               planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
           }
           for (const swarm of conn.db.sun_swarm2.iter()) {
@@ -4041,7 +4048,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const targetRel = strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
             const blink = senderRel === "enemy" && isFriendly(targetRel);
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
-              strategicColor(senderRel), false, blink,
+              strategicColor(senderRel, colourMode), false, blink,
               sunLineIntensity(swarm.probeCount));
           }
         } else {

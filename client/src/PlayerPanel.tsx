@@ -3,6 +3,7 @@ import { DbConnection } from "./generated";
 import { useT } from "./i18n";
 import SidePanel from "./SidePanel";
 import { CYAN, hueToColor, sunEnergyPerTick } from "./constants";
+import { useColourVision } from "./colourVision";
 import {
   panelButtonStyle,
   TEXT_GHOST,
@@ -26,6 +27,7 @@ interface Props {
 
 export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, onClose, onFocusMap }: Props) {
   const t = useT();
+  const colourMode = useColourVision();
   // Previously this registered its own row callbacks and called setState straight
   // from `player.onUpdate`, which the server rewrote on its tick, so the panel
   // re-rendered once per row update — the only unthrottled DB-to-render path in the
@@ -130,7 +132,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             width: 12,
             height: 12,
             borderRadius: "50%",
-            background: hueToColor(player.color),
+            background: hueToColor(player.color, colourMode),
             flexShrink: 0,
           }}
         />

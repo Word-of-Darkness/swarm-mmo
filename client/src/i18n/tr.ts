@@ -465,6 +465,11 @@ export const tr: Catalog = {
     "Misafir hesapları kalıcı değildir. Bir süre sonra erişimini kaybedebilirsin. Hesabını korumak için bir e-posta bağla.",
   "user.mailOnNewGalaxy": "Yeni bir galaksi doğduğunda e-posta al",
   "user.showTips": "Oyun yüklenirken bir ipucu göster",
+  "user.colourVision": "Renk görme",
+  "user.colourVision.default": "Varsayılan",
+  "user.colourVision.protanDeutan": "Protanopi / Döteranopi (kırmızı-yeşil)",
+  "user.colourVision.tritan": "Tritanopi (mavi-sarı)",
+  "user.colourVision.highContrast": "Yüksek kontrast",
   "user.logOut": "Çıkış yap",
   "user.logOutGuestWarning":
     "Çıkış yapmak bu misafir hesabını bırakmak demek. E-posta olmadan geri dönüş yok ve bu cihazda yeniden oynamak için bir hesap gerekir.",

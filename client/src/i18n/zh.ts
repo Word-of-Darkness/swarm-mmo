@@ -457,6 +457,11 @@ export const zh: Catalog = {
     "访客账户不是永久的，过一段时间可能会失去访问权限。绑定邮箱即可保住账户。",
   "user.mailOnNewGalaxy": "有新星系诞生时给我发邮件",
   "user.showTips": "游戏加载时显示提示",
+  "user.colourVision": "色觉",
+  "user.colourVision.default": "默认",
+  "user.colourVision.protanDeutan": "红色盲 / 绿色盲（红绿）",
+  "user.colourVision.tritan": "蓝色盲（蓝黄）",
+  "user.colourVision.highContrast": "高对比度",
   "user.logOut": "退出登录",
   "user.logOutGuestWarning":
     "退出登录会放弃这个访客账号。没有邮箱就无法再回到它，并且在本设备上再次游玩需要一个账号。",

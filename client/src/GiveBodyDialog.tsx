@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { createPortal } from "react-dom";
 
 import { CYAN, hueToColor } from "./constants";
+import { useColourVision } from "./colourVision";
 import { getMyClanMembership } from "./dbHelpers";
 import type { DbConnection } from "./generated";
 import { hexOf } from "./identityHex";
@@ -45,6 +46,7 @@ export default function GiveBodyDialog({
   onCancel: () => void;
 }) {
   const t = useT();
+  const colourMode = useColourVision();
 
   // Self excluded: `gift_eligibility` refuses a gift to yourself, so offering the row
   // would only produce a rejected call.
@@ -108,7 +110,7 @@ export default function GiveBodyDialog({
                   width: 8,
                   height: 8,
                   borderRadius: "50%",
-                  background: m.color !== null ? hueToColor(m.color) : "#555",
+                  background: m.color !== null ? hueToColor(m.color, colourMode) : "#555",
                   flexShrink: 0,
                 }}
               />

@@ -337,7 +337,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>There is always at least one galaxy with room in it that you can reach from outside, so an established player never has to wait for a border to open to have a target (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Maps</h2>
 <p>Switch between the Default, Strategic and Logistics maps with the buttons in the bottom-right corner while zoomed out. All three are free.</p>
-<p><b>Strategic map:</b> recolors everything by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack.</p>
+<p><b>Strategic map:</b> recolors everything by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet or sun under attack. The <b>Colour vision</b> setting in the <b>Account</b> panel switches these to a palette for red-green or blue-yellow colour blindness, or to high contrast.</p>
 <p><b>Logistics map:</b> draws your supply lines and blinks your planets that are missing automations, so gaps in your coverage stand out.</p>
 <h2>Focus panel</h2>
 <p>The Focus button opens a panel rather than jumping the camera directly. <b>Quick focus</b> does what the button used to: centre on your largest holding, weighing a black hole heaviest, a sun or a base next (both hold super-probes), then a planet or a meteorite, and otherwise whichever has the most probes.</p>
@@ -442,7 +442,10 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 </table>
 
 <h2>Installing as an app</h2>
-<p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>`,
+<p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>
+
+<h2>Colour vision</h2>
+<p>The <b>Account</b> panel has a <b>Colour vision</b> setting that switches the strategic map's colours to a red-green or blue-yellow colour-blind palette, or to high contrast.</p>`,
     related: ["strategy", "automation", "getting-started", "notifications"],
   },
   {
@@ -485,7 +488,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <ul>
 <li><b>Skins:</b> animated looks for your planets, suns and swarms that everyone can see. Preview them live before buying.</li>
 <li><b>Particle effects:</b> a modifier layered on top of any skin, changing how its individual particles look: glow or trail.</li>
-<li><b>Colour:</b> recolor your empire (${b.setColourCredits} credits per change).</li>
+<li><b>Colour:</b> recolor your empire (${b.setColourCredits} credits per change). Under a Colour vision mode other than Default, your colour is shown lighter by an amount that depends on its hue, on your own screen only.</li>
 <li><b>Reset upgrades:</b> refund all energy spent on tech and reset it to level 0, from the Tech panel (${b.upgradeResetCredits} credits).</li>
 <li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns, black holes and bases by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days, or ${b.commandCentreDayCredits} for a single day).</li>
 </ul>

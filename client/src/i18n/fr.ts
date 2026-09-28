@@ -462,6 +462,11 @@ export const fr: Catalog = {
     "Les comptes invités ne sont pas permanents. Vous risquez de perdre l'accès au bout d'un moment. Liez une adresse pour conserver votre compte.",
   "user.mailOnNewGalaxy": "Recevoir un email si une nouvelle galaxie apparaît",
   "user.showTips": "Afficher un conseil au démarrage du jeu",
+  "user.colourVision": "Vision des couleurs",
+  "user.colourVision.default": "Par défaut",
+  "user.colourVision.protanDeutan": "Protanopie / Deutéranopie (rouge-vert)",
+  "user.colourVision.tritan": "Tritanopie (bleu-jaune)",
+  "user.colourVision.highContrast": "Contraste élevé",
   "user.logOut": "Déconnexion",
   "user.logOutGuestWarning":
     "La déconnexion abandonne ce compte invité. Il n'y a aucun moyen de revenir sans adresse, et jouer à nouveau sur cet appareil nécessite un compte.",
