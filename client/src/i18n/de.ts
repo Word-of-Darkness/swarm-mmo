@@ -234,7 +234,10 @@ export const de: Catalog = {
     `Zu wenig CPU: ${f.n(needed)} nötig, ${f.n(have)} verfügbar.`,
   "cc.cpu.ready": (f: Fmt, minutes: number) =>
     `Bereit in ${f.n(minutes)} ${f.plural(minutes, "Minute", "Minuten")}.`,
-  "cc.cpu.narrow": "Ein voller Vorrat reicht dafür nicht; Filter einschränken.",
+  "cc.cpu.narrow": "Ein voller Vorrat reicht dafür nicht; Filter einschränken oder Teilausführung erlauben.",
+  "cc.cpu.partial": (f: Fmt, fit: number, total: number, noun: string, needed: number, have: number) =>
+    `Läuft auf ${f.n(fit)} von ${f.n(total)} ${noun}: ${f.n(needed)} CPU nötig, ${f.n(have)} verfügbar.`,
+  "cc.allowPartial": "Teilausführung erlauben",
   "cc.rentToApply": "Kommandozentrale mieten, um einen Befehl anzuwenden.",
 
   // Gespeicherte Abfragen.
@@ -257,6 +260,9 @@ export const de: Catalog = {
   "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `«${name}» konnte nicht geplant werden.`,
   "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
     `Letzter Lauf ${f.ago(at)}: ${f.n(changed)} geändert.`,
+  "cc.preset.status.partial": (f: Fmt, changed: number, at: number) =>
+    `Letzter Lauf ${f.ago(at)}: ${f.n(changed)} geändert, angehalten, als die CPU ausging. Der nächste Lauf macht dort weiter.`,
+  "cc.preset.partialMarker": "teilweise",
   "cc.preset.status.noCpu": (f: Fmt, at: number) => `Letzter Lauf ${f.ago(at)}: übersprungen, zu wenig CPU.`,
   "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
     `Letzter Lauf ${f.ago(at)}: übersprungen, das Abo ist abgelaufen. Nach der Verlängerung geht es weiter.`,
@@ -878,6 +884,14 @@ export const de: Catalog = {
     skipped: string,
   ) =>
     `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} geändert von ${f.n(+matched)} passenden, ${f.n(+skipped)} unter der Umwandlungsgrenze übersprungen`,
+  "log.commandOutOfCpu": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped?: string,
+  ) =>
+    `${de["log.command"](f, subject, changed, matched)}, angehalten, als die CPU ausging${skipped && +skipped > 0 ? `, ${f.n(+skipped)} unter der Umwandlungsgrenze übersprungen` : ""}`,
 };
 
 /** Das Substantiv, das die Zusammenfassung der Kommandozentrale zählt. */

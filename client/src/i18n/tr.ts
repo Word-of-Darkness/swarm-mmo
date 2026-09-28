@@ -233,7 +233,10 @@ export const tr: Catalog = {
   "cc.cpu.short": (f: Fmt, needed: number, have: number) =>
     `CPU yetersiz: ${f.n(needed)} gerekli, ${f.n(have)} mevcut.`,
   "cc.cpu.ready": (f: Fmt, minutes: number) => `${f.n(minutes)} dakika içinde hazır.`,
-  "cc.cpu.narrow": "Dolu bir havuz bile yetmez; filtreyi daralt.",
+  "cc.cpu.narrow": "Dolu bir havuz bile yetmez; filtreyi daralt ya da kısmi çalıştırmaya izin ver.",
+  "cc.cpu.partial": (f: Fmt, fit: number, total: number, noun: string, needed: number, have: number) =>
+    `${f.n(total)} ${noun} içinden ${f.n(fit)} tanesine uygulanır: ${f.n(needed)} CPU gerekli, ${f.n(have)} mevcut.`,
+  "cc.allowPartial": "Kısmi çalıştırmaya izin ver",
   "cc.rentToApply": "Komut uygulamak için Komuta Merkezi'ni kirala.",
 
   // Kaydedilmiş sorgular.
@@ -256,6 +259,9 @@ export const tr: Catalog = {
   "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `"${name}" zamanlanamadı.`,
   "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
     `Son çalıştırma ${f.ago(at)}: ${f.n(changed)} değişti.`,
+  "cc.preset.status.partial": (f: Fmt, changed: number, at: number) =>
+    `Son çalıştırma ${f.ago(at)}: ${f.n(changed)} değişti, CPU bitince durdu. Sonraki çalıştırma oradan devam eder.`,
+  "cc.preset.partialMarker": "kısmi",
   "cc.preset.status.noCpu": (f: Fmt, at: number) => `Son çalıştırma ${f.ago(at)}: atlandı, yeterli CPU yok.`,
   "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
     `Son çalıştırma ${f.ago(at)}: atlandı, abonelik sona erdi. Yenilenince devam eder.`,
@@ -854,6 +860,14 @@ export const tr: Catalog = {
     skipped: string,
   ) =>
     `eşleşen ${f.n(+matched)} ${subjectNoun(f, subject, +matched)} içinden ${f.n(+changed)} tanesi değişti, ${f.n(+skipped)} tanesi dönüşüm eşiğinin altında kaldığı için atlandı`,
+  "log.commandOutOfCpu": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped?: string,
+  ) =>
+    `${tr["log.command"](f, subject, changed, matched)}, CPU bitince durdu${skipped && +skipped > 0 ? `, ${f.n(+skipped)} tanesi dönüşüm eşiğinin altında kaldığı için atlandı` : ""}`,
 };
 
 /** Komuta Merkezi özetinin saydığı isim. */

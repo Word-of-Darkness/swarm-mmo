@@ -255,7 +255,10 @@ export const en = {
     `Not enough CPU: ${f.n(needed)} needed, ${f.n(have)} available.`,
   "cc.cpu.ready": (f: Fmt, minutes: number) =>
     `Ready in ${f.n(minutes)} ${f.plural(minutes, "minute", "minutes")}.`,
-  "cc.cpu.narrow": "A full pool cannot cover this many; narrow the filter.",
+  "cc.cpu.narrow": "A full pool cannot cover this many; narrow the filter or allow partial execution.",
+  "cc.cpu.partial": (f: Fmt, fit: number, total: number, noun: string, needed: number, have: number) =>
+    `Runs on ${f.n(fit)} of ${f.n(total)} ${noun}: ${f.n(needed)} CPU needed, ${f.n(have)} available.`,
+  "cc.allowPartial": "Allow partial execution",
   "cc.rentToApply": "Rent the Command Center to apply a command.",
 
   // Saved queries.
@@ -278,6 +281,9 @@ export const en = {
   "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `Could not schedule "${name}".`,
   "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
     `Last run ${f.ago(at)}: ${f.n(changed)} changed.`,
+  "cc.preset.status.partial": (f: Fmt, changed: number, at: number) =>
+    `Last run ${f.ago(at)}: ${f.n(changed)} changed, stopped when CPU ran out. The next run continues from there.`,
+  "cc.preset.partialMarker": "partial",
   "cc.preset.status.noCpu": (f: Fmt, at: number) => `Last run ${f.ago(at)}: skipped, not enough CPU.`,
   "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
     `Last run ${f.ago(at)}: skipped, the subscription has lapsed. Runs resume once it is renewed.`,
@@ -975,6 +981,14 @@ export const en = {
     skipped: string,
   ) =>
     `${en["log.command"](f, subject, changed, matched)}, ${f.n(+skipped)} skipped below the conversion floor`,
+  "log.commandOutOfCpu": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped?: string,
+  ) =>
+    `${en["log.command"](f, subject, changed, matched)}, stopped when CPU ran out${skipped && +skipped > 0 ? `, ${f.n(+skipped)} skipped below the conversion floor` : ""}`,
 };
 
 /** The noun the Command Center summary counts, for the subject it ran against. */

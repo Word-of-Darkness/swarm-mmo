@@ -273,7 +273,10 @@ export const ru: Catalog = {
     const noun = cat === "one" ? "минуту" : cat === "few" ? "минуты" : "минут";
     return `Будет готово через ${f.n(minutes)} ${noun}.`;
   },
-  "cc.cpu.narrow": "Одного полного пула не хватит на столько; сузьте фильтр.",
+  "cc.cpu.narrow": "Одного полного пула не хватит на столько; сузьте фильтр или разрешите частичное выполнение.",
+  "cc.cpu.partial": (f: Fmt, fit: number, total: number, _noun: string, needed: number, have: number) =>
+    `Выполнится для ${f.n(fit)} из ${f.n(total)}: нужно ${f.n(needed)} CPU, доступно ${f.n(have)}.`,
+  "cc.allowPartial": "Разрешить частичное выполнение",
   "cc.rentToApply": "Арендуйте Командный центр, чтобы применить команду.",
 
   // Сохранённые запросы.
@@ -296,6 +299,9 @@ export const ru: Catalog = {
   "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `Не удалось запланировать «${name}».`,
   "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
     `Последний запуск ${f.ago(at)}: изменено ${f.n(changed)}.`,
+  "cc.preset.status.partial": (f: Fmt, changed: number, at: number) =>
+    `Последний запуск ${f.ago(at)}: изменено ${f.n(changed)}, остановлен, когда закончился CPU. Следующий продолжит с этого места.`,
+  "cc.preset.partialMarker": "частично",
   "cc.preset.status.noCpu": (f: Fmt, at: number) =>
     `Последний запуск ${f.ago(at)}: пропущен, не хватило CPU.`,
   "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
@@ -1029,6 +1035,14 @@ export const ru: Catalog = {
     matched: string,
     skipped: string,
   ) => `${ru["log.command"](f, subject, changed, matched)}, пропущено ${f.n(+skipped)}: груз ниже порога конверсии`,
+  "log.commandOutOfCpu": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped?: string,
+  ) =>
+    `${ru["log.command"](f, subject, changed, matched)}, остановлено: закончился CPU${skipped && +skipped > 0 ? `, пропущено ${f.n(+skipped)}: груз ниже порога конверсии` : ""}`,
 };
 
 /** The noun the Command Center summary counts, for the subject it ran against. */

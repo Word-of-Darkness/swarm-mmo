@@ -230,7 +230,10 @@ export const fr: Catalog = {
     `CPU insuffisant : ${f.n(needed)} requis, ${f.n(have)} disponible.`,
   "cc.cpu.ready": (f: Fmt, minutes: number) =>
     `Prêt dans ${f.n(minutes)} ${f.plural(minutes, "minute", "minutes")}.`,
-  "cc.cpu.narrow": "Une réserve complète ne suffit pas; affinez le filtre.",
+  "cc.cpu.narrow": "Une réserve complète ne suffit pas; affinez le filtre ou autorisez l'exécution partielle.",
+  "cc.cpu.partial": (f: Fmt, fit: number, total: number, noun: string, needed: number, have: number) =>
+    `S'applique à ${f.n(fit)} sur ${f.n(total)} ${noun} : ${f.n(needed)} CPU requis, ${f.n(have)} disponible.`,
+  "cc.allowPartial": "Autoriser l'exécution partielle",
   "cc.rentToApply": "Louez le Centre de commandement pour appliquer une commande.",
 
   // Requêtes sauvegardées.
@@ -253,6 +256,9 @@ export const fr: Catalog = {
   "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `Impossible de planifier « ${name} ».`,
   "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
     `Dernière exécution ${f.ago(at)} : ${f.n(changed)} modifiés.`,
+  "cc.preset.status.partial": (f: Fmt, changed: number, at: number) =>
+    `Dernière exécution ${f.ago(at)} : ${f.n(changed)} modifiés, arrêtée faute de CPU. La prochaine reprend à cet endroit.`,
+  "cc.preset.partialMarker": "partiel",
   "cc.preset.status.noCpu": (f: Fmt, at: number) => `Dernière exécution ${f.ago(at)} : ignorée, pas assez de CPU.`,
   "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
     `Dernière exécution ${f.ago(at)} : ignorée, l'abonnement a expiré. Elle reprend après renouvellement.`,
@@ -854,6 +860,14 @@ export const fr: Catalog = {
     skipped: string,
   ) =>
     `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} changé sur ${f.n(+matched)} correspondant, ${f.n(+skipped)} ignoré en-dessous du seuil de conversion`,
+  "log.commandOutOfCpu": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped?: string,
+  ) =>
+    `${fr["log.command"](f, subject, changed, matched)}, arrêté faute de CPU${skipped && +skipped > 0 ? `, ${f.n(+skipped)} ignoré en-dessous du seuil de conversion` : ""}`,
 };
 
 /** Le nom que le résumé du Centre de commandement compte. */

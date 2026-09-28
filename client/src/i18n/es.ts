@@ -231,7 +231,10 @@ export const es: Catalog = {
     `CPU insuficiente: hacen falta ${f.n(needed)}, tienes ${f.n(have)}.`,
   "cc.cpu.ready": (f: Fmt, minutes: number) =>
     `Listo en ${f.n(minutes)} ${f.plural(minutes, "minuto", "minutos")}.`,
-  "cc.cpu.narrow": "Una reserva completa no alcanza; acota el filtro.",
+  "cc.cpu.narrow": "Una reserva completa no alcanza; acota el filtro o permite la ejecución parcial.",
+  "cc.cpu.partial": (f: Fmt, fit: number, total: number, noun: string, needed: number, have: number) =>
+    `Se aplica a ${f.n(fit)} de ${f.n(total)} ${noun}: hacen falta ${f.n(needed)} CPU, tienes ${f.n(have)}.`,
+  "cc.allowPartial": "Permitir ejecución parcial",
   "cc.rentToApply": "Alquila el Centro de mando para aplicar un comando.",
 
   // Consultas guardadas.
@@ -254,6 +257,9 @@ export const es: Catalog = {
   "cc.preset.scheduleFailed": (_f: Fmt, name: string) => `No se pudo programar «${name}».`,
   "cc.preset.status.ran": (f: Fmt, changed: number, at: number) =>
     `Última ejecución ${f.ago(at)}: ${f.n(changed)} cambiados.`,
+  "cc.preset.status.partial": (f: Fmt, changed: number, at: number) =>
+    `Última ejecución ${f.ago(at)}: ${f.n(changed)} cambiados, detenida al agotarse la CPU. La siguiente sigue desde ahí.`,
+  "cc.preset.partialMarker": "parcial",
   "cc.preset.status.noCpu": (f: Fmt, at: number) => `Última ejecución ${f.ago(at)}: omitida, CPU insuficiente.`,
   "cc.preset.status.rentLapsed": (f: Fmt, at: number) =>
     `Última ejecución ${f.ago(at)}: omitida, la suscripción ha vencido. Se reanuda al renovarla.`,
@@ -854,6 +860,14 @@ export const es: Catalog = {
     skipped: string,
   ) =>
     `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} ${f.plural(+changed, "cambiado", "cambiados")} de ${f.n(+matched)} coincidentes, ${f.n(+skipped)} omitidos por no llegar al mínimo de conversión`,
+  "log.commandOutOfCpu": (
+    f: Fmt,
+    subject: string,
+    changed: string,
+    matched: string,
+    skipped?: string,
+  ) =>
+    `${es["log.command"](f, subject, changed, matched)}, detenido al agotarse la CPU${skipped && +skipped > 0 ? `, ${f.n(+skipped)} omitidos por no llegar al mínimo de conversión` : ""}`,
 };
 
 /** El sustantivo que cuenta el resumen del Centro de mando. */

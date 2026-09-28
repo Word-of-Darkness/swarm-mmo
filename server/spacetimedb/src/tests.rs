@@ -1064,6 +1064,30 @@
     }
 
     #[test]
+    fn an_all_or_nothing_command_needs_its_whole_price() {
+        assert_eq!(cpu_shortfall(100, 100, 5, false), None);
+        assert_eq!(cpu_shortfall(101, 100, 5, false), Some((101, 100)));
+        // A command that changes nothing costs nothing, even with an empty pool.
+        assert_eq!(cpu_shortfall(0, 0, 5, false), None);
+    }
+
+    #[test]
+    fn a_partial_command_needs_only_the_price_of_one_change() {
+        assert_eq!(cpu_shortfall(10_000, 5, 5, true), None);
+        assert_eq!(cpu_shortfall(10_000, 4, 5, true), Some((5, 4)));
+        // Affordable in full is affordable, whatever the flag says.
+        assert_eq!(cpu_shortfall(40, 40, 40, true), None);
+        assert_eq!(cpu_shortfall(0, 0, 60, true), None);
+    }
+
+    #[test]
+    fn a_partial_preset_resumes_only_after_a_run_the_pool_stopped() {
+        assert_eq!(next_resume_cursor(SliceEnd::OutOfCpu(42)), 42);
+        // Through to the end: the next fire starts over from the first body.
+        assert_eq!(next_resume_cursor(SliceEnd::Done), 0);
+    }
+
+    #[test]
     fn cpu_costs_rise_with_what_an_action_does() {
         let flag = action_cpu_cost(A_SET_UPGRADE_AUTO);
         let relay = action_cpu_cost(A_RELAY_NEAREST_SUN);
@@ -2420,10 +2444,10 @@
     #[test]
     fn the_summary_mentions_skips_only_when_there_were_some() {
         let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
-        let clean = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 0 });
+        let clean = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 0 }, false);
         assert_eq!(clean, "\u{1}log.command\u{1F}planet\u{1F}4\u{1F}10");
 
-        let with_skips = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 6 });
+        let with_skips = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 6 }, false);
         assert_eq!(
             with_skips,
             "\u{1}log.commandSkipped\u{1F}planet\u{1F}4\u{1F}10\u{1F}6"
@@ -2431,24 +2455,33 @@
     }
 
     #[test]
+    fn a_run_the_pool_stopped_says_so_with_or_without_skips() {
+        let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
+        let clean = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 0 }, true);
+        assert_eq!(clean, "\u{1}log.commandOutOfCpu\u{1F}planet\u{1F}4\u{1F}10");
+        let with_skips = command_summary(&req, CommandTally { matched: 10, changed: 4, skipped: 6 }, true);
+        assert_eq!(with_skips, "\u{1}log.commandOutOfCpu\u{1F}planet\u{1F}4\u{1F}10\u{1F}6");
+    }
+
+    #[test]
     fn the_summary_names_the_subject() {
         // The subject travels as a name, not as a noun: choosing "planet" over "planets"
         // is the catalogue's job, in whichever language the reader has.
         let mut req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
-        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}planet\u{1F}"));
+        assert!(command_summary(&req, CommandTally::default(), false).contains("\u{1F}planet\u{1F}"));
         req.subject = SUBJECT_SUN;
-        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}sun\u{1F}"));
+        assert!(command_summary(&req, CommandTally::default(), false).contains("\u{1F}sun\u{1F}"));
         req.subject = SUBJECT_BLACK_HOLE;
-        assert!(command_summary(&req, CommandTally::default()).contains("\u{1F}blackhole\u{1F}"));
+        assert!(command_summary(&req, CommandTally::default(), false).contains("\u{1F}blackhole\u{1F}"));
     }
 
     #[test]
     fn the_summary_carries_the_counts_unrounded() {
         let req = planet_req(A_SET_UPGRADE_AUTO, 0, vec![]);
         let one = CommandTally { matched: 1, changed: 1, skipped: 0 };
-        assert_eq!(command_summary(&req, one), "\u{1}log.command\u{1F}planet\u{1F}1\u{1F}1");
+        assert_eq!(command_summary(&req, one, false), "\u{1}log.command\u{1F}planet\u{1F}1\u{1F}1");
         let sun_req = CommandRequest { subject: SUBJECT_SUN, ..planet_req(A_CLEAR_RELAY, 0, vec![]) };
-        assert_eq!(command_summary(&sun_req, one), "\u{1}log.command\u{1F}sun\u{1F}1\u{1F}1");
+        assert_eq!(command_summary(&sun_req, one, false), "\u{1}log.command\u{1F}sun\u{1F}1\u{1F}1");
     }
 
     #[test]
