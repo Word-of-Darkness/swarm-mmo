@@ -417,6 +417,8 @@ export const ru: Catalog = {
   "tech.resetAll": "Сбросить все улучшения",
 
   "common.confirm": "Подтвердить",
+  "common.ok": "ОК",
+  "common.saving": "Сохранение…",
   "install.label": "Установить",
   "install.title": "Установить приложение",
   "install.cta": "Установить SWARM",
@@ -454,6 +456,8 @@ export const ru: Catalog = {
   "user.linkEmail": "Привязать почту",
   "user.changeEmail": "Изменить почту",
   "user.error.usernameLength": "Имя пользователя должно быть от 1 до 24 символов",
+  "user.error.usernameTaken": "Это имя пользователя уже занято",
+  "user.error.usernameFailed": "Не удалось сохранить имя. Попробуйте снова.",
 
   // ── Подтверждение почты ─────────────────────────────────────────────────────────
   "verify.sending": "Отправка…",
@@ -537,6 +541,15 @@ export const ru: Catalog = {
   // покупка следующего уровня своей планеты. Держим оба короткими: рисуются у кольца.
   "radial.takesIt": "захватит",
   "radial.levelsUp": "улучшит",
+  "radial.needAtLeast": (f: Fmt, n: number) => `нужно ≥${f.n(n)}`,
+  "radial.nothingArrives": "ничего не прибудет",
+  "radial.set": "Задать",
+  "radial.upgradeCost": (f: Fmt, held: number, cost: number) => `${f.n(held)} / ${f.n(cost)} зондов`,
+  "radial.collapseCost": (f: Fmt, megaprobes: number, threshold: number) =>
+    `${f.n(megaprobes)} / ${f.n(threshold)} мегазондов`,
+  "radial.countingSuns": "подсчёт солнц этой галактики",
+  "radial.sunControl": (f: Fmt, friendly: number, required: number) =>
+    `${f.n(friendly)} / ${f.n(required)} солнц`,
 
   // ── Экран входа ─────────────────────────────────────────────────────────────────
   "landing.play": "ИГРАТЬ",
@@ -649,6 +662,7 @@ export const ru: Catalog = {
   "clan.invitePlayer": "ПРИГЛАСИТЬ ИГРОКА",
   "clan.badgeOwner": "ВЛАДЕЛЕЦ",
   "clan.badgeLeader": "ЛИДЕР",
+  "clan.members": "УЧАСТНИКИ",
 
   // Карточка игрока.
   "player.focusOnMap": "Показать на карте",
@@ -657,6 +671,11 @@ export const ru: Catalog = {
   "player.inviteToClan": "Пригласить в клан",
   "player.cancelInvite": "Отменить приглашение в клан",
   "player.theirClan": "его клана",
+  "player.planetsCount": (f: Fmt, n: number) => `Планеты: ${f.n(n)}`,
+  "player.galaxiesCollapsed": (f: Fmt, n: number) => `Коллапсов галактик: ${f.n(n)}`,
+  "player.energyPerSunPerMin": (f: Fmt, rate: number) => `${f.n(rate)} энергии/солнце/мин`,
+  "player.invitedYouToJoin": (_f: Fmt, clanName: string | null) =>
+    `Приглашение вступить в ${clanName ?? "его клан"}`,
 
   // Панель аккаунта.
   "user.guestWarning":
@@ -726,11 +745,28 @@ export const ru: Catalog = {
   "skins.buyNamed": (_f: Fmt, name: string) => `Купить ${name}`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
     `Потратить ${f.n(price)} кредитов, баланс ${f.n(before)} → ${f.n(after)}.`,
+  "skins.creditsBalance": (f: Fmt, credits: number) => `Кредиты: ${f.n(credits)}`,
+  "skins.inviteStats": (f: Fmt, invited: number, rewarded: number, earned: number) =>
+    `Приглашено: ${f.n(invited)} · Награждено: ${f.n(rewarded)} · Заработано: ${f.n(earned)} кредитов`,
+  "skins.applyColourFor": (f: Fmt, price: number) => `Применить цвет · ${f.n(price)} кредитов`,
 
   // Панель техники.
   "tech.max": "МАКС",
   "tech.energyBlurb":
     "Энергия добывается на солнцах. Улучшения действуют только в радиусе солнца или базы, принадлежащих вам или союзнику по клану.",
+  "tech.energyLine": (f: Fmt, energy: number) => `Энергия: ${f.n(energy)}`,
+  "tech.collapseBonus": (f: Fmt, count: number, rate: number) => {
+    const cat = f.pluralCat(count);
+    const word = cat === "one" ? "коллапс" : cat === "few" ? "коллапса" : "коллапсов";
+    return `${f.n(count)} ${word}, каждое солнце теперь даёт ${f.n(rate)} вместо 1`;
+  },
+  "tech.level": (f: Fmt, level: number) => `Уровень ${f.n(level)}`,
+  "tech.energyProgress": (f: Fmt, have: number, cost: number) => `${f.n(have)} / ${f.n(cost)} энергии`,
+  "tech.costEnergy": (f: Fmt, cost: number) => `${f.n(cost)} энергии`,
+  "tech.refundsEnergy": (f: Fmt, amount: number) => `Возвращает ${f.n(amount)} энергии`,
+  "tech.resetFor": (f: Fmt, cost: number) => `Сбросить все улучшения · ${f.n(cost)} кредитов`,
+  "tech.resetConfirmDetail": (f: Fmt, cost: number, refund: number) =>
+    `Потратить ${f.n(cost)} кредитов, чтобы сбросить каждое улучшение до уровня 0 и вернуть ${f.n(refund)} энергии.`,
 
   // Командный центр, остальное.
   "cc.apply": "Применить",

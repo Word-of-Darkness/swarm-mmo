@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { useT } from "./i18n";
+import { useT, useFmt } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
-import { CYAN, hueToColor, MAX_CLAN_NAME_LENGTH } from "./constants";
+import { CYAN, hueToColor, MAX_CLAN_MEMBERS, MAX_CLAN_NAME_LENGTH } from "./constants";
 import { CLAN_ROLE_LEADER } from "./balance.generated";
 import {
   PanelBox,
@@ -31,6 +31,7 @@ interface Props {
 
 export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlayer }: Props) {
   const t = useT();
+  const f = useFmt();
   const [clanName, setClanName] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [error, setError] = useState("");
@@ -62,7 +63,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
     if (!myClan) return [];
     const playerByHex = new Map<string, { username: string; color: number }>();
     for (const p of conn.db.player.iter()) {
-      playerByHex.set(hexOf(p.identity), { username: p.username || "Guest", color: p.color });
+      playerByHex.set(hexOf(p.identity), { username: p.username || t("player.guest"), color: p.color });
     }
     const leaderHex = hexOf(myClan.leader);
     return [...conn.db.clan_member2.iter()]
@@ -73,7 +74,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
         return {
           memberId: Number(m.memberId),
           playerIdHex: hex,
-          username: player?.username ?? "Guest",
+          username: player?.username ?? t("player.guest"),
           color: player?.color ?? null,
           isMemberOwner: hex === leaderHex,
           isMemberLeader: m.role === CLAN_ROLE_LEADER,
@@ -214,8 +215,8 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
           </div>
 
           {/* Member list */}
-          <SectionLabel style={{ marginBottom: 0 }}>MEMBERS{" "}
-            <span style={{ color: TEXT_GHOST }}>({clanMembers.length}/10)</span>
+          <SectionLabel style={{ marginBottom: 0 }}>{t("clan.members")}{" "}
+            <span style={{ color: TEXT_GHOST }}>({f.n(clanMembers.length)}/{f.n(MAX_CLAN_MEMBERS)})</span>
           </SectionLabel>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             {clanMembers.map((m) => {
@@ -325,7 +326,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                         }}
                       >
                         <span style={{ color: TEXT_STRONG, fontSize: "0.82rem" }}>
-                          {target?.username || "Unknown"}
+                          {target?.username || t("clan.unknownPlayer")}
                         </span>
                         <button
                           onClick={() => handleWithdrawInvite(inv.inviteId)}

@@ -370,6 +370,8 @@ export const de: Catalog = {
   "tech.resetAll": "Alle Upgrades zurücksetzen",
 
   "common.confirm": "Bestätigen",
+  "common.ok": "OK",
+  "common.saving": "Speichert…",
   "install.label": "Install",
   "install.title": "App installieren",
   "install.cta": "SWARM installieren",
@@ -407,6 +409,8 @@ export const de: Catalog = {
   "user.linkEmail": "E-Mail verknüpfen",
   "user.changeEmail": "E-Mail ändern",
   "user.error.usernameLength": "Benutzername muss 1-24 Zeichen haben",
+  "user.error.usernameTaken": "Dieser Benutzername ist bereits vergeben",
+  "user.error.usernameFailed": "Benutzername konnte nicht gespeichert werden. Versuch es noch einmal.",
 
   // ── E-Mail-Bestätigung ─────────────────────────────────────────────────────────
   "verify.sending": "Wird gesendet …",
@@ -477,6 +481,15 @@ export const de: Catalog = {
   "rim.give": "Geben",
   "radial.takesIt": "nimmt es ein",
   "radial.levelsUp": "stuft es auf",
+  "radial.needAtLeast": (f: Fmt, n: number) => `braucht ≥${f.n(n)}`,
+  "radial.nothingArrives": "kommt nichts an",
+  "radial.set": "Setzen",
+  "radial.upgradeCost": (f: Fmt, held: number, cost: number) => `${f.n(held)} / ${f.n(cost)} Sonden`,
+  "radial.collapseCost": (f: Fmt, megaprobes: number, threshold: number) =>
+    `${f.n(megaprobes)} / ${f.n(threshold)} Megasonden`,
+  "radial.countingSuns": "Sonnen dieser Galaxie werden noch gezählt",
+  "radial.sunControl": (f: Fmt, friendly: number, required: number) =>
+    `${f.n(friendly)} / ${f.n(required)} Sonnen`,
 
   // ── Startbildschirm ────────────────────────────────────────────────────────────
   "landing.play": "SPIELEN",
@@ -584,6 +597,7 @@ export const de: Catalog = {
   "clan.invitePlayer": "SPIELER EINLADEN",
   "clan.badgeOwner": "EIGENTÜMER",
   "clan.badgeLeader": "ANFÜHRER",
+  "clan.members": "MITGLIEDER",
 
   // Spielerkarte.
   "player.focusOnMap": "Auf der Karte zeigen",
@@ -592,6 +606,11 @@ export const de: Catalog = {
   "player.inviteToClan": "In den Clan einladen",
   "player.cancelInvite": "Einladung zurückziehen",
   "player.theirClan": "seinem Clan",
+  "player.planetsCount": (f: Fmt, n: number) => `Planeten: ${f.n(n)}`,
+  "player.galaxiesCollapsed": (f: Fmt, n: number) => `Kollabierte Galaxien: ${f.n(n)}`,
+  "player.energyPerSunPerMin": (f: Fmt, rate: number) => `${f.n(rate)} Energie/Sonne/Min`,
+  "player.invitedYouToJoin": (_f: Fmt, clanName: string | null) =>
+    `Hat dich eingeladen, ${clanName ?? "seinem Clan"} beizutreten`,
 
   // Kontopanel.
   "user.guestWarning":
@@ -656,11 +675,25 @@ export const de: Catalog = {
   "skins.buyNamed": (_f: Fmt, name: string) => `${name} kaufen`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
     `${f.n(price)} Credits ausgeben — Guthaben ${f.n(before)} → ${f.n(after)}.`,
+  "skins.creditsBalance": (f: Fmt, credits: number) => `Credits: ${f.n(credits)}`,
+  "skins.inviteStats": (f: Fmt, invited: number, rewarded: number, earned: number) =>
+    `Eingeladen: ${f.n(invited)} · Belohnt: ${f.n(rewarded)} · Verdient: ${f.n(earned)} Credits`,
+  "skins.applyColourFor": (f: Fmt, price: number) => `Farbe übernehmen · ${f.n(price)} Credits`,
 
   // Technik-Panel.
   "tech.max": "MAX",
   "tech.energyBlurb":
     "Energie kommt aus Sonnen. Upgrades wirken nur im Radius einer Sonne oder Basis, die dir oder einem Clan-Verbündeten gehört.",
+  "tech.energyLine": (f: Fmt, energy: number) => `Energie: ${f.n(energy)}`,
+  "tech.collapseBonus": (f: Fmt, count: number, rate: number) =>
+    `${f.n(count)} ${f.plural(count, "Kollaps", "Kollapse")}, jede Sonne bringt jetzt ${f.n(rate)} statt 1`,
+  "tech.level": (f: Fmt, level: number) => `Stufe ${f.n(level)}`,
+  "tech.energyProgress": (f: Fmt, have: number, cost: number) => `${f.n(have)} / ${f.n(cost)} Energie`,
+  "tech.costEnergy": (f: Fmt, cost: number) => `${f.n(cost)} Energie`,
+  "tech.refundsEnergy": (f: Fmt, amount: number) => `Erstattet ${f.n(amount)} Energie`,
+  "tech.resetFor": (f: Fmt, cost: number) => `Alle Upgrades zurücksetzen · ${f.n(cost)} Credits`,
+  "tech.resetConfirmDetail": (f: Fmt, cost: number, refund: number) =>
+    `${f.n(cost)} Credits ausgeben, um jedes Upgrade auf Stufe 0 zurückzusetzen und ${f.n(refund)} Energie zu erstatten.`,
 
   // Kommandozentrale, der Rest.
   "cc.apply": "Anwenden",

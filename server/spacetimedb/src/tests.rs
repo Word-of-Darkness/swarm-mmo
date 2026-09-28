@@ -5399,20 +5399,22 @@
 
     // ─── Multi-level upgrade automation tests ─────────────────────────────
 
-    /// Simulate the upgrade loop logic from reschedule_planet_automation
+    /// The upgrade automation's loop at full price, as `reschedule_planet_automation` runs it
+    /// for a planet with no friendly sun nearby.
     fn simulate_multi_upgrade(start_level: u32, start_probes: u32) -> (u32, u32) {
-        let mut probes_left = start_probes;
-        let mut new_level = start_level;
-        while new_level < MAX_LEVEL {
-            let cost = upgrade_cost(new_level);
-            if probes_left >= cost {
-                probes_left -= cost;
-                new_level += 1;
-            } else {
-                break;
-            }
-        }
-        (new_level, probes_left)
+        buy_levels(start_level, start_probes, upgrade_cost)
+    }
+
+    #[test]
+    fn the_upgrade_loop_applies_the_terraforming_discount_to_every_level() {
+        // A budget one probe short of two full-price levels buys only one of them, and the
+        // discounted price of both buys both, with nothing left over.
+        let full = upgrade_cost(1) + upgrade_cost(2);
+        let discounted = |l: u32| upgrade_cost_at_terraforming(upgrade_cost(l), MAX_UPGRADE_LEVEL);
+        let cheap = discounted(1) + discounted(2);
+        assert!(cheap < full);
+        assert_eq!(buy_levels(1, full - 1, upgrade_cost).0, 2);
+        assert_eq!(buy_levels(1, cheap, discounted), (3, 0));
     }
 
     // upgrade_cost(L) == 100·L²:

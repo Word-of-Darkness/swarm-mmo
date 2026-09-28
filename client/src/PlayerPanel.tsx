@@ -56,7 +56,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   if (!player) return null;
 
   const isMe = viewedIdentity === myIdentity;
-  const username = player.username || "Guest";
+  const username = player.username || t("player.guest");
   const { planetCount } = planetAndSunCountOf(conn, viewedIdentity, player);
 
   // My clan info
@@ -150,14 +150,14 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
       )}
 
       <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>
-        Planets: {planetCount.toLocaleString()}
+        {t("player.planetsCount", planetCount)}
       </div>
 
       {player.collapseCount > 0 && (
         <div style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>
-          Galaxies collapsed: {player.collapseCount.toLocaleString()}
+          {t("player.galaxiesCollapsed", player.collapseCount)}
           <span style={{ color: TEXT_GHOST }}>
-            {" "}({sunEnergyPerTick(player.collapseCount)} energy/sun/min)
+            {" "}({t("player.energyPerSunPerMin", sunEnergyPerTick(player.collapseCount))})
           </span>
         </div>
       )}
@@ -204,7 +204,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           {incomingInvite && (
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div style={{ color: CYAN, fontSize: "0.8rem" }}>
-                Invited you to join {viewedClan?.name || "their clan"}
+                {t("player.invitedYouToJoin", viewedClan?.name || null)}
               </div>
               <div style={{ display: "flex", gap: 6 }}>
                 <button

@@ -135,6 +135,7 @@ import {
   UPGRADE_COST_PER_LEVEL,
 } from "./balance.generated";
 import { serverNow } from "./serverClock";
+import type { TFunc } from "./i18n";
 // Camera zoom limits and the thresholds between the map's levels of detail, ordered
 // from closest to furthest out:
 //
@@ -737,16 +738,19 @@ export function constructionInterval(constructionLevel: number): number {
 /**
  * Format a past timestamp (ms since epoch) as a short relative string. `ms` is a server
  * timestamp, so this reads `serverNow()` rather than `Date.now()` — see `serverClock.ts`.
+ *
+ * Takes `t` rather than reaching for a store: this stays a pure function of its
+ * arguments, and the caller (ChatPanel) already has the active locale's `t` in scope.
  */
-export function formatTimeAgo(ms: number): string {
+export function formatTimeAgo(ms: number, t: TFunc): string {
   const now = serverNow();
   const diff = Math.max(0, now - ms);
   const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return "just now";
+  if (seconds < 60) return t("time.justNow");
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return t("time.minutesAgo", minutes);
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t("time.hoursAgo", hours);
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return t("time.daysAgo", days);
 }

@@ -54,7 +54,7 @@ export default function GiveBodyDialog({
     if (!membership) return [];
     const nameByHex = new Map<string, { username: string; color: number }>();
     for (const p of conn.db.player.iter()) {
-      nameByHex.set(hexOf(p.identity), { username: p.username || "Guest", color: p.color });
+      nameByHex.set(hexOf(p.identity), { username: p.username || t("player.guest"), color: p.color });
     }
     return [...conn.db.clan_member2.iter()]
       .filter((m) => m.clanId === membership.clanId)
@@ -62,11 +62,11 @@ export default function GiveBodyDialog({
       .filter((hex) => hex !== myIdentity)
       .map((hex) => ({
         hex,
-        username: nameByHex.get(hex)?.username ?? "Guest",
+        username: nameByHex.get(hex)?.username ?? t("player.guest"),
         color: nameByHex.get(hex)?.color ?? null,
       }))
       .sort((a, b) => a.username.localeCompare(b.username));
-  }, [conn, myIdentity, open]);
+  }, [conn, myIdentity, open, t]);
 
   if (!open) return null;
 

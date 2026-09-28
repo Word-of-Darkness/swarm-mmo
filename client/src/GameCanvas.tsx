@@ -1,3 +1,4 @@
+import { safeLocal } from "./storage";
 import React, { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { useT, type TFunc } from "./i18n";
 import { bottomNoticeSlot } from "./bottomNotice";
@@ -818,12 +819,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   >({ planets: [], suns: [], blackHoles: [], bases: [] });
   const [isDragging, setIsDragging] = useState(false);
   const [mapMode, setMapMode] = useState<MapMode>(() => {
-    const saved = localStorage.getItem("mapMode");
+    const saved = safeLocal.getItem("mapMode");
     if (saved === "strategic" || saved === "logistics") return saved;
     return "default";
   });
   const mapModeRef = useRef(mapMode);
-  useEffect(() => { mapModeRef.current = mapMode; localStorage.setItem("mapMode", mapMode); }, [mapMode]);
+  useEffect(() => { mapModeRef.current = mapMode; safeLocal.setItem("mapMode", mapMode); }, [mapMode]);
   // Box-select mode: while it is on, dragging empty space draws a marquee instead of
   // panning. State drives the button and the cursor; the input handlers read the ref, so
   // toggling the mode never rebinds every listener. Deliberately not persisted — a mode

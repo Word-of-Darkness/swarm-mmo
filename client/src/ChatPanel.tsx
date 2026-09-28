@@ -170,7 +170,7 @@ export default function ChatPanel({
           const hex = hexOf(msg.senderIdentity);
           const isMine = hex === myIdentity;
           const color = playerColors.get(hex) || TEXT_MUTED;
-          const timeAgo = formatTimeAgo(Number(msg.timestamp.toMillis()));
+          const timeAgo = formatTimeAgo(Number(msg.timestamp.toMillis()), t);
 
           return (
             <PanelBox

@@ -371,8 +371,20 @@ export const es: Catalog = {
   "tech.max": "MAX",
   "tech.energyBlurb":
     "La energía sale de los soles. Las mejoras solo se aplican dentro del radio de un sol o una base tuya o de un aliado del clan.",
+  "tech.energyLine": (f: Fmt, energy: number) => `Energía: ${f.n(energy)}`,
+  "tech.collapseBonus": (f: Fmt, count: number, rate: number) =>
+    `${f.n(count)} ${f.plural(count, "colapso", "colapsos")}, cada sol da ahora ${f.n(rate)} en vez de 1`,
+  "tech.level": (f: Fmt, level: number) => `Nv ${f.n(level)}`,
+  "tech.energyProgress": (f: Fmt, have: number, cost: number) => `${f.n(have)} / ${f.n(cost)} energía`,
+  "tech.costEnergy": (f: Fmt, cost: number) => `${f.n(cost)} energía`,
+  "tech.refundsEnergy": (f: Fmt, amount: number) => `Reembolsa ${f.n(amount)} energía`,
+  "tech.resetFor": (f: Fmt, cost: number) => `Reiniciar todas las mejoras · ${f.n(cost)} créditos`,
+  "tech.resetConfirmDetail": (f: Fmt, cost: number, refund: number) =>
+    `Gastar ${f.n(cost)} créditos para reiniciar cada mejora al nivel 0 y reembolsar ${f.n(refund)} energía.`,
 
   "common.confirm": "Confirmar",
+  "common.ok": "OK",
+  "common.saving": "Guardando…",
   "common.cancel": "Cancelar",
   "common.close": "Cerrar",
   "install.label": "Install",
@@ -422,6 +434,7 @@ export const es: Catalog = {
   "clan.invitePlayer": "INVITAR A UN JUGADOR",
   "clan.badgeOwner": "PROPIETARIO",
   "clan.badgeLeader": "LÍDER",
+  "clan.members": "MIEMBROS",
 
   "player.focusOnMap": "Ver en el mapa",
   "player.clanMember": "Miembro del clan",
@@ -429,6 +442,11 @@ export const es: Catalog = {
   "player.inviteToClan": "Invitar al clan",
   "player.cancelInvite": "Cancelar la invitación",
   "player.theirClan": "su clan",
+  "player.planetsCount": (f: Fmt, n: number) => `Planetas: ${f.n(n)}`,
+  "player.galaxiesCollapsed": (f: Fmt, n: number) => `Galaxias colapsadas: ${f.n(n)}`,
+  "player.energyPerSunPerMin": (f: Fmt, rate: number) => `${f.n(rate)} energía/sol/min`,
+  "player.invitedYouToJoin": (_f: Fmt, clanName: string | null) =>
+    `Invitado a unirte a ${clanName ?? "su clan"}`,
 
   // ── Cuenta ─────────────────────────────────────────────────────────────────────
   "panel.account": "Cuenta",
@@ -439,6 +457,8 @@ export const es: Catalog = {
   "user.linkEmail": "Vincular correo",
   "user.changeEmail": "Cambiar el correo",
   "user.error.usernameLength": "El nombre debe tener entre 1 y 24 caracteres",
+  "user.error.usernameTaken": "Ese nombre ya está en uso",
+  "user.error.usernameFailed": "No se pudo guardar el nombre. Inténtalo de nuevo.",
   "user.guestWarning":
     "Las cuentas de invitado no son permanentes. Puedes perder el acceso al cabo de un tiempo. Vincula un correo para conservar tu cuenta.",
   "user.mailOnNewGalaxy": "Recibir un correo cuando aparezca una galaxia nueva",
@@ -517,6 +537,10 @@ export const es: Catalog = {
   "skins.buyNamed": (_f: Fmt, name: string) => `Comprar ${name}`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
     `Gastar ${f.n(price)} créditos — saldo ${f.n(before)} → ${f.n(after)}.`,
+  "skins.creditsBalance": (f: Fmt, credits: number) => `Créditos: ${f.n(credits)}`,
+  "skins.inviteStats": (f: Fmt, invited: number, rewarded: number, earned: number) =>
+    `Invitados: ${f.n(invited)} · Premiados: ${f.n(rewarded)} · Ganado: ${f.n(earned)} créditos`,
+  "skins.applyColourFor": (f: Fmt, price: number) => `Aplicar el color · ${f.n(price)} créditos`,
 
   // ── Menús radiales ─────────────────────────────────────────────────────────────
   "radial.close": "Cerrar",
@@ -539,6 +563,15 @@ export const es: Catalog = {
   "rim.give": "Dar",
   "radial.takesIt": "lo conquista",
   "radial.levelsUp": "lo mejora",
+  "radial.needAtLeast": (f: Fmt, n: number) => `necesita ≥${f.n(n)}`,
+  "radial.nothingArrives": "no llega nada",
+  "radial.set": "Fijar",
+  "radial.upgradeCost": (f: Fmt, held: number, cost: number) => `${f.n(held)} / ${f.n(cost)} sondas`,
+  "radial.collapseCost": (f: Fmt, megaprobes: number, threshold: number) =>
+    `${f.n(megaprobes)} / ${f.n(threshold)} megasondas`,
+  "radial.countingSuns": "contando los soles de esta galaxia",
+  "radial.sunControl": (f: Fmt, friendly: number, required: number) =>
+    `${f.n(friendly)} / ${f.n(required)} soles`,
 
   // ── Pantalla de entrada ────────────────────────────────────────────────────────
   "landing.play": "JUGAR",

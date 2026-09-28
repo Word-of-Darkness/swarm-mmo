@@ -1,3 +1,4 @@
+import { REDUCER_CALL_TIMEOUT_MS, settleWithin } from "./timeout";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Crosshair, Plus, Trash2, X } from "lucide-react";
 import { DbConnection } from "./generated";
@@ -211,6 +212,8 @@ export default function CommandCenterPanel({
   const [presetName, setPresetName] = useState("");
   const [addingFilter, setAddingFilter] = useState(false);
   const [pending, setPending] = useState<PendingApply | null>(null);
+  /** A `run_command` call is in flight. */
+  const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   // The panel keeps its own clock. Two things need one and neither can read it
@@ -630,7 +633,15 @@ export default function CommandCenterPanel({
       return;
     }
     const run = () => {
-      conn.reducers.runCommand({ req: encode(query), targetPlayerHex: targetPlayerFor(query) });
+      // Held until the call settles: the tally that greys Apply out only moves once the
+      // server's answer arrives, so without this a double-click ran the command twice.
+      // `settleWithin` rethrows a real refusal, so the human-check handler still sees it.
+      setRunning(true);
+      void settleWithin(
+        conn.reducers.runCommand({ req: encode(query), targetPlayerHex: targetPlayerFor(query) }),
+        REDUCER_CALL_TIMEOUT_MS,
+        undefined,
+      ).finally(() => setRunning(false));
       setNotice(
         t(
           "cc.running",
@@ -671,7 +682,7 @@ export default function CommandCenterPanel({
 
   // While the server is still counting, its answer is what decides, so Apply waits
   // for it rather than acting on a number about to be replaced.
-  const applyEnabled = active && !error && tally.changed > 0 && !counting && affordable;
+  const applyEnabled = active && !error && tally.changed > 0 && !counting && affordable && !running;
   // Why Apply is off, when the reason is not already on screen as a tally or an error.
   const lockReason = active
     ? null

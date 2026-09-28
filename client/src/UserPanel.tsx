@@ -18,6 +18,8 @@ import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 import { setTipsEnabled, tipsEnabled } from "./tips";
 import { useRestartPlayer } from "./useRestartPlayer";
+import { REDUCER_CALL_TIMEOUT_MS, withTimeout } from "./timeout";
+import { safeLocal } from "./storage";
 
 export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }: { conn: DbConnection; myIdentity: string; open: boolean; onClose: () => void; onRestart: () => void }) {
   const t = useT();
@@ -47,7 +49,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
     (p) => hexOf(p.identity) === myIdentity
   );
   const playerEmail = player?.verified ?? false;
-  const username = player?.username || "Guest";
+  const username = player?.username || t("user.guest");
   const displayName = username;
 
   // Adjust state during render when the verified-email status changes — the
@@ -59,13 +61,14 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   }
 
   const logOut = () => {
-    localStorage.removeItem("spacetimedb_token");
+    safeLocal.removeItem("spacetimedb_token");
     // Navigate to the landing page rather than reloading: a reload at /play would
     // re-run the entry flow and spawn a fresh guest account on the way out.
     window.location.assign(sitePath(locale, "/"));
   };
 
-  const handleSaveName = () => {
+  const handleSaveName = async () => {
+    if (sending) return;
     const trimmed = nameInput.trim();
     if (!trimmed || trimmed.length > 24) {
       setNameError(t("user.error.usernameLength"));
@@ -73,12 +76,15 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
     }
     setSending(true);
     setNameError("");
-    conn.reducers.setUsername({ username: trimmed });
-    setTimeout(() => {
-      setSending(false);
+    try {
+      await withTimeout(conn.reducers.setUsername({ username: trimmed }), REDUCER_CALL_TIMEOUT_MS, "set_username");
       setEditingName(false);
-      setNameError("");
-    }, 500);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setNameError(t(msg.includes("already taken") ? "user.error.usernameTaken" : "user.error.usernameFailed"));
+    } finally {
+      setSending(false);
+    }
   };
 
   const inputStyle: React.CSSProperties = { ...panelInputStyle, fontSize: "0.8rem", padding: "8px 10px" };
@@ -102,7 +108,7 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
   };
 
   return (
-    <SidePanel title={playerEmail ? t("panel.account") : "Guest"} open={open} onClose={onClose}>
+    <SidePanel title={playerEmail ? t("panel.account") : t("user.guest")} open={open} onClose={onClose}>
       {/* Username display with inline edit (registered only) */}
       {playerEmail && editingName ? (
         <div style={{ display: "flex", gap: 6 }}>
@@ -113,18 +119,18 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") handleSaveName();
+              if (e.key === "Enter") void handleSaveName();
               if (e.key === "Escape") { setEditingName(false); setNameError(""); }
             }}
             style={inputStyle}
             autoFocus
           />
           <button
-            onClick={handleSaveName}
+            onClick={() => void handleSaveName()}
             disabled={sending}
             style={{ ...panelButtonStyle({ size: "lg" }), flexShrink: 0 }}
           >
-            {sending ? "..." : "OK"}
+            {sending ? t("common.saving") : t("common.ok")}
           </button>
         </div>
       ) : (
