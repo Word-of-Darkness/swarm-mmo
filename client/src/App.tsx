@@ -40,7 +40,8 @@ const PlayerPanel = lazy(() => import("./PlayerPanel"));
 const ChatPanel = lazy(() => import("./ChatPanel"));
 const ClanPanel = lazy(() => import("./ClanPanel"));
 import { initPushIfEnabled } from "./pushNotifications";
-import { isValidReferralCode, PLAY_PATH, PINK, REFERRAL_CODE_KEY, Z_NOTICE } from "./constants";
+import { isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY, Z_NOTICE } from "./constants";
+import { cssVar } from "./palette";
 import { ToastHost } from "./toast";
 import { ShortcutsHost } from "./Shortcuts";
 import { settleWithin, TimeoutError, withTimeout } from "./timeout";
@@ -598,7 +599,7 @@ export default function App() {
             padding: "6px 12px",
             pointerEvents: "none",
             zIndex: Z_NOTICE,
-            color: PINK,
+            color: cssVar.alert,
           }}
         >
           {tDefault(connNotice === "offline" ? "conn.offline" : "conn.reconnecting")}

@@ -341,7 +341,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Il y a toujours au moins une galaxie avec de la place que vous pouvez atteindre depuis l'extérieur, donc un joueur établi n'a jamais à attendre qu'une frontière s'ouvre pour avoir une cible (voir <a href="/fr/wiki/attacking">Attaque et capture</a>).</p>
 <h2>Cartes</h2>
 <p>Basculez entre les cartes Défaut, Stratégique et Logistique avec les boutons du coin inférieur droit en dézoomant. Les trois sont gratuites.</p>
-<p><b>Carte stratégique :</b> recolore tout selon la relation (bleu pour vous, vert pour les alliés, rouge pour les ennemis), trace des lignes d'attaque, et fait clignoter toute planète ou soleil sous attaque. Le réglage <b>Vision des couleurs</b> du panneau <b>Compte</b> remplace ces couleurs par une palette pour le daltonisme rouge-vert ou bleu-jaune, ou par un contraste élevé.</p>
+<p><b>Carte stratégique :</b> recolore tout selon la relation (bleu pour vous, vert pour les alliés, rouge pour les ennemis), trace des lignes d'attaque, et fait clignoter toute planète ou soleil sous attaque. Sur cette carte, vos anneaux de sélection et vos lignes de glissement ont la même couleur que vos planètes. Le réglage <b>Vision des couleurs</b> du panneau <b>Compte</b> remplace ces couleurs par une palette pour le daltonisme rouge-vert ou bleu-jaune, ou par un contraste élevé.</p>
 <p><b>Carte logistique :</b> trace vos lignes d'approvisionnement et fait clignoter vos planètes dépourvues d'automatisation, pour que les lacunes de votre couverture ressortent.</p>
 <h2>Panneau de focus</h2>
 <p>Le bouton Focus ouvre un panneau au lieu de déplacer directement la caméra. <b>Focus rapide</b> fait ce que le bouton faisait jusque-là : centrer la caméra sur votre plus grande possession, en donnant le plus de poids à un trou noir, puis à un soleil ou une base (qui contiennent tous deux des supersondes), puis à une planète ou un météorite, et sinon celle qui a le plus de sondes.</p>
@@ -461,7 +461,7 @@ geste, l'icône et la fenêtre contextuelle expliquent plutôt comment l'ajouter
 depuis le menu Partager.</p>
 
 <h2>Vision des couleurs</h2>
-<p>Le panneau <b>Compte</b> a un réglage <b>Vision des couleurs</b> qui remplace les couleurs de la carte stratégique par une palette pour le daltonisme rouge-vert ou bleu-jaune, ou par un contraste élevé.</p>`,
+<p>Le panneau <b>Compte</b> a un réglage <b>Vision des couleurs</b>, avec une palette pour le daltonisme rouge-vert ou bleu-jaune et un mode contraste élevé. Il couvre la carte stratégique, les couleurs des joueurs, la couleur d'avertissement des météorites, des bases sans propriétaire et des minuteries de comètes, le gris des corps neutres, et les couleurs bonne et mauvaise dans les panneaux et les journaux ; dans les modes daltonisme, les journaux sont désormais colorés uniquement selon mauvais, bon ou entrant, pas selon le type de corps.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
@@ -504,7 +504,7 @@ depuis le menu Partager.</p>
 <ul>
 <li><b>Skins :</b> des apparences animées pour vos planètes, soleils et essaims, visibles de tous. Prévisualisez-les en direct avant d'acheter.</li>
 <li><b>Effets de particules :</b> un modificateur appliqué sur n'importe quel skin, qui change l'apparence de ses particules individuelles : lueur ou traînée.</li>
-<li><b>Couleur :</b> recolorez votre empire (${b.setColourCredits} crédits par changement). Avec un mode de <b>Vision des couleurs</b> autre que Par défaut, votre couleur s'affiche plus claire, plus ou moins selon sa teinte, uniquement sur votre propre écran.</li>
+<li><b>Couleur :</b> recolorez votre empire (${b.setColourCredits} crédits par changement). Le curseur affiche les couleurs telles qu'elles apparaîtront dans votre mode de <b>Vision des couleurs</b> actuel. Avec un mode de <b>Vision des couleurs</b> autre que Par défaut, votre couleur s'affiche plus claire, plus ou moins selon sa teinte, uniquement sur votre propre écran.</li>
 <li><b>Réinitialiser les améliorations :</b> depuis le panneau Technologie, remboursez toute l'énergie dépensée en technologie et repassez au niveau 0 (${b.upgradeResetCredits} crédits).</li>
 <li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils, trous noirs et bases selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours, ou ${b.commandCentreDayCredits} pour un seul jour).</li>
 </ul>

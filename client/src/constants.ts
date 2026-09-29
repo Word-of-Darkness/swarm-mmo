@@ -136,6 +136,7 @@ import {
   UPGRADE_COST_PER_LEVEL,
 } from "./balance.generated";
 import type { ColourVision } from "./colourVision";
+import { PALETTES } from "./palette";
 // Camera zoom limits and the thresholds between the map's levels of detail, ordered
 // from closest to furthest out:
 //
@@ -359,10 +360,6 @@ export const FOCUS_BLACK_HOLE_WEIGHT = 100_000;
 export const BG_COLOR = "#08080f";
 export const GRID_COLOR = "#1a1a30";
 export const CYAN = "#00e5ff";
-export const PINK = "#ff2d78";
-export const NEUTRAL_COLOR = "#33334e";
-export const NEUTRAL_RING = "#5c5c8c";
-export const NEUTRAL_TEXT = "#7878b8";
 export const TEXT_COLOR = "#c0c0d0";
 export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
 
@@ -389,24 +386,12 @@ export const SURFACE_BORDER = "rgba(255, 255, 255, 0.15)";
 export const SURFACE_RADIUS = 6;
 export const SURFACE_TEXT = "#e8e8f2";
 
-// Strategic-map relation palette (self / ally / enemy), one per Colour vision mode. Shared
-// by entity squares, movement lines and the Focus panel tabs so the colours stay in sync.
-// Default is the original blue / green / red. The other three were picked by simulating
-// each colour vision type (Machado 2009) and maximising the smallest CIEDE2000 distance
-// between the three, with enemy kept red and every colour at 4.5:1 or more against
-// BG_COLOR. The worst pair under deuteranopia goes from 19 (default's ally vs enemy) to 39.
+// Strategic-map relations (self / ally / enemy). The colours live in palette.ts with every
+// other colour the Colour vision setting changes.
 export type StrategicRelation = "self" | "ally" | "enemy";
 
-export const STRATEGIC_PALETTES: Record<ColourVision, Record<StrategicRelation, string>> = {
-  default: { self: "#3388ff", ally: "#33ff88", enemy: "#ff3333" },
-  protanDeutan: { self: "#4d6aff", ally: "#b2fff9", enemy: "#e83030" },
-  tritan: { self: "#4d6aff", ally: "#f0ff4d", enemy: "#e83030" },
-  // Separates under every type at once, for a player who does not know which they have.
-  highContrast: { self: "#6666ff", ally: "#b2ffdf", enemy: "#e63900" },
-};
-
 export function strategicColor(relation: StrategicRelation, mode: ColourVision): string {
-  return STRATEGIC_PALETTES[mode][relation];
+  return PALETTES[mode][relation];
 }
 
 /**
@@ -456,7 +441,6 @@ export function withAlpha(color: string, alpha: number): string {
 // real deadline — and the cadence exists so the wiki can quote it through `balance()`.
 export const METEORITE_LIFETIME_MS = METEORITE_LIFETIME_MINUTES * 60 * 1000;
 export const METEORITE_SPAWN_INTERVAL_MS = METEORITE_SPAWN_INTERVAL_MINUTES * 60 * 1000;
-export const METEORITE_COLOR = "#ffb648";
 
 /**
  * Where the game lives. "/" is the server-rendered landing page, so the SPA is served

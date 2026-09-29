@@ -3,6 +3,7 @@
    them into a second module would only move the import. Nothing here holds state. */
 import React from "react";
 import { CYAN, FONT_FAMILY, TEXT_COLOR } from "./constants";
+import { cssVar } from "./palette";
 import { useEscapeToClose } from "./escapeLayer";
 import { useT } from "./i18n";
 
@@ -35,11 +36,13 @@ export const TEXT_FAINT = "#667";
 export const TEXT_GHOST = "#556";
 export const TEXT_DISABLED = "#444";
 
-export const TONE_DANGER = "#ff4444";
-export const TONE_SUCCESS = "#44ff88";
+// Danger, success and warn follow the Colour vision setting through CSS variables (see
+// palette.ts); in Default they are #ff4444, #44ff88 and #c9a227 as before.
+export const TONE_DANGER = cssVar.danger;
+export const TONE_SUCCESS = cssVar.success;
 export const TONE_GOLD = "#ffd700";
 export const TONE_INFO = "#7fdfff";
-export const TONE_WARN = "#c9a227";
+export const TONE_WARN = cssVar.warn;
 
 export type PanelTone = "cyan" | "neutral" | "danger" | "success" | "gold" | "info";
 
@@ -64,8 +67,8 @@ const TONE_BORDER: Record<PanelTone, string> = {
 const TONE_FILL: Record<PanelTone, string> = {
   cyan: PANEL_TINT,
   neutral: "#1b1b2b",
-  danger: "rgba(255, 68, 68, 0.12)",
-  success: "rgba(68, 255, 136, 0.12)",
+  danger: `color-mix(in srgb, ${TONE_DANGER} 12%, transparent)`,
+  success: `color-mix(in srgb, ${TONE_SUCCESS} 12%, transparent)`,
   gold: "rgba(255, 215, 0, 0.12)",
   info: "rgba(127, 223, 255, 0.12)",
 };

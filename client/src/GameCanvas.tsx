@@ -25,10 +25,6 @@ import {
   BG_COLOR,
   GRID_COLOR,
   CYAN,
-  PINK,
-  NEUTRAL_COLOR,
-  NEUTRAL_RING,
-  NEUTRAL_TEXT,
   TEXT_COLOR,
   FONT_FAMILY,
   MAX_LEVEL,
@@ -42,6 +38,9 @@ import {
   upgradeCostAtTerraforming,
   hueToColor,
   strategicColor,
+  SURFACE_BG,
+  SURFACE_BORDER,
+  SURFACE_RADIUS,
   MIN_ZOOM,
   MAX_ZOOM,
   clampZoom,
@@ -50,7 +49,6 @@ import {
   GALAXY_DISK_ZOOM,
   GALAXY_RADIUS,
   sunEnergyPerTick,
-  METEORITE_COLOR,
   METEORITE_LIFETIME_MS,
   UNREACHABLE_LOSS_PCT,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
@@ -67,6 +65,7 @@ import { showToast } from "./toast";
 import { openShortcuts } from "./Shortcuts";
 import { reportOutcome } from "./reportOutcome";
 import { useColourVision } from "./colourVision";
+import { cssVar, PALETTES } from "./palette";
 import {
   computeProbes,
   computeSwarmProgress,
@@ -406,10 +405,10 @@ function drawOverlayBlock(ctx: CanvasRenderingContext2D, block: OverlayBlock, vi
   const rawY = block.above ? block.sy - h : block.sy;
   const x = Math.min(Math.max(8, block.sx), Math.max(8, viewW - w - 8));
   const y = Math.min(Math.max(8, rawY), Math.max(8, viewH - h - 8));
-  roundRectPath(ctx, x, y, w, h, 6);
-  ctx.fillStyle = "rgba(8, 8, 15, 0.82)";
+  roundRectPath(ctx, x, y, w, h, SURFACE_RADIUS);
+  ctx.fillStyle = SURFACE_BG;
   ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.15)";
+  ctx.strokeStyle = SURFACE_BORDER;
   ctx.lineWidth = 1;
   ctx.stroke();
   block.lines.forEach((line, i) => {
@@ -495,10 +494,10 @@ interface AttackSourceGeometry {
   cy: number;
 }
 
-function borderTollLine(t: TFunc, lossPct: number): Array<{ text: string; color: string }> {
+function borderTollLine(t: TFunc, lossPct: number, alert: string): Array<{ text: string; color: string }> {
   if (lossPct <= 0) return [];
-  if (lossPct >= UNREACHABLE_LOSS_PCT) return [{ text: t("drag.unreachable"), color: PINK }];
-  return [{ text: t("drag.intergalactic", lossPct), color: PINK }];
+  if (lossPct >= UNREACHABLE_LOSS_PCT) return [{ text: t("drag.unreachable"), color: alert }];
+  return [{ text: t("drag.intergalactic", lossPct), color: alert }];
 }
 
 /**
@@ -2457,7 +2456,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Build player color map (cached in ref, rebuilt only when player table changes)
       const playerColors = playerColorsRef.current;
       const colourMode = colourModeRef.current;
-      const myColor = playerColors.get(myIdentity)?.color || CYAN;
+      const pal = PALETTES[colourMode];
+      // On the strategic map everything of yours is the relation "self" colour, so your
+      // selection rings, marquee and drag lines are too, rather than your own hue.
+      const strategicShown = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD && mapModeRef.current === "strategic";
+      const myColor = strategicShown ? pal.self : playerColors.get(myIdentity)?.color || CYAN;
       const isZoomedOut = cam.zoom < ZOOMED_OUT_GRID_THRESHOLD;
       // Cosmetic skins draw up to 60 individually filled arcs per owned body and 25 per
       // swarm head. Between the zoomed-out threshold and this one the whole scene is
@@ -2536,7 +2539,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const isOwned = sun.ownerId != null;
           const ownerHex = isOwned ? hexOf(sun.ownerId!) : "";
           const isMine = identityIs(sun.ownerId, myIdentityKey);
-          const sunColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : "#b0b0c0";
+          const sunColor = isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || pal.alert) : "#b0b0c0";
           visibleSuns.push({ sun, px, py, ownerHex, isMine, sunColor });
           addDisc(px, py, radiusPx, sunColor);
         }
@@ -2554,7 +2557,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const ownerHex = isOwned ? hexOf(base.ownerId!) : "";
           const color = identityIs(base.ownerId, myIdentityKey)
             ? myColor
-            : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : "#b0b0c0";
+            : isOwned ? (playerColors.get(ownerHex)?.color || pal.alert) : "#b0b0c0";
           addDisc(px, py, rPx, color);
         }
 
@@ -2608,8 +2611,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ownerHex = isOwned ? hexOf(bh.ownerId!) : "";
         const isMine = isOwned && ownerHex === myIdentity;
         const ringColor = bhStrategic
-          ? (isOwned ? strategicColor(bhRelationOf(ownerHex), colourMode) : NEUTRAL_RING)
-          : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
+          ? (isOwned ? strategicColor(bhRelationOf(ownerHex), colourMode) : pal.neutralRing)
+          : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || pal.alert) : pal.neutralRing;
         bhByGalaxy?.set(bh.galaxyId, {
           color: ringColor,
           consumed: Number(bh.consumedMegaprobes),
@@ -2700,7 +2703,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Unstable bleeds into the same amber the label and the zoomed-out ring
           // already turn for this phase, instead of staying the owner's colour while
           // everything else about the body says "danger".
-          const arcColor = phase === "unstable" ? METEORITE_COLOR : ringColor;
+          const arcColor = phase === "unstable" ? pal.meteorite : ringColor;
 
           // Infalling matter: three broken arcs, the innermost turning fastest.
           ctx.strokeStyle = arcColor;
@@ -2772,7 +2775,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const angle = (seed / 233280) * Math.PI * 2;
             const dist = r * (1 + (emberAge / interval) * 2);
             ctx.globalAlpha = 1 - emberAge / interval;
-            ctx.fillStyle = METEORITE_COLOR;
+            ctx.fillStyle = pal.meteorite;
             ctx.beginPath();
             ctx.arc(px + Math.cos(angle) * dist, py + Math.sin(angle) * dist, 2, 0, Math.PI * 2);
             ctx.fill();
@@ -2783,7 +2786,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // Megaprobe garrison count (illegible and pointless at cluster scale — skip it).
         if (!isZoomedOut) {
-          ctx.fillStyle = isOwned ? ringColor : NEUTRAL_TEXT;
+          ctx.fillStyle = isOwned ? ringColor : pal.neutralText;
           ctx.font = SUN_PROBE_FONT;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
@@ -2800,7 +2803,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.save();
             ctx.font = BLACKHOLE_GRACE_FONT;
             ctx.globalAlpha = PLANET_LEVEL_ALPHA;
-            if (unstable) ctx.fillStyle = METEORITE_COLOR;
+            if (unstable) ctx.fillStyle = pal.meteorite;
             ctx.fillText(label, px, py + BLACKHOLE_GRACE_DY);
             ctx.restore();
           }
@@ -2858,7 +2861,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
           ctx.save();
           // Neutral galaxies sit back so the owned ones read first.
-          ctx.globalAlpha = color === NEUTRAL_RING ? 0.35 : 0.7;
+          ctx.globalAlpha = color === pal.neutralRing ? 0.35 : 0.7;
           ctx.fillStyle = color;
           ctx.beginPath();
           ctx.arc(cx, cy, diskR, 0, Math.PI * 2);
@@ -2877,7 +2880,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const rim = clock.phase === "shielded"
             ? CYAN
             : clock.phase === "unstable"
-              ? METEORITE_COLOR
+              ? pal.meteorite
               : null;
           if (rim) {
             ctx.save();
@@ -2903,7 +2906,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.textBaseline = "middle";
             ctx.fillStyle = clock.phase === "shielded"
               ? CYAN
-              : clock.phase === "unstable" ? METEORITE_COLOR : "#ffffff";
+              : clock.phase === "unstable" ? pal.meteorite : "#ffffff";
             const label = blackHoleStatusLabel(clock, bhInfo.consumed, bhInfo.garrison);
             ctx.fillText(label, 0, 0);
             ctx.restore();
@@ -2944,7 +2947,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ctx.globalAlpha = 0.85;
             ctx.beginPath();
             ctx.arc(a.x, a.y, ringR, 0, Math.PI * 2);
-            ctx.strokeStyle = a.outcome === "victory" ? a.color : NEUTRAL_RING;
+            ctx.strokeStyle = a.outcome === "victory" ? a.color : pal.neutralRing;
             ctx.lineWidth = (2 + 6 * ease) / cam.zoom;
             ctx.stroke();
             // Shrinking black core.
@@ -3016,7 +3019,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // scaled off the body radius, so it keeps its proportions to the thing it landed
       // on at every zoom level, the way the swarms and planets do.
       const drawImpactColor = (i: Impact): string =>
-        i.ownerHex === myIdentity ? myColor : playerColors.get(i.ownerHex)?.color || PINK;
+        i.ownerHex === myIdentity ? myColor : playerColors.get(i.ownerHex)?.color || pal.alert;
 
       for (const impact of impactsRef.current) {
         const reach = impactReach(impact.r);
@@ -3093,12 +3096,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const isMine = isOwned && ownerHex === myIdentity;
           const unclaimed = !isOwned;
           const ringColor = unclaimed
-            ? METEORITE_COLOR
+            ? pal.meteorite
             : isMine
               ? myColor
-              : playerColors.get(ownerHex)?.color || PINK;
+              : playerColors.get(ownerHex)?.color || pal.alert;
           const fillColor = unclaimed ? "#2a1e08" : isMine ? "#0a1a2a" : "#1a0a1a";
-          const labelColor = unclaimed ? METEORITE_COLOR : ringColor;
+          const labelColor = unclaimed ? pal.meteorite : ringColor;
 
           ctx.save();
           tracePolygon(ctx, px, py, BASE_HEXAGON);
@@ -3169,17 +3172,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           fillColor = "#0a1a2a";
         } else if (isOwned) {
           ringColor =
-            playerColors.get(ownerHex)?.color || PINK;
+            playerColors.get(ownerHex)?.color || pal.alert;
           fillColor = "#1a0a1a";
         } else {
-          ringColor = NEUTRAL_RING;
-          fillColor = NEUTRAL_COLOR;
+          ringColor = pal.neutralRing;
+          fillColor = pal.neutralFill;
         }
 
         // The gauge and the two labels share one colour: the owner's, or the brighter
         // neutral text on an unowned planet, whose ring sits too close to its own fill for
         // ticks to read against it.
-        const labelColor = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        const labelColor = (!isMine && !isOwned) ? pal.neutralText : ringColor;
 
         // Planet body
         ctx.beginPath();
@@ -3315,11 +3318,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ringColor = isMine
           ? myColor
           : isOwned
-            ? playerColors.get(ownerHex)?.color || PINK
-            : NEUTRAL_RING;
+            ? playerColors.get(ownerHex)?.color || pal.alert
+            : pal.neutralRing;
         ctx.save();
         tracePolygon(ctx, px, py, COMET_OCTAGON);
-        ctx.fillStyle = isMine ? "#0a1a2a" : isOwned ? "#1a0a1a" : NEUTRAL_COLOR;
+        ctx.fillStyle = isMine ? "#0a1a2a" : isOwned ? "#1a0a1a" : pal.neutralFill;
         ctx.fill();
         ctx.strokeStyle = ringColor;
         ctx.lineWidth = 2;
@@ -3327,7 +3330,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         // The garrison. A comet produces nothing, so this is whatever the last fight left
         // and needs no lazy projection.
-        ctx.fillStyle = (!isMine && !isOwned) ? NEUTRAL_TEXT : ringColor;
+        ctx.fillStyle = (!isMine && !isOwned) ? pal.neutralText : ringColor;
         ctx.font = PLANET_PROBE_FONT;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -3339,12 +3342,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const remainingFrac = Math.min(1, remainingMs / METEORITE_LIFETIME_MS);
         ctx.beginPath();
         ctx.arc(px, py, r + 8, -Math.PI / 2, -Math.PI / 2 + remainingFrac * Math.PI * 2);
-        ctx.strokeStyle = METEORITE_COLOR;
+        ctx.strokeStyle = pal.meteorite;
         ctx.lineWidth = 2.5;
         ctx.lineCap = "round";
         ctx.stroke();
         ctx.lineCap = "butt";
-        ctx.fillStyle = METEORITE_COLOR;
+        ctx.fillStyle = pal.meteorite;
         ctx.font = METEORITE_TIMER_FONT;
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
@@ -3401,7 +3404,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           path.lineTo(tx, ty);
         };
         const linkColorOf = (ownerHex: string): string =>
-          ownerHex === myIdentity ? myColor : (playerColors.get(ownerHex)?.color || PINK);
+          ownerHex === myIdentity ? myColor : (playerColors.get(ownerHex)?.color || pal.alert);
 
         for (const a of conn.db.attack_automation.iter()) {
           const ownerHex = hexOf(a.ownerId);
@@ -3497,7 +3500,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const color =
           ownerId === myIdentity
             ? myColor
-            : playerColors.get(ownerId)?.color || PINK;
+            : playerColors.get(ownerId)?.color || pal.alert;
 
         const pathWidth = isSuper ? 3 : 1.75;
         const brightWidth = isSuper ? 4.5 : 2.75;
@@ -3579,7 +3582,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         const ringColor = isMine
           ? myColor
-          : isOwned ? (playerColors.get(ownerHex)?.color || PINK) : NEUTRAL_RING;
+          : isOwned ? (playerColors.get(ownerHex)?.color || pal.alert) : pal.neutralRing;
 
         ctx.save();
 
@@ -3805,7 +3808,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }
         // default and logistics use the same color scheme
         if (isMine) return myColor;
-        if (isOwned) return playerColors.get(ownerHex)?.color || PINK;
+        if (isOwned) return playerColors.get(ownerHex)?.color || pal.alert;
         return neutralColor;
       };
 
@@ -3828,7 +3831,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const isMine = identityIs(planet.ownerId, myIdentityKey);
         const ownerHex = isOwned ? hexOf(planet.ownerId!) : "";
 
-        const color = resolveEntityColor(isMine, isOwned, ownerHex, NEUTRAL_RING);
+        const color = resolveEntityColor(isMine, isOwned, ownerHex, pal.neutralRing);
         let alpha: number;
         let shouldBlink = false;
 
@@ -3858,7 +3861,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             }
           }
         } else {
-          // Neutral rects render at NEUTRAL_RING; bump alpha so they read as brightly as
+          // Neutral rects render at the neutral ring colour; bump alpha so they read as brightly as
           // the grey neutral planets do in the normal view (was 0.15 — nearly invisible).
           alpha = isOwned ? 0.7 : 0.6;
         }
@@ -3885,8 +3888,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
         ctx.save();
         tracePolygon(ctx, px, py, regularPolygonPoints(size / 2, 8));
-        ctx.strokeStyle = METEORITE_COLOR;
-        ctx.fillStyle = METEORITE_COLOR;
+        ctx.strokeStyle = pal.meteorite;
+        ctx.fillStyle = pal.meteorite;
         ctx.lineWidth = 2 / cam.zoom;
         ctx.globalAlpha = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(now * 0.004));
         ctx.fill();
@@ -3908,10 +3911,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const isOwned = base.ownerId != null;
         const ownerHex = isOwned ? hexOf(base.ownerId!) : "";
         const color = !isOwned
-          ? METEORITE_COLOR
+          ? pal.meteorite
           : ownerHex === myIdentity
             ? myColor
-            : playerColors.get(ownerHex)?.color || PINK;
+            : playerColors.get(ownerHex)?.color || pal.alert;
         ctx.save();
         tracePolygon(ctx, px, py, regularPolygonPoints(size / 2, 6));
         ctx.strokeStyle = color;
@@ -3940,7 +3943,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const isMine = identityIs(sun.ownerId, myIdentityKey);
         const ownerHex = isOwned ? hexOf(sun.ownerId!) : "";
 
-        const color = resolveEntityColor(isMine, isOwned, ownerHex, NEUTRAL_RING);
+        const color = resolveEntityColor(isMine, isOwned, ownerHex, pal.neutralRing);
         const alpha = isOwned ? 0.9 : 0.4;
         let shouldBlink = false;
 
@@ -3958,7 +3961,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (!isDiskView && (currentMapMode === "strategic" || currentMapMode === "logistics")) {
         const isFriendly = (rel: StrategicRelation): boolean => rel === "self" || rel === "ally";
         const senderColor = (hex: string): string =>
-          hex === myIdentity ? myColor : (playerColors.get(hex)?.color || PINK);
+          hex === myIdentity ? myColor : (playerColors.get(hex)?.color || pal.alert);
 
         // Probe-count -> line opacity, mirroring the planet-square intensity (0.2 .. 1.0).
         const planetLineIntensity = (probeCount: number, srcX: number, srcY: number): number => {
@@ -4402,7 +4405,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             lines: [
               { text: agg.lines[0], color: myColor },
               { text: agg.lines[1] },
-              ...borderTollLine(t, agg.crossLossPct),
+              ...borderTollLine(t, agg.crossLossPct, pal.alert),
             ],
           });
         }
@@ -4531,7 +4534,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             : dragQuickPercent !== undefined
               ? dragPercentCount ?? computeSendCount(sourceProbes, dragQuickPercent, 1)
               : sourceProbes;
-        const lineColor = verdict.reason || dropLossPct >= UNREACHABLE_LOSS_PCT ? PINK : autoMode ? CYAN : myColor;
+        const lineColor = verdict.reason || dropLossPct >= UNREACHABLE_LOSS_PCT ? pal.alert : autoMode ? CYAN : myColor;
 
         ctx.save();
         ctx.strokeStyle = lineColor;
@@ -4574,7 +4577,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const sourceUnit = t(UNIT_KEY[TIER[dragSourceKind]], sendCount);
         const readout: OverlayBlock["lines"] = [];
         if (verdict.reason) {
-          readout.push({ text: verdict.reason, color: PINK });
+          readout.push({ text: verdict.reason, color: pal.alert });
         } else if (autoMode) {
           readout.push({ text: t("drag.auto"), color: CYAN });
           if (dropDescriptor) {
@@ -4589,7 +4592,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // this same line, so the readout is not promising a launch.
           readout.push({
             text: exactShortLine(t, dragExact.reason, dragExact.arriving, dropTarget!.kind),
-            color: PINK,
+            color: pal.alert,
           });
         } else {
           // Held C sends exactly what takes the target, or what buys a friendly planet its
@@ -4624,11 +4627,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 dragQuickPercent !== undefined || dragExact?.kind === "send"
                   ? t("drag.arrivesAs", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving))
                   : t("drag.upTo", arriving, arrivingUnit(t, dropDescriptor.targetKind, arriving)),
-              color: arriving === 0 ? PINK : undefined,
+              color: arriving === 0 ? pal.alert : undefined,
             });
           }
         }
-        readout.push(...borderTollLine(t, dropLossPct));
+        readout.push(...borderTollLine(t, dropLossPct, pal.alert));
         // The modifiers are documented nowhere the player will look, so they ride along
         // with the readout for the first few launches of a session and then stop. A player
         // already holding a modifier has found them.
@@ -4652,7 +4655,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           overlayBlocks.push({
             sx: fsx + 16,
             sy: fsy + 16,
-            lines: [{ text: flash.text, color: PINK }],
+            lines: [{ text: flash.text, color: pal.alert }],
             alpha: Math.min(1, (flash.until - now) / 400),
           });
         }
@@ -6007,7 +6010,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           padding: "6px 12px",
           pointerEvents: "none",
           zIndex: Z_NOTICE,
-          color: PINK,
+          color: cssVar.alert,
         }}>
           {t("toast.rateLimited", lockoutSeconds)}
         </OverlayChip>

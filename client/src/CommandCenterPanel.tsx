@@ -4,13 +4,13 @@ import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { reportOutcome } from "./reportOutcome";
 import { showToast } from "./toast";
+import { cssVar } from "./palette";
 import { useViewport } from "./useViewport";
 import ConfirmDialog from "./ConfirmDialog";
 import { useDbChange } from "./useDbChange";
 import { setCommandCenterSubscription } from "./db";
 import {
   CYAN,
-  PINK,
   TEXT_COLOR,
   COMMAND_CENTER_COST_CREDITS,
   COMMAND_CENTER_PERIOD_DAYS,
@@ -1242,7 +1242,7 @@ export default function CommandCenterPanel({
       {/* ── PREVIEW ── */}
       <PanelBox>
         {error ? (
-          <div style={{ color: PINK, fontSize: "0.72rem" }}>
+          <div style={{ color: cssVar.alert, fontSize: "0.72rem" }}>
             {commandProblemText(error, t)}
           </div>
         ) : (

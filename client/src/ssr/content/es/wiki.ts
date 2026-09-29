@@ -338,7 +338,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Siempre hay al menos una galaxia con sitio libre a la que se puede llegar desde fuera, así que un jugador ya establecido nunca tiene que esperar a que se abra una frontera para tener un objetivo (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Mapas</h2>
 <p>Cambia entre los mapas Normal, Táctico y Logístico con los botones de la esquina inferior derecha mientras estás alejado. Los tres son gratuitos.</p>
-<p><b>Mapa táctico:</b> recolorea los objetos según la relación (azul tú, verde aliados, rojo enemigos), dibuja líneas de ataque y hace parpadear cualquier planeta o sol que esté siendo atacado. El ajuste <b>Visión del color</b> del panel <b>Cuenta</b> cambia estos colores a una paleta para daltonismo rojo-verde o azul-amarillo, o a alto contraste.</p>
+<p><b>Mapa táctico:</b> recolorea los objetos según la relación (azul tú, verde aliados, rojo enemigos), dibuja líneas de ataque y hace parpadear cualquier planeta o sol que esté siendo atacado. En este mapa, tus anillos de selección y líneas de arrastre usan el mismo color que tus planetas. El ajuste <b>Visión del color</b> del panel <b>Cuenta</b> cambia estos colores a una paleta para daltonismo rojo-verde o azul-amarillo, o a alto contraste.</p>
 <p><b>Mapa logístico:</b> dibuja tus líneas de suministro y hace parpadear tus planetas sin automatización, para que se vean los huecos.</p>
 <h2>Panel de enfoque</h2>
 <p>El botón Enfocar abre un panel en lugar de mover la cámara directamente. <b>Enfoque rápido</b> hace lo que hacía antes el botón: centrar la cámara en tu mayor posesión, dando más peso a un agujero negro, luego a un sol o una base (ambos llevan supersondas), luego a un planeta o un meteorito y, si no, el que tenga más sondas.</p>
@@ -457,7 +457,7 @@ tanto el icono como la ventana emergente explican en su lugar cómo añadirlo a 
 inicio desde el menú Compartir.</p>
 
 <h2>Visión del color</h2>
-<p>El panel <b>Cuenta</b> tiene un ajuste <b>Visión del color</b> que cambia los colores del mapa táctico a una paleta para daltonismo rojo-verde o azul-amarillo, o a alto contraste.</p>`,
+<p>El panel <b>Cuenta</b> tiene un ajuste <b>Visión del color</b>, con una paleta para daltonismo rojo-verde o azul-amarillo y un modo de alto contraste. Cubre el mapa táctico, los colores de los jugadores, el color de advertencia de los meteoritos, las bases sin dueño y los temporizadores de cometas, el gris de los cuerpos neutrales, y los colores de bien y mal en los paneles y registros; en los modos para daltonismo, los registros ahora se colorean solo por malo, bueno o entrante, no por tipo de cuerpo.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
@@ -500,7 +500,7 @@ inicio desde el menú Compartir.</p>
 <ul>
 <li><b>Skins:</b> aspectos animados para tus planetas, soles y enjambres que ve todo el mundo. Míralos en vivo antes de comprar.</li>
 <li><b>Efectos de partículas:</b> un modificador que se añade a cualquier skin y cambia el aspecto de sus partículas individuales: brillo o estela.</li>
-<li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio). Con un modo de <b>Visión del color</b> distinto de Predeterminado, tu color se muestra más claro, en mayor o menor medida según su tono, solo en tu propia pantalla.</li>
+<li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio). El control deslizante muestra los colores tal como se verán en tu modo de <b>Visión del color</b> actual. Con un modo de <b>Visión del color</b> distinto de Predeterminado, tu color se muestra más claro, en mayor o menor medida según su tono, solo en tu propia pantalla.</li>
 <li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (${b.upgradeResetCredits} créditos).</li>
 <li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles, agujeros negros y bases por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>
 </ul>

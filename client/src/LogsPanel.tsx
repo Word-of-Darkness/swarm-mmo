@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { reportOutcome } from "./reportOutcome";
-import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, LOG_TYPE_COMMAND, LOG_TYPE_GAVE, LOG_TYPE_RECEIVED, METEORITE_COLOR } from "./constants";
+import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, LOG_TYPE_COMMAND, LOG_TYPE_GAVE, LOG_TYPE_RECEIVED } from "./constants";
+import { cssVar } from "./palette";
 import {
   PanelBox,
   PanelEmpty,
@@ -364,21 +365,21 @@ const logColorMap: Record<string, string> = {
   [LOG_TYPE_CLAN_JOINED]: TONE_SUCCESS,
   [LOG_TYPE_CLAN_KICKED]: TONE_DANGER,
   [LOG_TYPE_SUPPORTED]: TONE_SUCCESS,
-  // The sun palette is per-log-type semantics, not panel chrome, so it stays local.
-  [LOG_TYPE_SUN_ATTACKED]: "#ff8844",
-  [LOG_TYPE_SUN_CONQUERED]: "#ffd166",
-  [LOG_TYPE_SUN_LOST]: "#ff8844",
-  [LOG_TYPE_SUN_SUPPORTED]: "#ffd166",
-  [LOG_TYPE_INCOMING]: "#ffaa44",
-  [LOG_TYPE_SUN_INCOMING]: "#ffaa44",
-  // Black holes read one step further up the same warm ramp as suns: the objective they
-  // sit above, and the loss the player most needs to notice.
-  [LOG_TYPE_BH_ATTACKED]: "#ff6b6b",
-  [LOG_TYPE_BH_CONQUERED]: "#c792ea",
-  [LOG_TYPE_BH_LOST]: "#ff6b6b",
-  [LOG_TYPE_BH_SUPPORTED]: "#c792ea",
-  [LOG_TYPE_BH_INCOMING]: "#ff8fa3",
-  [LOG_TYPE_METEORITE]: METEORITE_COLOR,
+  // Per body type in Default: suns a warm orange and yellow, black holes one step further
+  // up the same ramp, the objective they sit above and the loss the player most needs to
+  // notice. The colour vision modes fold these into bad / good / incoming (palette.ts).
+  [LOG_TYPE_SUN_ATTACKED]: cssVar.logSunBad,
+  [LOG_TYPE_SUN_CONQUERED]: cssVar.logSunGood,
+  [LOG_TYPE_SUN_LOST]: cssVar.logSunBad,
+  [LOG_TYPE_SUN_SUPPORTED]: cssVar.logSunGood,
+  [LOG_TYPE_INCOMING]: cssVar.logIncoming,
+  [LOG_TYPE_SUN_INCOMING]: cssVar.logIncoming,
+  [LOG_TYPE_BH_ATTACKED]: cssVar.logBhBad,
+  [LOG_TYPE_BH_CONQUERED]: cssVar.logBhGood,
+  [LOG_TYPE_BH_LOST]: cssVar.logBhBad,
+  [LOG_TYPE_BH_SUPPORTED]: cssVar.logBhGood,
+  [LOG_TYPE_BH_INCOMING]: cssVar.logBhIncoming,
+  [LOG_TYPE_METEORITE]: cssVar.meteorite,
   [LOG_TYPE_REFERRAL]: TONE_SUCCESS,
   [LOG_TYPE_COMMAND]: CYAN,
   // Same pair as clan_joined / clan_kicked: gaining reads green, parting with something

@@ -338,7 +338,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Es gibt immer mindestens eine Galaxie mit freiem Platz, die von aussen erreichbar ist, ein etablierter Spieler muss also nie auf eine öffnende Grenze warten, um ein Ziel zu haben (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>).</p>
 <h2>Karten</h2>
 <p>Wechsle zwischen Standard-, Strategie- und Logistikkarte mit den Knöpfen unten rechts, solange du herausgezoomt bist. Alle drei sind kostenlos.</p>
-<p><b>Strategiekarte:</b> färbt alles nach Beziehung um (blau für dich, grün für Verbündete, rot für Feinde), zeichnet Angriffslinien und lässt jeden angegriffenen Planeten und jede angegriffene Sonne blinken. Die Einstellung <b>Farbsehen</b> im <b>Konto</b>-Panel wechselt diese Farben auf eine Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit, oder auf hohen Kontrast.</p>
+<p><b>Strategiekarte:</b> färbt alles nach Beziehung um (blau für dich, grün für Verbündete, rot für Feinde), zeichnet Angriffslinien und lässt jeden angegriffenen Planeten und jede angegriffene Sonne blinken. Deine Auswahlringe und Zuglinien haben auf dieser Karte dieselbe Farbe wie deine Planeten. Die Einstellung <b>Farbsehen</b> im <b>Konto</b>-Panel wechselt diese Farben auf eine Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit, oder auf hohen Kontrast.</p>
 <p><b>Logistikkarte:</b> zeichnet deine Versorgungslinien und lässt deine Planeten ohne Automatik blinken, sodass Lücken auffallen.</p>
 <h2>Fokus-Panel</h2>
 <p>Die Fokus-Taste öffnet ein Panel, statt die Kamera direkt zu zentrieren. <b>Schnellfokus</b> macht, was die Taste bisher tat: auf deinen grössten Besitz zentrieren, ein Schwarzes Loch am schwersten gewichtet, dann eine Sonne oder eine Basis (beide halten Supersonden), dann ein Planet oder ein Meteorit, sonst das Objekt mit den meisten Sonden.</p>
@@ -458,7 +458,7 @@ Antippen gibt, erklären sowohl das Symbol als auch das Popup stattdessen, wie m
 Teilen-Menü zum Startbildschirm hinzufügt.</p>
 
 <h2>Farbsehen</h2>
-<p>Das <b>Konto</b>-Panel hat eine Einstellung <b>Farbsehen</b>, die die Farben der Strategiekarte auf eine Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit umschaltet, oder auf hohen Kontrast.</p>`,
+<p>Das <b>Konto</b>-Panel hat eine Einstellung <b>Farbsehen</b>, mit einer Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit und einem Modus mit hohem Kontrast. Sie erfasst die Strategiekarte, die Spielerfarben, die Warnfarbe für Meteoriten, unbesetzte Basen und Kometen-Timer, das Grau der neutralen Körper sowie die Gut- und Schlecht-Farben in Panels und Logs; in den Farbenblind-Modi werden Logs nur noch nach schlecht, gut oder eingehend eingefärbt, nicht mehr nach Körperart.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
@@ -501,7 +501,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <ul>
 <li><b>Skins:</b> animierte Looks für deine Planeten, Sonnen und Schwärme, die alle sehen. Vor dem Kauf live ansehen.</li>
 <li><b>Partikeleffekte:</b> ein Zusatz auf einem beliebigen Skin, der das Aussehen der einzelnen Partikel ändert: Leuchten oder Spur.</li>
-<li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung). Unter einer <b>Farbsehen</b>-Einstellung ausser Standard wird deine Farbe je nach Farbton unterschiedlich stark aufgehellt dargestellt, nur auf deinem eigenen Bildschirm.</li>
+<li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung). Der Regler zeigt Farben so, wie sie im aktuellen <b>Farbsehen</b>-Modus aussehen werden. Unter einer <b>Farbsehen</b>-Einstellung ausser Standard wird deine Farbe je nach Farbton unterschiedlich stark aufgehellt dargestellt, nur auf deinem eigenen Bildschirm.</li>
 <li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (${b.upgradeResetCredits} Credits).</li>
 <li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen, Schwarze Löcher und Basen nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>
 </ul>

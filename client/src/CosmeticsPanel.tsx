@@ -13,7 +13,7 @@ import {
   REFERRAL_QUALIFY_TOTAL_ENERGY,
   referralLink,
 } from "./constants";
-import { useColourVision } from "./colourVision";
+import { type ColourVision, useColourVision } from "./colourVision";
 import {
   PanelBox,
   SectionLabel,
@@ -47,6 +47,15 @@ const CREDIT_PACKS = [
 
 
 type PendingSpend = { title: string; detail: string; run(): Promise<unknown> };
+
+/**
+ * The colour slider's track: the colours `hueToColor` actually draws, sampled every 30
+ * degrees, so what the slider shows is what the empire will look like in this mode.
+ */
+function hueTrackGradient(mode: ColourVision): string {
+  const stops = Array.from({ length: 13 }, (_, i) => `${hueToColor((i * 30) % 360, mode)} ${((i / 12) * 100).toFixed(1)}%`);
+  return `linear-gradient(90deg, ${stops.join(", ")})`;
+}
 
 export default function CosmeticsPanel({
   conn,
@@ -346,7 +355,7 @@ export default function CosmeticsPanel({
           width: "100%",
           borderRadius: 999,
           background:
-            "linear-gradient(90deg, hsl(0, 100%, 50%) 0%, hsl(60, 100%, 50%) 16.6%, hsl(120, 100%, 50%) 33.3%, hsl(180, 100%, 50%) 50%, hsl(240, 100%, 50%) 66.6%, hsl(300, 100%, 50%) 83.3%, hsl(360, 100%, 50%) 100%)",
+            hueTrackGradient(colourMode),
           WebkitAppearance: "none",
           appearance: "none",
           height: 12,

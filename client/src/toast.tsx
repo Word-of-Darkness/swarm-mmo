@@ -4,7 +4,8 @@
 import { useSyncExternalStore } from "react";
 import OverlayChip from "./OverlayChip";
 import { bottomNoticeSlot } from "./bottomNotice";
-import { PINK, Z_NOTICE } from "./constants";
+import { Z_NOTICE } from "./constants";
+import { cssVar } from "./palette";
 
 /** How long a toast stays up. */
 export const TOAST_MS = 2600;
@@ -62,7 +63,7 @@ export function ToastHost({ phone }: { phone: boolean }) {
         padding: "6px 12px",
         pointerEvents: "none",
         zIndex: Z_NOTICE,
-        ...(toast.tone === "error" ? { color: PINK } : {}),
+        ...(toast.tone === "error" ? { color: cssVar.alert } : {}),
       }}
     >
       <span role="status">{toast.text}</span>

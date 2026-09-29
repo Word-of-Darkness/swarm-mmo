@@ -6,7 +6,8 @@ import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialCommitKey, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
-import { MAX_LEVEL, baseUpgradeCost, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, PINK, CYAN } from "./constants";
+import { MAX_LEVEL, baseUpgradeCost, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, CYAN } from "./constants";
+import { cssVar } from "./palette";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
 import { getAllianceHexes } from "./dbHelpers";
 import { baseMenuControls, planetMenuControls } from "./targeting";
@@ -223,7 +224,7 @@ export function AttackRadialMenu({
         {/* Nothing would land at this percentage, so releasing here is refused (see
             `onCommit`). Say so in the readout rather than letting a release look like a
             launch that quietly did nothing. */}
-        <span style={{ fontSize: 11, opacity: 0.8, color: arriving === 0 ? PINK : undefined }}>
+        <span style={{ fontSize: 11, opacity: 0.8, color: arriving === 0 ? cssVar.alert : undefined }}>
           {arriving === 0
             ? t("radial.nothingArrives")
             : sent < count
@@ -274,7 +275,7 @@ export function AttackRadialMenu({
   const warning =
     crossGalaxy === "none" ? null : (
       <>
-        <div style={{ color: PINK, fontWeight: 700 }}>
+        <div style={{ color: cssVar.alert, fontWeight: 700 }}>
           {crossLossPct >= UNREACHABLE_LOSS_PCT
             ? t("radial.unreachable")
             : crossGalaxy === "all"
