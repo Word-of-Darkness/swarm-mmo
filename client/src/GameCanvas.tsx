@@ -2,7 +2,7 @@ import { safeLocal } from "./storage";
 import React, { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { useT, type TFunc } from "./i18n";
 import { bottomNoticeSlot } from "./bottomNotice";
-import { Ban, ChevronsUp, Gift, Globe, Repeat, Route, SquareDashedMousePointer, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Ban, ChevronsUp, Gift, Globe, Keyboard, Repeat, Route, SquareDashedMousePointer, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
@@ -61,7 +61,11 @@ import {
   withAlpha,
   GALAXY_ENTITY_MIN_PX,
   zoomedOutBodySize,
+  Z_NOTICE,
 } from "./constants";
+import { showToast } from "./toast";
+import { openShortcuts } from "./Shortcuts";
+import { reportOutcome } from "./reportOutcome";
 import { useColourVision } from "./colourVision";
 import {
   computeProbes,
@@ -295,8 +299,6 @@ const SELECTION_FADE_MS = 220;
 const SELECTION_PRUNE_GRACE_MS = 3000;
 // How long a failure notice stays pinned to the map point where it was earned.
 const FLASH_MS = 1800;
-// How long a confirmation toast stays up.
-const TOAST_MS = 2600;
 // Recompute the hover preview's aggregate at most this often. The lines redraw every
 // frame; summing a few hundred sources' production does not need to.
 const HOVER_AGG_INTERVAL_MS = 250;
@@ -768,22 +770,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Layout only. Gesture behaviour keys off touch capability instead (`isTouchDevice`
   // inside the render effect), because the two are not the same device question.
   const { phone } = useViewport();
-  // Confirmation line for actions whose only other feedback is a faint change on the
-  // map (automation set or cleared, a group toggle). Cleared on a timer.
-  const [toast, setToast] = useState<string | null>(null);
   // The cell a drag-to-empty-space is asking to raise a base on. Raising is free and
   // instant, so there is nothing to choose: the confirmation exists to say what appears
   // there, and that it belongs to nobody until somebody fights for it.
   const [raisePrompt, setRaisePrompt] = useState<{ x: number; y: number } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-  const showToast = useCallback((text: string) => {
-    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
-    setToast(text);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, TOAST_MS);
-  }, []);
   // Guard for the handlers below that follow a reducer call with a toast asserting it
   // worked: without a socket that toast would be a lie, since the SDK queues the call on
   // a connection that is about to be discarded rather than rejecting it (see the
@@ -794,10 +784,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (isConnectionLive()) return true;
     showToast(t("conn.reconnecting"));
     return false;
-  }, [showToast, t]);
-  useEffect(() => () => {
-    if (toastTimerRef.current !== null) clearTimeout(toastTimerRef.current);
-  }, []);
+  }, [t]);
 
   // Seconds left on the server's burst-rate lockout. Shown as a standing notice rather
   // than a toast: while it holds, every world-changing action is refused, and a refused
@@ -1918,6 +1905,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // subscription), which the dedicated link-drawing pass reads separately, unfiltered by
     // owner beyond self/ally. The actual link target does not matter to either consumer, so
     // unlike the render pass this only needs the source ids.
+    //
+    // Each rebuild re-renders: the selection toolbar and the radial menus read these refs
+    // during render, and without it they showed the old state until something unrelated
+    // happened to re-render the canvas.
     const rebuildAttack = () => {
       const rows = new Map<bigint, AttackAutomation>();
       for (const a of conn.db.attack_automation.iter()) {
@@ -1925,6 +1916,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         rows.set(a.sourcePlanetId, a);
       }
       attackAutoRef.current = rows;
+      forceUpdate((n) => n + 1);
     };
     const rebuildUpgrade = () => {
       const ids = new Set<bigint>();
@@ -1932,6 +1924,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ids.add(a.planetId);
       }
       upgradeAutoRef.current = ids;
+      forceUpdate((n) => n + 1);
     };
     const rebuildSunAttack = () => {
       const rows = new Map<bigint, SunAttackAutomation>();
@@ -1940,6 +1933,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         rows.set(a.sourceSunId, a);
       }
       sunAutoRef.current = rows;
+      forceUpdate((n) => n + 1);
     };
     rebuildAttack();
     rebuildUpgrade();
@@ -5499,6 +5493,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (menuOpenRef.current) {
           setPlanetPopup(null);
           setSunPopup(null);
+          setBasePopup(null);
           setBlackHolePopup(null);
           setAttackSlider(null);
         } else if (
@@ -5715,7 +5710,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       window.removeEventListener("touchend", handleTouchEnd);
       window.removeEventListener("touchcancel", handleTouchCancel);
     };
-  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, findBlackHoleAt, openAttackMenu, sendSelectionAt, trySendGroup, clearSelection, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showToast, showFlash, zoomBy]);
+  }, [conn, myIdentity, screenToWorld, worldToScreen, findPlanetAt, findPlanetInGridCell, findSunAt, findBlackHoleAt, openAttackMenu, sendSelectionAt, trySendGroup, clearSelection, onPlayerSelect, syncSelCounts, refreshPins, handlePlanetSelectToggle, handleSunSelectToggle, getDerived, showFlash, zoomBy]);
 
   // Apply the chosen percentage to each source individually and launch via the
   // descriptor. Sources below the conversion floor (`outOfRange`) are skipped, as is any
@@ -5796,7 +5791,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     if (!requireConnection()) return;
     const ids = planetIds;
     for (const chunk of chunkBodies(ids)) {
-      conn.reducers.upgradePlanetsBulk({ planetIds: chunk });
+      void reportOutcome(conn.reducers.upgradePlanetsBulk({ planetIds: chunk }), { fail: t("fail.upgrade") });
     }
     setPlanetPopup(null);
   };
@@ -5864,9 +5859,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     kind: BodyKind; ids: bigint[]; toHex: string; toName: string;
   }) => {
     if (!requireConnection()) return;
-    for (const chunk of chunkBodies(ids)) {
-      conn.reducers.giveBodies({ kind: giftKind(kind), toHex, bodyIds: chunk });
-    }
+    // The confirmation line waits for the server: announcing the handover before it
+    // lands told the player it had happened even when it was refused.
+    void reportOutcome(
+      Promise.all(chunkBodies(ids).map((chunk) =>
+        conn.reducers.giveBodies({ kind: giftKind(kind), toHex, bodyIds: chunk }),
+      )),
+      { ok: t("toast.gave", ids.length, giveNoun(kind, ids.length), toName), fail: t("fail.give") },
+    );
     // Drop them from the selection now rather than waiting for the rows to land. The
     // staleness sweep heals this on the next frame that sees the new owner, but until
     // then the toolbar's buttons would act on bodies that are no longer ours.
@@ -5876,7 +5876,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           : selectedPlanetIdsRef;
     for (const id of ids) ref.current.delete(id);
     syncSelCounts();
-    showToast(t("toast.gave", ids.length, giveNoun(kind, ids.length), toName));
     setConfirmGive(null);
     forceUpdate((n) => n + 1);
   };
@@ -6007,22 +6006,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ...bottomNoticeSlot(phone),
           padding: "6px 12px",
           pointerEvents: "none",
-          zIndex: 21,
+          zIndex: Z_NOTICE,
           color: PINK,
         }}>
           {t("toast.rateLimited", lockoutSeconds)}
-        </OverlayChip>
-      )}
-      {toast && (
-        <OverlayChip style={{
-          position: "absolute",
-          bottom: phone ? "calc(80px + env(safe-area-inset-bottom))" : 24,
-          ...bottomNoticeSlot(phone),
-          padding: "6px 12px",
-          pointerEvents: "none",
-          zIndex: 20,
-        }}>
-          {toast}
         </OverlayChip>
       )}
       {(selectedPlanetCount > 0 || selectedSunCount > 0 || selectedBlackHoleCount > 0 || selectedBaseCount > 0) && (
@@ -6045,12 +6032,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 nothing, so it gets a count and no hint. */}
             <div>
               {selectedPlanetCount > 0
-                ? `${selectedPlanetCount} ${selectedPlanetCount === 1 ? "planet" : "planets"} selected`
+                ? t("select.count", selectedPlanetCount, t("noun.planet", selectedPlanetCount))
                 : selectedSunCount > 0
-                  ? `${selectedSunCount} ${selectedSunCount === 1 ? "sun" : "suns"} selected`
+                  ? t("select.count", selectedSunCount, t("noun.sun", selectedSunCount))
                   : selectedBlackHoleCount > 0
-                    ? `${selectedBlackHoleCount} ${selectedBlackHoleCount === 1 ? "black hole" : "black holes"} selected`
-                    : `${selectedBaseCount} ${selectedBaseCount === 1 ? "base" : "bases"} selected`}
+                    ? t("select.count", selectedBlackHoleCount, t("noun.blackhole", selectedBlackHoleCount))
+                    : t("select.count", selectedBaseCount, t("noun.base", selectedBaseCount))}
             </div>
             {/* A black hole and a base both launch nothing, so neither puts the map into
                 "every click is now a target" mode. */}
@@ -6159,7 +6146,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             icon={icon}
             label={label}
             active={mapMode === mode}
-            title={`${label} map`}
+            title={t("canvas.mapModeTitle", label)}
             onClick={() => setMapMode(mode)}
           />
         ))}
@@ -6212,6 +6199,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             if (!zoomRampedRef.current) zoomBy(1 / BUTTON_ZOOM_STEP);
           }}
         />
+        {/* Every binding in the list needs a keyboard or a mouse, so a touchscreen gets
+            no button for it. */}
+        {!isTouchDevice() && (
+          <IconButton
+            icon={<Keyboard size={18} />}
+            label={t("shortcuts.open")}
+            data-testid="btn-shortcuts"
+            title={`${t("shortcuts.title")} (?)`}
+            onClick={openShortcuts}
+          />
+        )}
       </div>
       {attackSlider && (
         <AttackRadialMenu
@@ -6315,7 +6313,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setBasePopup(null)}
           onUpgrade={(baseId) => {
             if (!requireConnection()) return;
-            conn.reducers.upgradeBase({ baseId });
+            void reportOutcome(conn.reducers.upgradeBase({ baseId }), { fail: t("fail.upgrade") });
             setBasePopup(null);
           }}
           onGive={(ids) => handleGive("base", ids)}
@@ -6360,18 +6358,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           <ConfirmDialog
             open
             title={t("canvas.collapseBlackHole")}
-            detail={
-              `This destroys the entire galaxy, every planet and sun in it, including your own. ` +
-              `You gain a prestige level: each sun you own will earn ${after} energy per minute ` +
-              `instead of ${before}, permanently and everywhere. Every clanmate holding a sun in ` +
-              `this galaxy gains a level too. This cannot be undone.`
-            }
-            confirmLabel="Collapse"
+            detail={t("canvas.collapseWarning", before, after)}
+            confirmLabel={t("radial.collapse")}
+            checkboxLabel={t("common.cannotUndo")}
             onConfirm={() => {
               // Irreversible, so a lost connection refuses rather than silently closing
               // the dialog as though the galaxy had already collapsed.
               if (!requireConnection()) return;
-              conn.reducers.collapseBlackHole({ galaxyId: confirmCollapse });
+              void reportOutcome(conn.reducers.collapseBlackHole({ galaxyId: confirmCollapse }), {
+                fail: t("fail.collapse"),
+              });
               setConfirmCollapse(null);
             }}
             onCancel={() => setConfirmCollapse(null)}
@@ -6410,8 +6406,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         />
       )}
       {confirmGive !== null && (
-        // No checkbox, unlike the collapse: this is reversible in practice, since the
-        // recipient can hand the body straight back.
+        // No checkbox, unlike the collapse and a clan disband: this is reversible in
+        // practice, since the recipient can hand the body straight back.
         <ConfirmDialog
           open
           title={t("give.confirmTitle")}

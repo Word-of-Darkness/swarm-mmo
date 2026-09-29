@@ -3,6 +3,7 @@ import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
+import { reportOutcome } from "./reportOutcome";
 import {
   sunEnergyPerTick,
   techStepCost,
@@ -21,6 +22,7 @@ import {
 } from "./constants";
 import {
   PanelBox,
+  PanelNote,
   panelButtonStyle,
   TEXT_GHOST,
   TEXT_MUTED,
@@ -153,7 +155,11 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                     )}
                     {!atMax && !locked && (
                       <button
-                        onClick={() => conn.reducers.upgradePlayerTech({ upgradeType: u.type })}
+                        onClick={() =>
+                          void reportOutcome(conn.reducers.upgradePlayerTech({ upgradeType: u.type }), {
+                            fail: t("fail.techUpgrade"),
+                          })
+                        }
                         disabled={!canAfford}
                         style={{
                           ...panelButtonStyle({ enabled: canAfford, filled: canAfford, size: "sm" }),
@@ -184,25 +190,40 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
               const anyLevel = upgradeDefs.some((u) => u.level > 0);
               if (!anyLevel) return null;
               const canAfford = Number(credits) >= UPGRADE_RESET_COST_CREDITS;
+              // Spending credits needs a verified account (the server's
+              // `require_verified_player`), which a guest holding meteorite credits is not.
+              const verified = player.verified;
+              const canReset = verified && canAfford;
+              const reason = !verified
+                ? t("skins.verifyToSpend")
+                : !canAfford
+                  ? t("skins.notEnoughCredits", UPGRADE_RESET_COST_CREDITS, Number(credits))
+                  : t("tech.refundsEnergy", resetRefund);
               return (
-                <button
-                  onClick={() => { if (canAfford) setConfirmReset(true); }}
-                  disabled={!canAfford}
-                  style={{
-                    ...panelButtonStyle({ enabled: canAfford, tone: "gold", block: true }),
-                    marginTop: 8,
-                  }}
-                  title={t("tech.refundsEnergy", resetRefund)}
-                >
-                  {t("tech.resetFor", UPGRADE_RESET_COST_CREDITS)}
-                </button>
+                <>
+                  <button
+                    onClick={() => { if (canReset) setConfirmReset(true); }}
+                    disabled={!canReset}
+                    style={{
+                      ...panelButtonStyle({ enabled: canReset, tone: "gold", block: true }),
+                      marginTop: 8,
+                    }}
+                  >
+                    {t("tech.resetFor", UPGRADE_RESET_COST_CREDITS)}
+                  </button>
+                  <PanelNote testId="tech-reset-note">{reason}</PanelNote>
+                </>
               );
             })()}
             <ConfirmDialog
               open={confirmReset}
               title={t("tech.resetAll")}
               detail={t("tech.resetConfirmDetail", UPGRADE_RESET_COST_CREDITS, resetRefund)}
-              onConfirm={() => { conn.reducers.resetPlayerTech({}); setConfirmReset(false); }}
+              confirmLabel={t("common.confirm")}
+              onConfirm={() => {
+                void reportOutcome(conn.reducers.resetPlayerTech({}), { fail: t("fail.techReset") });
+                setConfirmReset(false);
+              }}
               onCancel={() => setConfirmReset(false)}
             />
           </div>

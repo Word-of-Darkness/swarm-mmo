@@ -1,6 +1,6 @@
 import { safeLocal } from "./storage";
 import { useState } from "react";
-import { useT } from "./i18n";
+import { useT, useFmt } from "./i18n";
 import type { Key } from "./i18n";
 import { CheckCircle2, ChevronDown, ChevronUp, Circle } from "lucide-react";
 import { DbConnection } from "./generated";
@@ -16,6 +16,7 @@ import {
   SURFACE_TEXT,
   TEXT_COLOR,
   upgradeCost,
+  Z_TOP_BAR,
 } from "./constants";
 import { useDbChange } from "./useDbChange";
 import { useViewport } from "./useViewport";
@@ -48,6 +49,7 @@ const QUESTS: Quest[] = [
 
 export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; myIdentity: string }) {
   const t = useT();
+  const fmt = useFmt();
   useDbChange([conn.db.player_quest2]);
   const { phone } = useViewport();
   // Expanded, the checklist takes most of the lower half of a phone screen and sits on top
@@ -84,7 +86,7 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
         position: "absolute",
         bottom: "calc(16px + env(safe-area-inset-bottom))",
         left: "calc(16px + env(safe-area-inset-left))",
-        zIndex: 1000,
+        zIndex: Z_TOP_BAR,
         padding: "8px 10px",
         textAlign: "left",
         // 280 leaves 27px between this and the map controls on a 390px screen. The second
@@ -128,7 +130,7 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
               >
                 {t(`quest.${quest.key}.title` as Key)}
                 <span style={{ color: TEXT_COLOR, fontWeight: 400, marginLeft: 6 }}>
-                  +{QUEST_REWARD_CREDITS} {t("noun.credit", QUEST_REWARD_CREDITS)}
+                  +{fmt.n(QUEST_REWARD_CREDITS)} {t("noun.credit", QUEST_REWARD_CREDITS)}
                 </span>
               </div>
               {quest.kind === nextKind && (

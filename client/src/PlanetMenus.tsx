@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useT } from "./i18n";
+import { useT, useFmt } from "./i18n";
 import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift } from "lucide-react";
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
@@ -112,6 +112,7 @@ export function AttackRadialMenu({
   exact?: { probes: number; arriving: number; reason: ExactSendReason };
 }) {
   const t = useT();
+  const fmt = useFmt();
   // The Auto toggle flips the dial into threshold-picking mode; releasing then sets
   // automation. Every pairing takes a threshold, so there is no second shape to handle.
   const [thresholdMode, setThresholdMode] = useState(false);
@@ -197,7 +198,7 @@ export function AttackRadialMenu({
     if (exact && snapId === EXACT_SNAP[exact.reason]) {
       return (
         <>
-          {exact.probes.toLocaleString()}
+          {fmt.n(exact.probes)}
           <br />
           <span style={{ fontSize: 11, fontWeight: 700, color: CYAN }}>{exactLabel}</span>
         </>
@@ -226,8 +227,8 @@ export function AttackRadialMenu({
           {arriving === 0
             ? t("radial.nothingArrives")
             : sent < count
-              ? `${sent.toLocaleString()} \u00b7 ~${arriving}`
-              : `~${arriving}`}
+              ? `${fmt.n(sent)} \u00b7 ~${fmt.n(arriving)}`
+              : `~${fmt.n(arriving)}`}
           {timeLabel && arriving > 0 ? ` \u00b7 ${timeLabel}` : ""}
         </span>
       </>
@@ -388,14 +389,15 @@ export function PlanetRadialMenu({
       ? [
           {
             icon: <ChevronsUp size={18} />,
-            label: isMax ? "MAX" : t("radial.upgrade"),
-            // The rim label fits one short word, so the probe cost goes in the caption
-            // below the ring, same as the black hole's collapse gates.
+            label: isMax ? t("tech.max") : t("radial.upgrade"),
+            // The rim label fits one short word, so the probe cost goes in the detail
+            // chip beside the button, same as the black hole's collapse gates.
             detail: isMax
               ? undefined
               : [t("radial.upgradeCost", Math.floor(probes), cost)],
             action: canUpgrade ? () => onUpgrade([planetId]) : undefined,
             disabled: !canUpgrade,
+            testId: "radial-upgrade",
           },
           {
             icon: <Repeat size={18} />,
@@ -536,6 +538,7 @@ export function BlackHoleRadialMenu({
       ],
       action: canCollapse ? () => onCollapse(galaxyId) : undefined,
       disabled: !canCollapse,
+      testId: "radial-collapse",
     },
     // Ownership is a given here, so only the clanmate half of the gate applies.
     ...(canGive({ isMine: true, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
@@ -610,12 +613,13 @@ export function BaseRadialMenu({
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
     {
       icon: <ChevronsUp size={18} />,
-      label: isMax ? "MAX" : t("radial.upgrade"),
+      label: isMax ? t("tech.max") : t("radial.upgrade"),
       detail: isMax
         ? undefined
         : [t("radial.baseUpgradeCost", Math.floor(held), cost)],
       action: canUpgrade ? () => onUpgrade(baseId) : undefined,
       disabled: !canUpgrade,
+      testId: "radial-upgrade",
     },
     ...(canGive({ isMine: true, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [

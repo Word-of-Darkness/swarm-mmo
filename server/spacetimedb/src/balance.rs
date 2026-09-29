@@ -216,11 +216,12 @@ pub const COMMAND_SCHEDULE_MAX_MINUTES: u32 = 1440;
 
 // ── social ────────────────────────────────────────────────────────────────
 //
-// Log retention, chat length, clan size and push device caps.
+// Log retention, chat, clan name and username length, clan size and push device caps.
 
 pub const MAX_LOGS_PER_PLAYER: usize = 50;
 pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
 pub const MAX_CLAN_NAME_LENGTH: usize = 20;
+pub const MAX_USERNAME_LENGTH: usize = 24;
 pub const MAX_CLAN_MEMBERS: usize = 10;
 /// Devices one account may have registered for push at once. Registering past this evicts the
 /// account's oldest. Enforced in register_push_subscription, because the Express cache is

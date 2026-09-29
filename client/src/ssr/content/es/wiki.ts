@@ -206,7 +206,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <li><b>Todos los soles de la galaxia</b> tienen que ser tuyos o de un aliado de clan. Los soles de otros jugadores cuentan en tu contra, y los que no tienen dueño también.</li>
 <li>Tiene que haber <b>${b.collapseThreshold} megasondas</b> de guarnición en el agujero negro. Envía más supersondas para acumularlas; cada ataque enemigo las desgasta.</li>
 </ul>
-<p>Cuando se cumplen las dos, haz clic en el agujero negro y elige <b>Colapsar</b>.</p>
+<p>Cuando se cumplen las dos, haz clic en el agujero negro y elige <b>Colapsar</b>. Confirmarlo exige marcar la casilla <b>Entiendo que esto no se puede deshacer</b>.</p>
 <h2>Lo que paga un colapso</h2>
 <p>Colapsar no paga energía ni créditos. Da un nivel de <b>prestigio</b> permanente, que suma una energía por minuto a cada sol tuyo en cualquier punto del universo. El jugador que colapsa el agujero negro se lleva un nivel, y también cada aliado de clan que tenga un sol en la galaxia: un nivel cada uno, sin importar cuántos soles tuviera. Véase <a href="/es/wiki/prestige">Prestigio</a>.</p>
 <p>El colapso también borra la galaxia entera, incluidos todos los planetas y soles que tengas <em>tú</em> allí. Como hacía falta conquistar la galaxia para poder llegar, la mayor parte de lo destruido es tuyo, y tu renta baja hasta que reconstruyas.</p>
@@ -308,7 +308,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Crea un clan en Swarm MMO o únete a uno. Los miembros son aliados cuyos planetas refuerzas en vez de atacar, y sus soles cuentan para colapsar una galaxia y les dan prestigio cuando ocurre.",
       heading: "Clanes",
       body: `
-<p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Para fundar o unirte a un clan hace falta un correo verificado; una cuenta de invitado no basta. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros.</p>
+<p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Para fundar o unirte a un clan hace falta un correo verificado; una cuenta de invitado no basta. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros. Salir de un clan, expulsar a un miembro y disolverlo piden ahora confirmación primero; disolverlo exige además marcar la casilla <b>Entiendo que esto no se puede deshacer</b>.</p>
 <p>Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia exige tener <b>todos sus soles</b>, y los soles de tus compañeros de clan cuentan para eso. Un clan toma una galaxia mucho más deprisa que alguien en solitario, y una galaxia disputada es difícil de tomar de otro modo.</p>
 <p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va a cada miembro que tenga un sol en esa galaxia, y al miembro que fuera dueño del agujero negro. Un miembro que no tenga nada allí no gana nada, así que compensa que cada miembro tome un sol propio en vez de dejar que uno solo los tenga todos.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -326,7 +326,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Puedes dar órdenes a varios de tus planetas a la vez. Hay dos formas de formar una selección:</p>
 <ul>
 <li>Haz clic en uno de tus planetas, soles o agujeros negros y elige <b>Seleccionar</b>, y repite en más.</li>
-<li>Activa <b>Marco</b> en la esquina inferior derecha (o pulsa <b>B</b>) y arrastra sobre el vacío. Un marco sustituye la selección; con Mayús pulsada, o con el botón Marco en <b>sumar</b>, la amplía. <b>Ctrl y arrastrar</b> dibuja un marco sin activar el modo. Si un marco atrapa más de un tipo de cuerpo, priman los planetas sobre los soles, y los soles sobre los agujeros negros.</li>
+<li>Activa <b>Marco</b> en la esquina inferior derecha (o pulsa <b>B</b>) y arrastra sobre el vacío. Un marco sustituye la selección; con Mayús pulsada, o con el botón Marco en <b>sumar</b>, la amplía. <b>Ctrl y arrastrar</b> dibuja un marco sin activar el modo. Un marco prima tus planetas primero; si no atrapa ninguno de los tuyos, prima tus soles, o tus agujeros negros si tampoco atrapa ninguno de esos. Nunca prima las bases.</li>
 </ul>
 <p>El indicador de arriba en el centro dice cuántos hay seleccionados, y <b>Limpiar</b> vacía la selección; hacer clic en el vacío o pulsar <b>Escape</b> hace lo mismo. Mientras hay una selección activa, poner el cursor sobre un cuerpo dibuja una línea hacia él desde cada origen seleccionado, con lo que llegaría y cuánto tardaría.</p>
 <p>Haz clic en un planeta o en un sol para atacarlo desde <b>todos</b> los planetas o soles seleccionados a la vez. El porcentaje que elijas se envía desde cada uno. Mantener ESPACIO fija en su lugar la <b>automatización de ataque</b> para todo el grupo. La selección se mantiene después de enviar, así que puedes elegir el siguiente objetivo y atacar de nuevo enseguida.</p>
@@ -388,6 +388,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Lista completa de controles de Swarm MMO: gestos de ratón, teclas de envío rápido, selección por marco, atajos de automatización, gestos táctiles y movimiento de cámara y zoom.",
       heading: "Controles y atajos",
       body: `
+<p>Pulsa <b>?</b> fuera de un campo de texto, o pulsa el botón <b>Atajos</b> bajo los botones de zoom del mapa, para ver esta misma lista dentro del juego, con el título <b>Teclado y ratón</b>. En una pantalla táctil no hay botón. La tarjeta de consejos también enlaza a ella.</p>
 <h2>Ratón y teclado</h2>
 <table>
 <thead><tr><th>Entrada</th><th>Acción</th></tr></thead>
@@ -413,7 +414,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Arrastrar sol &rarr; agujero negro</td><td>Atacar agujero negro (${b.megaProbeCost} supersondas = 1 megasonda)</td></tr>
 <tr><td>Clic en sol propio</td><td>Menú de sol (seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
-<tr><td>Escape</td><td>Cerrar el menú abierto; otra vez, vaciar la selección</td></tr>
+<tr><td>Escape</td><td>Cerrar el diálogo, panel o menú de arriba; después vaciar la selección; después apagar la selección por marco</td></tr>
 <tr><td>WASD / flechas</td><td>Mover la cámara</td></tr>
 <tr><td>Rueda / + / - / botones de zoom</td><td>Acercar / alejar</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
@@ -442,6 +443,11 @@ abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Aut
 </tbody>
 </table>
 
+<h2>Paneles</h2>
+<p>Los paneles laterales se abren debajo de la barra superior, así que sus botones siguen alcanzables mientras un panel está abierto, y abrir otro panel cambia directamente a él. <b>Escape</b> cierra lo que esté más arriba: primero un diálogo, luego un panel lateral, luego un menú radial abierto; si no hay nada abierto vacía la selección, y pulsarlo otra vez después de eso apaga la selección por marco.</p>
+<h2>Chat y rechazos</h2>
+<p>Haz clic en el nombre de quien envía un mensaje en el chat para abrir su ficha. Una ficha abierta desde la clasificación, el panel de clan o el chat vuelve a ese panel al cerrarla.</p>
+<p>Cuando el servidor rechaza algo que intentaste, como una invitación de clan a alguien ya invitado, una compra o un mensaje, aparece un aviso en la parte de abajo de la pantalla. Un mensaje de chat rechazado vuelve a aparecer en el campo de texto.</p>
 <h2>Instalar como aplicación</h2>
 <p>El icono de descarga de la barra superior instala SWARM en cualquier dispositivo compatible,
 y lo abre a pantalla completa sin la barra de direcciones del navegador. En el móvil, una ventana
@@ -464,7 +470,7 @@ inicio desde el menú Compartir.</p>
       heading: "Registro y notificaciones",
       lead: "El registro anota lo que ha pasado en los cuerpos que tienes, y de qué se te avisa.",
       body: `
-<p>El icono de la campana en la barra superior abre el <b>registro</b>. Lista los sucesos en los cuerpos que tienes, del más reciente al más antiguo, y lleva un punto mientras haya algo sin leer. Se guardan tus últimas <b>${b.logsKept}</b> entradas. Al pulsar una entrada la cámara se mueve al cuerpo del que habla.</p>
+<p>El icono de la campana en la barra superior abre el <b>registro</b>. Lista los sucesos en los cuerpos que tienes, del más reciente al más antiguo, y lleva un punto mientras haya algo sin leer. Se guardan tus últimas <b>${b.logsKept}</b> entradas. Al pulsar una entrada la cámara se mueve al cuerpo del que habla, salvo en una entrada de Clan o de Centro de mando, que no tiene ninguno al que saltar.</p>
 <h2>Suscripciones</h2>
 <p>La sección <b>Suscripciones</b>, arriba en el panel, elige qué sucesos se anotan, en cinco grupos:</p>
 <ul>
@@ -505,7 +511,7 @@ inicio desde el menú Compartir.</p>
 <li>Terminar cada una de las tres <a href="/es/wiki/getting-started">misiones</a>: ${b.questReward} créditos cada una, una sola vez.</li>
 <li>Invitar a un jugador que alcance ${b.referralQualifyEnergy} de energía total: ${b.referralReward} créditos.</li>
 </ul>
-<p>Ganarlos funciona con una cuenta de invitado, y los que ganas como invitado te acompañan a la cuenta con la que entres. Gastarlos exige un correo verificado.</p>
+<p>Ganarlos funciona con una cuenta de invitado, y los que ganas como invitado te acompañan a la cuenta con la que entres. Gastarlos exige un correo verificado: en una cuenta de invitado, comprar, recolorear y reiniciar tecnología siguen desactivados, y el botón dice por qué.</p>
 <h2>Enlaces de invitación</h2>
 <p>El panel Personalizar también tiene tu enlace de invitación, <code>swarm-mmo.com/?ref=CODE</code>. Cuando alguien abre una cuenta nueva por él y alcanza <b>${b.referralQualifyEnergy} de energía total</b>, te llevas <b>${b.referralReward} créditos</b>. No hay límite de invitaciones por las que te pueden pagar.</p>
 <p>La energía sale de los soles a 1 por sol y minuto, así que ese listón son unas ${b.referralQualifyHours} horas manteniendo uno. La recompensa llega bastante después de que la persona se registre, y solo si se queda. En ese mismo panel ves a cuánta gente has invitado y cuántas invitaciones han pagado.</p>`,
@@ -584,7 +590,7 @@ inicio desde el menú Compartir.</p>
 <h2>Programaciones</h2>
 <p>Cada preajuste tiene un campo de minutos y un botón Programar, de <b>${b.commandScheduleMinMinutes} minutos</b> a <b>${b.commandScheduleMaxHours} horas</b>. Programarlo solo arma el temporizador, así que la primera ejecución llega un intervalo después; Aplicar sigue ejecutando el preajuste al instante. Un preajuste programado muestra cada cuánto se ejecuta, cuándo toca la próxima vez, el resultado de la última y un botón Detener.</p>
 <p>Una ejecución programada es Aplicar sin el clic: la misma renta exigida, el mismo precio de CPU por cuerpo que cambia, y por defecto ejecuta todo el comando o nada de él. Un preajuste guardado con <b>Permitir ejecución parcial</b> marcado se ejecuta en tantos cuerpos como cubra la reserva en lugar de omitirse. Su siguiente ejecución programada continúa desde el cuerpo posterior al último alcanzado, y vuelve a empezar desde el principio en cuanto una ejecución recorre toda la lista; Aplicar siempre empieza por el primer cuerpo. La ejecución se omite, no se acorta, cuando la ejecución anterior sobre tu imperio sigue en marcha, mientras la suscripción del Centro de mando ha caducado, o, sin ejecución parcial, cuando la reserva no cubre el comando entero; el preajuste lo indica, y una programación caducada se reanuda sola en cuanto se renueva la renta. Esto es distinto de las automatizaciones de planetas y soles montadas con el panel, que siguen funcionando aunque caduque la suscripción.</p>
-<p>Si la consulta guardada ya no puede ejecutarse, por ejemplo porque el jugador al que apunta ha desaparecido, la programación se detiene y el preajuste lo indica. La acción que selecciona los que coinciden en el mapa no se puede programar, porque ocurre en tu navegador y no en el servidor. Borrar un preajuste acaba con su programación; guardar otro con el mismo nombre encima la conserva. Cada ejecución escribe la misma línea en tu registro que Aplicar.</p>
+<p>Si la consulta guardada ya no puede ejecutarse, por ejemplo porque el jugador al que apunta ha desaparecido, la programación se detiene y el preajuste lo indica. La acción que selecciona los que coinciden en el mapa no se puede programar, porque ocurre en tu navegador y no en el servidor. Borrar un preajuste pide confirmación y acaba con su programación; guardar otro con el mismo nombre encima la conserva. Cada ejecución escribe la misma línea en tu registro que Aplicar.</p>
 
 <h2>Imperios grandes</h2>
 <p>Una orden se ejecuta en tandas de hasta ${b.commandBatchSize} cambios y sigue sola hasta llegar al final de tus cuerpos, volviendo a comprobar los filtros contra el número de sondas del momento. Cuando la pasada termina, cae una línea en tu registro. Pulsar Aplicar cuenta como una acción contra el límite de ráfagas que describe la página de <a href="/es/wiki/automation">automatización</a>, por muchos cuerpos que la orden acabe tocando.</p>`,

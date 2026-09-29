@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import RadialCaption, { CAPTION_LINE_H } from "./RadialCaption";
 import { clampRingCenter } from "./radialPlacement";
-import { TEXT_COLOR, FONT_FAMILY, CYAN } from "./constants";
+import { TEXT_COLOR, FONT_FAMILY, CYAN, Z_RADIAL } from "./constants";
 
 // The arc is an open ring with a gap at the bottom (for the Cancel/Auto controls).
 // Angles are in the SVG y-down convention: 0°=right, 90°=bottom, 180°=left, 270°=top.
@@ -283,7 +283,7 @@ export default function RadialSlider({
   return (
     <div
       ref={overlayRef}
-      style={{ position: "fixed", inset: 0, zIndex: 100, touchAction: "none" }}
+      style={{ position: "fixed", inset: 0, zIndex: Z_RADIAL, touchAction: "none" }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

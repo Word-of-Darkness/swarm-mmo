@@ -205,7 +205,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <li><b>Every sun in the galaxy</b> must be held by you or a clan ally. Suns owned by other players count against you, and so do neutral suns.</li>
 <li><b>${b.collapseThreshold} megaprobes</b> must be garrisoned at the black hole. Send more super-probes to build it up; every enemy attack wears it down.</li>
 </ul>
-<p>Once both hold, click the black hole and choose <b>Collapse</b>.</p>
+<p>Once both hold, click the black hole and choose <b>Collapse</b>. Confirming needs the <b>I understand this cannot be undone</b> box ticked.</p>
 <h2>What a collapse pays</h2>
 <p>Collapsing pays no energy and no credits. It grants a permanent <b>prestige</b> level, which adds one energy per minute to every sun you own anywhere in the universe. The player who collapses the black hole gets a level, and so does every clan ally who holds a sun in the galaxy: one level each, however many suns they held. See <a href="/wiki/prestige">Prestige</a>.</p>
 <p>A collapse also wipes the entire galaxy, including every planet and sun <em>you</em> hold there. Since you had to conquer the galaxy to qualify, most of what is destroyed is your own, and your income drops until you have rebuilt.</p>
@@ -307,7 +307,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       "Form or join a clan in Swarm MMO. Clan members are allies whose planets you reinforce instead of attack, and their suns both count toward a galaxy collapse and earn them prestige when it happens.",
     heading: "Clans",
     body: `
-<p>Start a clan from the clan panel, or accept an invite from another player. Founding or joining a clan needs a verified email; a guest account cannot. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members.</p>
+<p>Start a clan from the clan panel, or accept an invite from another player. Founding or joining a clan needs a verified email; a guest account cannot. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members. Leaving a clan, kicking a member and disbanding one all ask for confirmation first; disbanding also needs the <b>I understand this cannot be undone</b> box ticked.</p>
 <p>Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that. A clan takes a galaxy much faster than a solo player, and a contested galaxy is hard to take any other way.</p>
 <p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes to every member who holds a sun in that galaxy, and to the member who owned the black hole. A member who holds nothing there gains nothing, so it is worth each member taking a sun of their own rather than letting one of them hold all of them.</p>`,
     related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -325,7 +325,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>You can command several of your planets at once. There are two ways to build a selection:</p>
 <ul>
 <li>Click one of your planets, suns or black holes and pick <b>Select</b>, then repeat on more of them.</li>
-<li>Switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space. A box replaces the selection; hold Shift, or set the Box button to <b>add</b>, to extend it instead. <b>Ctrl-drag</b> draws a box without switching the mode on. A box catching more than one kind picks planets over suns, and suns over black holes.</li>
+<li>Switch on <b>Box</b> in the bottom-right corner (or press <b>B</b>) and drag across empty space. A box replaces the selection; hold Shift, or set the Box button to <b>add</b>, to extend it instead. <b>Ctrl-drag</b> draws a box without switching the mode on. A box picks your planets first; if it holds none of yours, it picks your suns, or your black holes if it holds none of those either. It never picks bases.</li>
 </ul>
 <p>The top-center readout shows how many are selected, and <b>Clear</b> empties the selection; clicking empty space or pressing <b>Escape</b> does the same. While a selection is live, hovering a body draws a line to it from every selected source, with what would arrive and how long it would take.</p>
 <p>Click a planet or a sun to attack it from <b>all</b> selected planets or suns at once. The percentage you pick is sent from each one. Holding SPACE sets <b>attack automation</b> for the whole group instead. The selection stays after you send, so you can pick the next target and attack again right away.</p>
@@ -387,6 +387,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       "Full list of Swarm MMO controls: mouse gestures, quick-send keys, box-select, automation shortcuts, touch gestures, and camera panning and zoom.",
     heading: "Controls & Shortcuts",
     body: `
+<p>Press <b>?</b> outside a text field, or click the <b>Shortcuts</b> button under the zoom buttons on the map, for this same list in-game, titled <b>Keyboard and mouse</b>. There is no button on a touchscreen. The tips card links to it too.</p>
 <h2>Mouse and keyboard</h2>
 <table>
 <thead><tr><th>Input</th><th>Action</th></tr></thead>
@@ -412,7 +413,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (${b.megaProbeCost} super-probes = 1 megaprobe)</td></tr>
 <tr><td>Click own sun</td><td>Sun menu (select), or the group send target with a selection live</td></tr>
 <tr><td>Click own black hole</td><td>Black hole menu (select, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
-<tr><td>Escape</td><td>Close the open menu; again to clear the selection</td></tr>
+<tr><td>Escape</td><td>Close whatever is open (dialog, panel, menu); then clear the selection; then turn off box-select</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
 <tr><td>Scroll / + / - / zoom buttons</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
@@ -441,6 +442,11 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 </tbody>
 </table>
 
+<h2>Panels</h2>
+<p>Side panels open below the top bar, so its buttons stay reachable while a panel is open, and opening another panel switches straight to it. <b>Escape</b> closes whatever is on top: a dialog first, then a side panel, then an open radial menu; with nothing open it clears the selection, and pressing it again after that turns off box-select.</p>
+<h2>Chat and refusals</h2>
+<p>Click a sender's name in chat to open their player card. One opened from the leaderboard, the clan panel or chat returns to that panel when you close it.</p>
+<p>When the server refuses something you tried, such as a clan invite to someone already invited, a purchase, or a message, a notice appears at the bottom of the screen. A refused chat message is put back in the input.</p>
 <h2>Installing as an app</h2>
 <p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>
 
@@ -458,7 +464,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
     heading: "Logs & Notifications",
     lead: "The Logs panel records what happened to the bodies you own, and which of it you are told about.",
     body: `
-<p>The bell icon in the top bar opens the <b>Logs</b> panel. It lists events on the bodies you own, newest first, and carries a dot while something in it is unread. Your last <b>${b.logsKept}</b> entries are kept. Clicking an entry pans the camera to the body it is about.</p>
+<p>The bell icon in the top bar opens the <b>Logs</b> panel. It lists events on the bodies you own, newest first, and carries a dot while something in it is unread. Your last <b>${b.logsKept}</b> entries are kept. Clicking an entry pans the camera to the body it is about, except a Clan or Command Center entry, which has none to jump to.</p>
 <h2>Subscriptions</h2>
 <p>The <b>Subscriptions</b> section at the top of the panel chooses which events are recorded, in five groups:</p>
 <ul>
@@ -499,7 +505,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <li>Finish each of the three <a href="/wiki/getting-started">quests</a>: ${b.questReward} credits apiece, once.</li>
 <li>Invite a player who reaches ${b.referralQualifyEnergy} total energy: ${b.referralReward} credits.</li>
 </ul>
-<p>Earning works on a guest account, and credits you earn as a guest follow you into the account you sign into. Spending them needs a verified email.</p>
+<p>Earning works on a guest account, and credits you earn as a guest follow you into the account you sign into. Spending them needs a verified email: on a guest account, buying, recolouring and resetting tech stay disabled, and the button says why.</p>
 <h2>Invite links</h2>
 <p>The Customize panel also holds your invite link, <code>swarm-mmo.com/?ref=CODE</code>. When somebody starts a new account through it and reaches <b>${b.referralQualifyEnergy} total energy</b>, you get <b>${b.referralReward} credits</b>. There is no limit on how many invites you can be paid for.</p>
 <p>Energy comes from owned suns at 1 per sun per minute, so that bar is around ${b.referralQualifyHours} hours of holding one. The reward arrives long after the player signs up, and only if they stay. The same panel shows how many people you have invited and how many have paid out.</p>`,
@@ -578,7 +584,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <h2>Schedules</h2>
 <p>Each preset has a minutes field and a Schedule button, from <b>${b.commandScheduleMinMinutes} minutes</b> to <b>${b.commandScheduleMaxHours} hours</b>. Scheduling only arms the timer, so the first run happens one interval later; Apply still runs the preset immediately. A scheduled preset shows how often it runs, when the next run is due, the result of the last one, and a Stop button.</p>
 <p>A scheduled run is Apply without the click: same rent requirement, same CPU price per body it changes, and by default it runs all of the command or none of it. A preset saved with <b>Allow partial execution</b> ticked runs on as many bodies as the pool covers instead of being skipped. Its next scheduled run continues from the body after the last one reached, restarting from the beginning once a run gets through the whole list; Apply itself always starts from the first body. The run is skipped, not shortened, when the previous run over your empire is still going, while the Command Center subscription has lapsed, or, without partial execution, when the pool cannot cover the whole command; the preset says so, and a lapsed schedule resumes on its own once the rent is renewed. This differs from the planet and sun automations set up through the panel, which keep running through a lapse.</p>
-<p>If the saved query can no longer run, for example because the player it targets is gone, the schedule stops and the preset says so. The action that selects the matches on the map cannot be scheduled, since it runs in your browser rather than on the server. Deleting a preset ends its schedule; saving over one with the same name keeps it. Each run writes the same log line Apply does.</p>
+<p>If the saved query can no longer run, for example because the player it targets is gone, the schedule stops and the preset says so. The action that selects the matches on the map cannot be scheduled, since it runs in your browser rather than on the server. Deleting a preset asks for confirmation and ends its schedule; saving over one with the same name keeps it. Each run writes the same log line Apply does.</p>
 
 <h2>Large empires</h2>
 <p>A command runs in slices of up to ${b.commandBatchSize} changes and continues until it reaches the end of your bodies, re-checking the filters against live probe counts as it goes. One line lands in your log when the run finishes. Pressing Apply counts as one action against the burst throttle on the <a href="/wiki/automation">automation</a> page, however many bodies it goes on to touch.</p>`,

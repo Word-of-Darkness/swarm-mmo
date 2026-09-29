@@ -209,7 +209,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
 <li><b>Tous les soleils de la galaxie</b> doivent être détenus par vous ou un allié de clan. Les soleils détenus par d'autres joueurs jouent contre vous, tout comme les soleils neutres.</li>
 <li><b>${b.collapseThreshold} mégasondes</b> doivent être en garnison au trou noir. Envoyez plus de supersondes pour les accumuler ; chaque attaque ennemie les use.</li>
 </ul>
-<p>Une fois les deux conditions remplies, cliquez sur le trou noir et choisissez <b>Effondrer</b>.</p>
+<p>Une fois les deux conditions remplies, cliquez sur le trou noir et choisissez <b>Effondrer</b>. Confirmer exige de cocher la même case <b>Je comprends que cette action est irréversible</b>.</p>
 <h2>Ce que rapporte un effondrement</h2>
 <p>L'effondrement ne rapporte ni énergie ni crédits. Il accorde un niveau de <b>prestige</b> permanent, qui ajoute une énergie par minute à chaque soleil que vous possédez, où que ce soit dans l'univers. Le joueur qui provoque l'effondrement du trou noir gagne un niveau, tout comme chaque allié de clan qui détient un soleil dans la galaxie : un niveau chacun, quel que soit le nombre de soleils détenus. Voir <a href="/fr/wiki/prestige">Prestige</a>.</p>
 <p>Un effondrement efface aussi toute la galaxie, y compris chaque planète et soleil que <em>vous</em> y déteniez. Puisqu'il fallait conquérir la galaxie pour y prétendre, l'essentiel de ce qui est détruit vous appartient, et vos revenus chutent le temps de reconstruire.</p>
@@ -311,7 +311,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Formez ou rejoignez un clan dans Swarm MMO. Les membres d'un clan sont des alliés dont vous renforcez les planètes au lieu de les attaquer, et leurs soleils comptent pour l'effondrement d'une galaxie et leur rapportent du prestige quand elle a lieu.",
       heading: "Clans",
       body: `
-<p>Créez un clan depuis le panneau des clans, ou acceptez l'invitation d'un autre joueur. Fonder ou rejoindre un clan exige un e-mail vérifié ; un compte invité ne suffit pas. Les membres d'un clan comptent comme des <b>alliés</b>, donc les essaims envoyés vers leurs planètes les renforcent au lieu de les attaquer. Le chef de clan gère les invitations et peut exclure des membres.</p>
+<p>Créez un clan depuis le panneau des clans, ou acceptez l'invitation d'un autre joueur. Fonder ou rejoindre un clan exige un e-mail vérifié ; un compte invité ne suffit pas. Les membres d'un clan comptent comme des <b>alliés</b>, donc les essaims envoyés vers leurs planètes les renforcent au lieu de les attaquer. Le chef de clan gère les invitations et peut exclure des membres. Quitter un clan, exclure un membre et dissoudre un clan demandent désormais tous une confirmation préalable ; dissoudre exige en plus de cocher la case <b>Je comprends que cette action est irréversible</b>.</p>
 <p>Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie exige de détenir <b>tous ses soleils</b>, et les soleils détenus par vos alliés de clan comptent pour ça. Un clan prend une galaxie bien plus vite qu'un joueur solo, et une galaxie disputée est difficile à prendre autrement.</p>
 <p>Le niveau de <a href="/fr/wiki/prestige">prestige</a> accordé par un effondrement revient à chaque membre qui détient un soleil dans cette galaxie, ainsi qu'au membre qui possédait le trou noir. Un membre qui n'y détient rien n'en gagne aucun, donc il vaut mieux que chaque membre prenne un soleil à son nom plutôt que d'en laisser un seul les détenir tous.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -329,7 +329,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Vous pouvez commander plusieurs de vos planètes à la fois. Il y a deux façons de constituer une sélection :</p>
 <ul>
 <li>Cliquez sur une de vos planètes, soleils ou trous noirs et choisissez <b>Sélectionner</b>, puis répétez sur d'autres.</li>
-<li>Activez <b>Cadre</b> dans le coin inférieur droit (ou appuyez sur <b>B</b>) et faites glisser sur un espace vide. Un cadre remplace la sélection ; maintenez Maj, ou réglez le bouton Cadre sur <b>ajouter</b>, pour l'étendre à la place. <b>Ctrl-glisser</b> dessine un cadre sans activer le mode. Un cadre qui capture plusieurs types privilégie les planètes sur les soleils, et les soleils sur les trous noirs.</li>
+<li>Activez <b>Cadre</b> dans le coin inférieur droit (ou appuyez sur <b>B</b>) et faites glisser sur un espace vide. Un cadre remplace la sélection ; maintenez Maj, ou réglez le bouton Cadre sur <b>ajouter</b>, pour l'étendre à la place. <b>Ctrl-glisser</b> dessine un cadre sans activer le mode. Un cadre privilégie d'abord vos planètes ; s'il n'en contient aucune, il privilégie vos soleils, ou vos trous noirs s'il n'en contient aucun non plus. Il ne sélectionne jamais de bases.</li>
 </ul>
 <p>L'affichage en haut au centre indique combien de corps sont sélectionnés, et <b>Effacer</b> vide la sélection ; cliquer sur un espace vide ou appuyer sur <b>Échap</b> fait la même chose. Tant qu'une sélection est active, survoler un corps trace une ligne vers lui depuis chaque source sélectionnée, avec ce qui arriverait et le temps que ça prendrait.</p>
 <p>Cliquez sur une planète ou sur un soleil pour l'attaquer depuis <b>toutes</b> les planètes ou soleils sélectionnés à la fois. Le pourcentage choisi est envoyé depuis chacun. Maintenir ESPACE fixe l'<b>automatisation d'attaque</b> pour tout le groupe à la place. La sélection reste active après l'envoi, donc vous pouvez choisir la cible suivante et attaquer à nouveau tout de suite.</p>
@@ -391,6 +391,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Liste complète des contrôles de Swarm MMO : gestes de souris, touches d'envoi rapide, sélection au cadre, raccourcis d'automatisation, gestes tactiles, et déplacement et zoom de la caméra.",
       heading: "Contrôles et raccourcis",
       body: `
+<p>Appuyez sur <b>?</b> en dehors d'un champ de texte, ou cliquez sur le bouton <b>Touches</b> sous les boutons de zoom sur la carte, pour ouvrir cette même liste dans le jeu, intitulée <b>Clavier et souris</b>. Il n'y a pas de bouton sur un écran tactile. La carte d'astuces y renvoie aussi.</p>
 <h2>Souris et clavier</h2>
 <table>
 <thead><tr><th>Entrée</th><th>Action</th></tr></thead>
@@ -416,7 +417,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Glisser soleil &rarr; trou noir</td><td>Attaquer un trou noir (${b.megaProbeCost} supersondes = 1 mégasonde)</td></tr>
 <tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
 <tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
-<tr><td>Échap</td><td>Ferme le menu ouvert ; une nouvelle fois, vide la sélection</td></tr>
+<tr><td>Échap</td><td>Ferme ce qui est ouvert (dialogue, panneau ou menu) ; puis efface la sélection ; puis désactive la sélection au cadre</td></tr>
 <tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>
 <tr><td>Molette / + / - / boutons de zoom</td><td>Zoomer / dézoomer</td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
@@ -446,6 +447,11 @@ et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, 
 </tbody>
 </table>
 
+<h2>Panneaux</h2>
+<p>Les panneaux latéraux s'ouvrent maintenant sous la barre du haut, dont les boutons restent donc accessibles pendant qu'un panneau est ouvert, et ouvrir un autre panneau bascule directement dessus. <b>Échap</b> ferme ce qui est au premier plan : d'abord un dialogue, puis un panneau latéral, puis un menu radial ouvert ; si rien n'est ouvert, elle vide la sélection, et l'appuyer à nouveau après ça désactive la sélection au cadre.</p>
+<h2>Discussion et refus</h2>
+<p>Cliquer sur le nom d'un expéditeur dans la discussion ouvre sa fiche de joueur. Une fiche ouverte depuis le classement, le panneau des clans ou la discussion revient à ce panneau quand vous la fermez.</p>
+<p>Quand le serveur refuse quelque chose que vous avez tenté, par exemple une invitation de clan vers quelqu'un déjà invité, un achat ou un message, un avis apparaît en bas de l'écran. Un message de discussion refusé est remis dans le champ de saisie.</p>
 <h2>Installer comme une application</h2>
 <p>L'icône de téléchargement de la barre du haut installe SWARM sur un appareil qui le permet, et
 l'ouvre en plein écran sans barre d'adresse du navigateur. Sur téléphone, une fenêtre contextuelle
@@ -468,7 +474,7 @@ depuis le menu Partager.</p>
       heading: "Journal et notifications",
       lead: "Le panneau Journal enregistre ce qui est arrivé aux corps que vous possédez, et ce qui vous est signalé.",
       body: `
-<p>L'icône de cloche dans la barre du haut ouvre le panneau <b>Journal</b>. Il liste les événements survenus sur les corps que vous possédez, du plus récent au plus ancien, et porte un point tant qu'il contient du non-lu. Vos <b>${b.logsKept}</b> dernières entrées sont conservées. Cliquer sur une entrée déplace la caméra vers le corps concerné.</p>
+<p>L'icône de cloche dans la barre du haut ouvre le panneau <b>Journal</b>. Il liste les événements survenus sur les corps que vous possédez, du plus récent au plus ancien, et porte un point tant qu'il contient du non-lu. Vos <b>${b.logsKept}</b> dernières entrées sont conservées. Cliquer sur une entrée déplace la caméra vers le corps concerné, sauf pour une entrée Clan ou Centre de commandement, qui n'en a aucun vers lequel se rendre.</p>
 <h2>Abonnements</h2>
 <p>La section <b>Abonnements</b> en haut du panneau choisit quels événements sont enregistrés, en cinq groupes :</p>
 <ul>
@@ -509,7 +515,7 @@ depuis le menu Partager.</p>
 <li>Terminer chacune des trois <a href="/fr/wiki/getting-started">quêtes</a> : ${b.questReward} crédits chacune, une seule fois.</li>
 <li>Parrainer un joueur qui atteint ${b.referralQualifyEnergy} énergie totale : ${b.referralReward} crédits.</li>
 </ul>
-<p>Les gagner fonctionne avec un compte invité, et les crédits gagnés en tant qu'invité vous suivent dans le compte auquel vous vous connectez ensuite. Les dépenser demande un e-mail vérifié.</p>
+<p>Les gagner fonctionne avec un compte invité, et les crédits gagnés en tant qu'invité vous suivent dans le compte auquel vous vous connectez ensuite. Les dépenser demande un e-mail vérifié : sur un compte invité, acheter, recolorer et réinitialiser les améliorations restent désactivés, et le bouton en indique la raison.</p>
 <h2>Liens de parrainage</h2>
 <p>Le panneau Personnaliser contient aussi votre lien de parrainage, <code>swarm-mmo.com/?ref=CODE</code>. Quand quelqu'un crée un nouveau compte à travers ce lien et atteint <b>${b.referralQualifyEnergy} énergie totale</b>, vous recevez <b>${b.referralReward} crédits</b>. Il n'y a aucune limite au nombre de parrainages rémunérés.</p>
 <p>L'énergie vient des soleils possédés, à raison de 1 par soleil et par minute, donc ce seuil représente environ ${b.referralQualifyHours} heures à en tenir un. La récompense arrive longtemps après l'inscription du joueur, et seulement s'il reste actif. Le même panneau montre combien de personnes vous avez invitées et combien ont rapporté.</p>`,
@@ -588,7 +594,7 @@ depuis le menu Partager.</p>
 <h2>Planifications</h2>
 <p>Chaque préréglage a un champ de minutes et un bouton Planifier, de <b>${b.commandScheduleMinMinutes} minutes</b> à <b>${b.commandScheduleMaxHours} heures</b>. Planifier arme seulement la minuterie, donc la première exécution a lieu un intervalle plus tard ; Appliquer exécute toujours le préréglage tout de suite. Un préréglage planifié affiche la fréquence d'exécution, l'heure de la prochaine, le résultat de la dernière, et un bouton Arrêter.</p>
 <p>Une exécution planifiée, c'est Appliquer sans le clic : même exigence de loyer, même prix en CPU par corps modifié, et par défaut elle exécute la commande en entier ou pas du tout. Un préréglage enregistré avec <b>Autoriser l'exécution partielle</b> coché s'exécute sur autant de corps que la réserve couvre au lieu d'être ignoré. Sa prochaine exécution planifiée reprend au corps suivant le dernier atteint, et recommence depuis le début une fois qu'une exécution parcourt toute la liste ; Appliquer, lui, commence toujours par le premier corps. L'exécution est ignorée, pas raccourcie, quand l'exécution précédente sur votre empire tourne encore, tant que l'abonnement du Centre de commandement a expiré, ou, sans exécution partielle, quand la réserve ne couvre pas la commande entière ; le préréglage l'indique, et une planification expirée reprend d'elle-même dès que l'abonnement est renouvelé. Cela diffère des automatisations de planètes et de soleils mises en place via le panneau, qui continuent de tourner même après expiration.</p>
-<p>Si la requête enregistrée ne peut plus s'exécuter, par exemple parce que le joueur qu'elle vise a disparu, la planification s'arrête et le préréglage l'indique. L'action qui sélectionne les correspondances sur la carte ne peut pas être planifiée, puisqu'elle se produit dans votre navigateur plutôt que sur le serveur. Supprimer un préréglage met fin à sa planification ; l'écraser en enregistrant sous le même nom la conserve. Chaque exécution écrit la même ligne dans votre journal qu'Appliquer.</p>
+<p>Si la requête enregistrée ne peut plus s'exécuter, par exemple parce que le joueur qu'elle vise a disparu, la planification s'arrête et le préréglage l'indique. L'action qui sélectionne les correspondances sur la carte ne peut pas être planifiée, puisqu'elle se produit dans votre navigateur plutôt que sur le serveur. Supprimer un préréglage demande une confirmation, puis met fin à sa planification ; l'écraser en enregistrant sous le même nom la conserve. Chaque exécution écrit la même ligne dans votre journal qu'Appliquer.</p>
 
 <h2>Grands empires</h2>
 <p>Une commande s'exécute par tranches d'au plus ${b.commandBatchSize} changements et continue jusqu'à atteindre la fin de vos corps, en revérifiant les filtres contre les comptes de sondes en temps réel au fil de l'exécution. Une ligne arrive dans votre journal quand l'exécution se termine. Appuyer sur Appliquer compte comme une seule action face à la limite de rafale décrite sur la page <a href="/fr/wiki/automation">automatisation</a>, quel que soit le nombre de corps que la commande finit par toucher.</p>`,

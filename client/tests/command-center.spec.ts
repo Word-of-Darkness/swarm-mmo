@@ -582,6 +582,8 @@ test.describe("Command Center", () => {
     await expect(panel(page).getByLabel("Action")).toHaveValue("upgrade_once");
 
     await panel(page).getByRole("button", { name: "Delete Low planets" }).click();
+    // Deleting asks first; the preset survives until the dialog is confirmed.
+    await page.getByTestId("confirm-dialog").getByRole("button", { name: "Delete" }).click();
     await expect(preset).toHaveCount(0, { timeout: 15000 });
     await expect
       .poll(
@@ -1306,6 +1308,8 @@ test.describe("Command Center", () => {
     await panel(page).getByRole("button", { name: "Schedule Nightly" }).click();
     await expect(scheduleLine(page)).toHaveAttribute("data-interval", "15", { timeout: 15000 });
     await panel(page).getByRole("button", { name: "Delete Nightly" }).click();
+    // Deleting asks first; the preset survives until the dialog is confirmed.
+    await page.getByTestId("confirm-dialog").getByRole("button", { name: "Delete" }).click();
     await expect(scheduleLine(page)).toHaveCount(0, { timeout: 15000 });
     await expect.poll(async () => (await timersOf(presetId)).length, { timeout: 15000 }).toBe(0);
   });
@@ -1416,7 +1420,7 @@ test.describe("Command Center", () => {
       await expect(
         rows.filter({ hasText: `#${rowId}` }),
         `the row for planet ${rowId} does not show its level`,
-      ).toContainText(`L${level}`);
+      ).toContainText(`Lv ${level}`);
     }
 
     // What a row does when clicked — `focusPlanet`, which recentres the camera — is not
@@ -1495,7 +1499,7 @@ test.describe("Command Center", () => {
     // Every match is reachable by paging, and no body is listed twice on the way.
     const seen: number[] = [...(await listedIds(page))];
     for (let p = 2; p <= pages; p++) {
-      await panel(page).getByRole("button", { name: "\u203a" }).click();
+      await panel(page).getByRole("button", { name: "Next page" }).click();
       await expect(panel(page).getByText(`${p} / ${pages}`, { exact: true })).toBeVisible();
       seen.push(...(await listedIds(page)));
     }
@@ -1593,7 +1597,7 @@ test.describe("Command Center", () => {
     // Focus panel's quick focus rather than the button directly: the button opens a panel.
     await page.locator("[title='Focus']").click();
     await page.getByRole("button", { name: "Quick focus" }).click();
-    await page.locator(".side-panel button:has-text('✕')").click();
+    await page.locator(".side-panel button[aria-label='Close']").click();
 
     await openPanel(page);
     await panel(page).getByRole("button", { name: /Rent · 150 credits/ }).click();

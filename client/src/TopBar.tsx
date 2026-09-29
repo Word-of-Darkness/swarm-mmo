@@ -4,7 +4,7 @@ import { sitePath, useLocale, useT } from "./i18n";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import InstallButton from "./InstallButton";
-import { CYAN } from "./constants";
+import { CYAN, TOP_BAR_INSET, Z_TOP_BAR } from "./constants";
 import { useDbChange } from "./useDbChange";
 import { findPlayerByHex, findPlayerPrivateByHex, getMyClanMembership } from "./dbHelpers";
 import { hexOf } from "./identityHex";
@@ -167,9 +167,9 @@ export default function TopBar({
       style={{
         position: "absolute",
         // Clear of the notch in landscape and of the status bar when installed as a PWA.
-        top: "calc(12px + env(safe-area-inset-top))",
-        right: "calc(12px + env(safe-area-inset-right))",
-        zIndex: 1000,
+        top: `calc(${TOP_BAR_INSET}px + env(safe-area-inset-top))`,
+        right: `calc(${TOP_BAR_INSET}px + env(safe-area-inset-right))`,
+        zIndex: Z_TOP_BAR,
         display: "flex",
         gap: 8,
         alignItems: "flex-start",

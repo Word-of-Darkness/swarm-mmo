@@ -3,6 +3,8 @@
    them into a second module would only move the import. Nothing here holds state. */
 import React from "react";
 import { CYAN, FONT_FAMILY, TEXT_COLOR } from "./constants";
+import { useEscapeToClose } from "./escapeLayer";
+import { useT } from "./i18n";
 
 /**
  * The visual language of the side panels. Every panel that renders into `SidePanel`
@@ -172,6 +174,37 @@ export function PanelBox({ style, ...rest }: React.HTMLAttributes<HTMLDivElement
   );
 }
 
+/**
+ * Props that make a clickable `div` row behave like a button for the keyboard: a tab
+ * stop, a role, and Enter or Space to activate. For rows that cannot be a `<button>`
+ * because they hold one (a log group header holds its switch). Pass `checked` for a row
+ * that is itself an on/off switch.
+ */
+export function pressable<T extends HTMLElement = HTMLDivElement>(
+  onActivate: () => void,
+  opts: { checked?: boolean; expanded?: boolean } = {},
+): React.HTMLAttributes<T> {
+  return {
+    role: opts.checked === undefined ? "button" : "switch",
+    tabIndex: 0,
+    "aria-checked": opts.checked,
+    "aria-expanded": opts.expanded,
+    onClick: (e) => {
+      e.stopPropagation();
+      onActivate();
+    },
+    onKeyDown: (e) => {
+      // Only the row's own key presses: Enter on a button inside the row belongs to that
+      // button, not to the row around it.
+      if (e.target !== e.currentTarget) return;
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      onActivate();
+    },
+  };
+}
+
 /** Heading above a group of controls. Renders uppercase; write the label as prose. */
 export function SectionLabel({
   children,
@@ -262,8 +295,9 @@ export function MeterBar({
 
 /**
  * The dimmed backdrop and bordered card shared by every full-screen modal
- * (ConfirmDialog, TipsPanel): clicking the backdrop calls `onDismiss`, clicking the
- * card does not. Callers still portal to `document.body` themselves — a transformed
+ * (ConfirmDialog, TipsPanel): clicking the backdrop or pressing Escape calls
+ * `onDismiss`, clicking the card does not. Escape goes through the shared layer stack
+ * (`escapeLayer.ts`), so only the top-most modal closes. Callers still portal to `document.body` themselves — a transformed
  * panel ancestor becomes the containing block for `position: fixed`, so rendering in
  * place would scope the backdrop to the panel instead of the viewport.
  *
@@ -284,6 +318,7 @@ export function ModalOverlay({
   testId?: string;
   children: React.ReactNode;
 }) {
+  useEscapeToClose(true, onDismiss, zIndex);
   return (
     <div
       onClick={onDismiss}
@@ -318,6 +353,37 @@ export function ModalOverlay({
       </div>
     </div>
   );
+}
+
+/**
+ * The line under a control that says why it is greyed out, or what just happened to it.
+ * Said in text rather than in a `title` tooltip, which a touch screen never shows.
+ */
+export function PanelNote({ children, testId }: { children: React.ReactNode; testId?: string }) {
+  return (
+    <div data-testid={testId} style={{ color: TEXT_FAINT, fontSize: "0.7rem", marginTop: 6 }}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The borderless secondary button: "Don't show again", "Log out", "Restart". It sits
+ * below a card's real actions and should not compete with them.
+ */
+export const textButtonStyle: React.CSSProperties = {
+  fontSize: "0.72rem",
+  fontFamily: FONT_FAMILY,
+  padding: "4px 0",
+  background: "none",
+  color: TEXT_FAINT,
+  border: "none",
+  cursor: "pointer",
+};
+
+/** A modal's title line: the one bold line at the top of every dialog card. */
+export function ModalTitle({ children }: { children: React.ReactNode }) {
+  return <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 700 }}>{children}</div>;
 }
 
 /** Wraps a modal's footer buttons (Cancel/Confirm, Close/Next). */
@@ -368,6 +434,7 @@ export function PanelPager({
   totalPages: number;
   onPage: (page: number) => void;
 }) {
+  const t = useT();
   if (totalPages <= 1) return null;
   const atStart = page === 0;
   const atEnd = page >= totalPages - 1;
@@ -387,6 +454,8 @@ export function PanelPager({
         onClick={() => onPage(Math.max(0, page - 1))}
         disabled={atStart}
         style={arrowStyle(atStart)}
+        title={t("common.previousPage")}
+        aria-label={t("common.previousPage")}
       >
         &lsaquo;
       </button>
@@ -397,6 +466,8 @@ export function PanelPager({
         onClick={() => onPage(Math.min(totalPages - 1, page + 1))}
         disabled={atEnd}
         style={arrowStyle(atEnd)}
+        title={t("common.nextPage")}
+        aria-label={t("common.nextPage")}
       >
         &rsaquo;
       </button>

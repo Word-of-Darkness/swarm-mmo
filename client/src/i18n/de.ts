@@ -36,7 +36,7 @@ export const de: Catalog = {
   "rim.clan": "Clan",
   "rim.tech": "Technik",
   "rim.command": "Befehle",
-  "rim.skins": "Skins",
+  "rim.skins": "Anpassen",
   "rim.logs": "Verlauf",
   "rim.chat": "Chat",
   "rim.account": "Konto",
@@ -52,7 +52,7 @@ export const de: Catalog = {
   "topbar.skins": "Anpassen",
   "topbar.logs": "Ereignisse",
   "topbar.chat": "Chat",
-  "topbar.account": "Benutzermenü",
+  "topbar.account": "Konto",
 
   // ── Paneltitel ─────────────────────────────────────────────────────────────────
   "panel.logs": "Ereignisse",
@@ -205,7 +205,7 @@ export const de: Catalog = {
 
   "cc.section.filter": "Filter",
   "cc.section.action": "Aktion",
-  "cc.selectOnMap": "Auswählen",
+  "cc.selectOnMap": "Himmelskörper",
   "cc.viewCentre": "Bildmitte",
   "cc.readout.point": (f: Fmt, x: string, y: string) =>
     `zentriert auf ${f.n(+x)}, ${f.n(+y)}`,
@@ -275,7 +275,7 @@ export const de: Catalog = {
   "cc.matchesCount": (f: Fmt, total: number) => `Treffer (${f.n(total)})`,
   "cc.col.id": "ID",
   "cc.col.level": "Stufe",
-  "cc.col.probes": "Sonden",
+  "cc.col.probes": "Besatzung",
   "cc.sortBy": (_f: Fmt, column: string) => `Nach ${column} sortieren`,
   "cc.noTarget": "kein Ziel",
   "cc.targetPlanet": (f: Fmt, id: number) => `Planet #${f.n(id)}`,
@@ -414,7 +414,7 @@ export const de: Catalog = {
   "user.verified": "Bestätigt",
   "user.linkEmail": "E-Mail verknüpfen",
   "user.changeEmail": "E-Mail ändern",
-  "user.error.usernameLength": "Benutzername muss 1-24 Zeichen haben",
+  "user.error.usernameLength": (f: Fmt, max: number) => `Benutzername muss 1-${f.n(max)} Zeichen haben`,
   "user.error.usernameTaken": "Dieser Benutzername ist bereits vergeben",
   "user.error.usernameFailed": "Benutzername konnte nicht gespeichert werden. Versuch es noch einmal.",
 
@@ -599,11 +599,11 @@ export const de: Catalog = {
   "clan.invite": "Einladen",
   "clan.join": "Beitreten",
   "clan.decline": "Ablehnen",
-  "clan.pendingInvites": "OFFENE EINLADUNGEN",
-  "clan.invitePlayer": "SPIELER EINLADEN",
+  "clan.pendingInvites": "Offene Einladungen",
+  "clan.invitePlayer": "Spieler einladen",
   "clan.badgeOwner": "EIGENTÜMER",
   "clan.badgeLeader": "ANFÜHRER",
-  "clan.members": "MITGLIEDER",
+  "clan.members": "Mitglieder",
 
   // Spielerkarte.
   "player.focusOnMap": "Auf der Karte zeigen",
@@ -611,7 +611,6 @@ export const de: Catalog = {
   "player.kickFromClan": "Aus dem Clan entfernen",
   "player.inviteToClan": "In den Clan einladen",
   "player.cancelInvite": "Einladung zurückziehen",
-  "player.theirClan": "seinem Clan",
   "player.planetsCount": (f: Fmt, n: number) => `Planeten: ${f.n(n)}`,
   "player.galaxiesCollapsed": (f: Fmt, n: number) => `Kollabierte Galaxien: ${f.n(n)}`,
   "player.energyPerSunPerMin": (f: Fmt, rate: number) => `${f.n(rate)} Energie/Sonne/Min`,
@@ -634,7 +633,6 @@ export const de: Catalog = {
   "user.restart": "Neustart",
   "user.confirmRestart": "Neustart bestätigen",
   "user.restartWarning": "Damit scheidest du aus und beginnst auf einem frischen Planeten neu.",
-  "user.restartCheckboxLabel": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann.",
   "user.restarting": "Neustart…",
   "user.restartFailed": "Neustart fehlgeschlagen. Versuch es noch einmal.",
   "outOfPlanets.title": "Keine Planeten mehr",
@@ -679,7 +677,7 @@ export const de: Catalog = {
   // Skins und Laden.
   "skins.verifyToSpend":
     "Bestätige deine E-Mail, um Credits auszugeben und weitere zu kaufen. Credits aus Meteoriten und Quests bleiben dir erhalten.",
-  "skins.inviteFriends": "FREUNDE EINLADEN",
+  "skins.inviteFriends": "Freunde einladen",
   "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
     `${f.n(reward)} Credits, wenn jemand über deinen Link ${f.n(energy)} Energie insgesamt erreicht.`,
   "skins.buyFor": (f: Fmt, price: number) => `Kaufen · ${f.n(price)}`,
@@ -715,7 +713,7 @@ export const de: Catalog = {
   "cc.daysLeft": (f: Fmt, days: number) =>
     `noch ${f.n(days)} ${f.plural(days, "Tag", "Tage")}`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
-    `Du hast ${f.n(credits)} Credits. Mehr gibt es unter Skins.`,
+    `Du hast ${f.n(credits)} Credits. Mehr gibt es im Anpassen-Panel.`,
   "cc.rentBlurb": (
     f: Fmt,
     monthCredits: number,
@@ -723,7 +721,7 @@ export const de: Catalog = {
     dayCredits: number,
     dayDays: number,
   ) =>
-    `Die Kommandozentrale wählt Planeten, Sonnen und Schwarze Löcher nach Bedingung aus und ` +
+    `Die Kommandozentrale wählt Planeten, Sonnen, Schwarze Löcher und Basen nach Bedingung aus und ` +
     `wendet eine Aktion auf alle davon an. ${f.n(monthCredits)} Credits für ${f.n(monthDays)} ` +
     `Tage, oder ${f.n(dayCredits)} Credits für ${f.n(dayDays)} ${f.plural(dayDays, "Tag", "Tage")}. ` +
     `Automatisierungen, die du damit einrichtest, laufen nach Ablauf des Abos weiter.`,
@@ -748,14 +746,14 @@ export const de: Catalog = {
   "rim.box": "Rahmen",
   "rim.boxAdd": "Rahmen+",
   "canvas.boxSelectHelp":
-    "Rahmenauswahl: über leeren Raum ziehen, um eigene Planeten zu wählen (B). Shift halten fügt zur Auswahl hinzu.",
+    "Rahmenauswahl: über leeren Raum ziehen, um eigene Planeten zu wählen (B), oder deine Sonnen oder Schwarzen Löcher, wenn der Rahmen keinen Planeten hält. Shift halten fügt zur Auswahl hinzu.",
   "canvas.boxSelectAddHelp":
     "Rahmenauswahl, hinzufügend: jeder Rahmen erweitert die Auswahl, statt sie zu ersetzen.",
   "canvas.tapTargetToSend": "Ziel antippen zum Senden",
   "rim.zoomIn": "Rein",
   "rim.zoomOut": "Raus",
-  "canvas.zoomInHelp": "Vergrössern. Gedrückt halten, um weiter zu zoomen.",
-  "canvas.zoomOutHelp": "Verkleinern. Gedrückt halten, um weiter zu zoomen.",
+  "canvas.zoomInHelp": "Vergrössern (+). Gedrückt halten, um weiter zu zoomen.",
+  "canvas.zoomOutHelp": "Verkleinern (-). Gedrückt halten, um weiter zu zoomen.",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} Supersonden`,
   "canvas.raiseBaseTitle": "Basis errichten?",
@@ -764,8 +762,8 @@ export const de: Catalog = {
   "canvas.raiseBaseConfirm": "Errichten",
   "flash.raiseNoModifiers": "Eine Basis zu errichten verbraucht keine Sonden. Ohne Taste loslassen.",
   "canvas.collapseBlackHole": "Schwarzes Loch kollabieren lassen",
-  "canvas.collapseWarning":
-    "Das zerstört die ganze Galaxie — jeden Planeten und jede Sonne darin, deine eigenen eingeschlossen.",
+  "canvas.collapseWarning": (f: Fmt, before: number, after: number) =>
+    `Das zerstört die ganze Galaxie, jeden Planeten und jede Sonne darin, deine eigenen eingeschlossen. Du steigst eine Prestigestufe auf: Jede deiner Sonnen bringt dauerhaft und überall ${f.n(after)} statt ${f.n(before)} Energie pro Minute. Jedes Clanmitglied mit einer Sonne in dieser Galaxie steigt ebenfalls auf.`,
   "common.cancel": "Abbrechen",
   "common.close": "Schliessen",
   "install.iosHelp":
@@ -892,6 +890,75 @@ export const de: Catalog = {
     skipped?: string,
   ) =>
     `${de["log.command"](f, subject, changed, matched)}, angehalten, als die CPU ausging${skipped && +skipped > 0 ? `, ${f.n(+skipped)} unter der Umwandlungsgrenze übersprungen` : ""}`,
+
+  // ── Abgelehnte Aktionen und Bestätigungen ─────────────────────────────────────────
+  "common.cannotUndo": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann.",
+  "fail.clanCreate": "Der Clan konnte nicht gegründet werden. Der Name ist vielleicht vergeben.",
+  "fail.clanLeave": "Der Clan konnte nicht verlassen werden.",
+  "fail.clanDisband": "Der Clan konnte nicht aufgelöst werden.",
+  "fail.clanJoin": "Beitritt fehlgeschlagen. Der Clan ist vielleicht voll.",
+  "fail.clanDecline": "Die Einladung konnte nicht abgelehnt werden.",
+  "fail.clanInvite": "Einladung abgelehnt. Der Clan ist vielleicht voll, oder der Spieler ist schon eingeladen oder in einem Clan.",
+  "fail.clanWithdraw": "Die Einladung konnte nicht zurückgezogen werden.",
+  "fail.clanRole": "Die Rolle konnte nicht geändert werden.",
+  "fail.clanKick": "Der Spieler konnte nicht aus dem Clan entfernt werden.",
+  "fail.chatSend": "Nachricht nicht gesendet.",
+  "fail.cosmetic": "Die Änderung konnte nicht übernommen werden.",
+  "fail.purchase": "Kauf abgelehnt. Es wurden keine Credits ausgegeben.",
+  "fail.checkout": "Die Zahlung konnte nicht geöffnet werden. Versuche es noch einmal.",
+  "fail.techUpgrade": "Upgrade abgelehnt. Es wurde keine Energie ausgegeben.",
+  "fail.techReset": "Zurücksetzen abgelehnt. Es wurden keine Credits ausgegeben.",
+  "fail.setting": "Die Einstellung konnte nicht gespeichert werden.",
+  "fail.upgrade": "Upgrade abgelehnt.",
+  "fail.collapse": "Kollaps abgelehnt. Es wurde nichts zerstört.",
+  "fail.give": "Übergabe abgelehnt. Nichts hat den Besitzer gewechselt.",
+  "fail.rent": "Kauf der Kommandozentrale abgelehnt. Es wurden keine Credits ausgegeben.",
+  "fail.presetDelete": (_f: Fmt, name: string) => `"${name}" konnte nicht gelöscht werden.`,
+  "confirm.disbandTitle": "Clan auflösen",
+  "confirm.disbandDetail": (_f: Fmt, name: string) => `${name} wird mit allen offenen Einladungen gelöscht, und alle Mitglieder verlassen den Clan. Sonnen, die ihr gemeinsam gehalten habt, werden neu geprüft und können den Besitzer wechseln.`,
+  "confirm.leaveTitle": "Clan verlassen",
+  "confirm.leaveDetail": (_f: Fmt, name: string) => `Du verlässt ${name}. Für einen erneuten Beitritt brauchst du eine neue Einladung. Sonnen, die du mit den Mitgliedern gemeinsam hältst, werden neu geprüft und können den Besitzer wechseln.`,
+  "confirm.kickTitle": (_f: Fmt, name: string) => `${name} aus dem Clan werfen`,
+  "confirm.kickDetail": "Für einen erneuten Beitritt braucht es eine neue Einladung. Sonnen, die ihr gemeinsam haltet, werden neu geprüft und können den Besitzer wechseln.",
+  "confirm.presetDeleteDetail": "Die Vorlage und ihr Zeitplan werden entfernt.",
+  "common.delete": "Löschen",
+
+  // ── Gründe für deaktivierte Knöpfe ────────────────────────────────────────────────
+  "skins.notEnoughCredits": (f: Fmt, price: number, have: number) => `Braucht ${f.n(price)} Credits. Du hast ${f.n(have)}.`,
+
+  // ── Probleme mit Push-Benachrichtigungen ──────────────────────────────────────────
+  "logs.pushDenied": "Benachrichtigungen sind für diese Seite in den Browser-Einstellungen blockiert.",
+  "logs.pushFailed": "Benachrichtigungen konnten nicht aktiviert werden. Versuche es noch einmal.",
+
+  // ── Ergebnis in der Kommandozentrale ──────────────────────────────────────────────────
+  "cc.ran": (_f: Fmt, action: string) => `"${action}" ist gelaufen. Was es geändert hat, steht unter Ereignisse.`,
+  "cc.runFailed": (_f: Fmt, action: string) => `"${action}" wurde abgelehnt. Nichts wurde geändert, keine CPU verbraucht.`,
+
+  // ── Neue Schlüssel ─────────────────────────────────────────────────────────────────
+  "select.count": (f: Fmt, n: number, noun: string) => `${f.n(n)} ${noun} gewählt`,
+  "canvas.mapModeTitle": (_f: Fmt, label: string) => `Karte: ${label}`,
+  "clan.sentInvites": "Gesendete Einladungen",
+  "installPrompt.dontShow": "Nicht mehr zeigen",
+  "shortcuts.title": "Tastatur und Maus",
+  "shortcuts.open": "Tasten",
+  "shortcuts.pan": "WASD oder Pfeiltasten: Kamera verschieben",
+  "shortcuts.zoom": "Plus und Minus, oder Mausrad: zoomen",
+  "shortcuts.box": "B: Rahmenauswahl an oder aus. Shift beim Ziehen fügt zur Auswahl hinzu",
+  "shortcuts.ctrlDrag": "Ctrl oder Cmd und ziehen: Rahmenauswahl ohne den Modus, fügt immer hinzu",
+  "shortcuts.digits": "0 bis 9 während eines Starts: 10% bis 90% senden, 0 sendet alles",
+  "shortcuts.exact": "C beim Ziehen eines Starts: genau so viel senden, dass das Ziel erobert oder aufgestuft wird",
+  "shortcuts.space": "Leertaste beim Ziehen eines Starts: eine Automatisierung setzen statt einmal zu starten",
+  "shortcuts.escape": "Escape: den obersten Dialog, das Panel oder Menü schliessen, danach die Auswahl leeren",
+  "shortcuts.enemy": "Klick auf einen feindlichen Himmelskörper: öffnet die Karte seines Besitzers",
+  "shortcuts.help": "?: diese Liste anzeigen",
+
+  // ── Auffindbarkeit ────────────────────────────────────────────────────────────────
+  "skins.previewing": "Nur eine Vorschau. Gekauft oder angelegt wird erst mit einem Knopf.",
+  "common.previousPage": "Vorherige Seite",
+  "common.nextPage": "Nächste Seite",
+
+  // ── Namen der Kosmetik ────────────────────────────────────────────────────────────
+  "skins.none": "Keiner",
 };
 
 /** Das Substantiv, das die Zusammenfassung der Kommandozentrale zählt. */

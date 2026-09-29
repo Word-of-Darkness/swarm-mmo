@@ -3,18 +3,19 @@ import { createPortal } from "react-dom";
 import { ArrowRight, Lightbulb, X } from "lucide-react";
 import { useT } from "./i18n";
 import type { Key } from "./i18n";
-import { FONT_FAMILY } from "./constants";
 import {
   modalActionButtonStyle,
   modalActionsRowStyle,
   ModalOverlay,
+  ModalTitle,
   TEXT_FAINT,
+  textButtonStyle,
   TEXT_MUTED,
-  TEXT_STRONG,
 } from "./PanelUI";
 import { eligibleTips, firstTipIndex, setTipsEnabled, tipsEnabled } from "./tips";
 import { useInstallPrompt } from "./installPrompt";
 import { useViewport } from "./useViewport";
+import { openShortcuts } from "./Shortcuts";
 
 /**
  * One random tip, on every load of the game screen.
@@ -80,9 +81,9 @@ export default function TipsPanel() {
         {t("tips.heading")}
       </div>
 
-      <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 700 }}>
+      <ModalTitle>
         {t(`tips.${tip.key}.title` as Key)}
-      </div>
+      </ModalTitle>
       <div data-testid="tips-body" style={{ color: TEXT_MUTED, fontSize: "0.82rem", lineHeight: 1.5 }}>
         {body}
       </div>
@@ -108,21 +109,22 @@ export default function TipsPanel() {
         </button>
       </div>
 
-      <button
-        onClick={hideForGood}
-        data-testid="tips-hide"
-        style={{
-          fontSize: "0.72rem",
-          fontFamily: FONT_FAMILY,
-          padding: "4px 0",
-          background: "none",
-          color: TEXT_FAINT,
-          border: "none",
-          cursor: "pointer",
-        }}
-      >
-        {t("tips.dontShow")}
-      </button>
+      <div style={{ display: "flex", justifyContent: "center", gap: 16 }}>
+        {/* The tips come one at a time and can be switched off; this is the list that
+            stays reachable either way. A touchscreen has no keys to list. */}
+        {!phone && (
+          <button
+            onClick={() => { dismiss(); openShortcuts(); }}
+            data-testid="tips-shortcuts"
+            style={textButtonStyle}
+          >
+            {t("shortcuts.title")}
+          </button>
+        )}
+        <button onClick={hideForGood} data-testid="tips-hide" style={textButtonStyle}>
+          {t("tips.dontShow")}
+        </button>
+      </div>
     </ModalOverlay>,
     document.body,
   );

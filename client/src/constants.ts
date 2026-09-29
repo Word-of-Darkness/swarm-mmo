@@ -56,6 +56,7 @@ export {
   MAX_CHAT_MESSAGE_LENGTH,
   MAX_CLAN_MEMBERS,
   MAX_CLAN_NAME_LENGTH,
+  MAX_USERNAME_LENGTH,
   MAX_LEVEL,
   MAX_LOGS_PER_PLAYER,
   MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER,
@@ -134,8 +135,6 @@ import {
   UNREACHABLE_LOSS_PCT,
   UPGRADE_COST_PER_LEVEL,
 } from "./balance.generated";
-import { serverNow } from "./serverClock";
-import type { TFunc } from "./i18n";
 import type { ColourVision } from "./colourVision";
 // Camera zoom limits and the thresholds between the map's levels of detail, ordered
 // from closest to furthest out:
@@ -366,6 +365,20 @@ export const NEUTRAL_RING = "#5c5c8c";
 export const NEUTRAL_TEXT = "#7878b8";
 export const TEXT_COLOR = "#c0c0d0";
 export const FONT_FAMILY = "'Helvetica Neue', sans-serif";
+
+// Stacking layers for everything drawn over the map, lowest first. Modals take their own
+// values through `ModalOverlay`'s `zIndex` (1900 to 2000), all above these.
+export const Z_MAP_UI = 20; // map controls, selection toolbar
+export const Z_TOP_BAR = 1000; // the top bar and the quest card
+export const Z_RADIAL = 1050; // radial menus and the attack dial: above the bar and the quest card, below a panel
+export const Z_PANEL = 1100; // side panels
+export const Z_NOTICE = 1200; // toasts and banners: readable while a full-width panel is open
+export const Z_POPOVER = 1250; // the top bar's own popovers, which drop over a panel
+
+// The top bar's height and its distance from the top edge. A side panel starts below it,
+// so the buttons that open and switch panels stay reachable while one is open.
+export const TOP_BAR_INSET = 12;
+export const TOP_BAR_HEIGHT = 52;
 
 // The floating surface over the map: the radial-menu caption, the selection readout,
 // the quest panel and the toast are all this one thing. `drawOverlayBlock` in
@@ -762,22 +775,3 @@ export function constructionInterval(constructionLevel: number): number {
   );
 }
 
-/**
- * Format a past timestamp (ms since epoch) as a short relative string. `ms` is a server
- * timestamp, so this reads `serverNow()` rather than `Date.now()` — see `serverClock.ts`.
- *
- * Takes `t` rather than reaching for a store: this stays a pure function of its
- * arguments, and the caller (ChatPanel) already has the active locale's `t` in scope.
- */
-export function formatTimeAgo(ms: number, t: TFunc): string {
-  const now = serverNow();
-  const diff = Math.max(0, now - ms);
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return t("time.justNow");
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return t("time.minutesAgo", minutes);
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t("time.hoursAgo", hours);
-  const days = Math.floor(hours / 24);
-  return t("time.daysAgo", days);
-}

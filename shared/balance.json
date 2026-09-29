@@ -286,11 +286,12 @@
     },
 
     "social": {
-      "doc": "Log retention, chat length, clan size and push device caps.",
+      "doc": "Log retention, chat, clan name and username length, clan size and push device caps.",
       "values": {
         "MAX_LOGS_PER_PLAYER": { "type": "usize", "value": 50 },
         "MAX_CHAT_MESSAGE_LENGTH": { "type": "usize", "value": 200 },
         "MAX_CLAN_NAME_LENGTH": { "type": "usize", "value": 20 },
+        "MAX_USERNAME_LENGTH": { "type": "usize", "value": 24 },
         "MAX_CLAN_MEMBERS": { "type": "usize", "value": 10 },
         "MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER": {
           "type": "usize",

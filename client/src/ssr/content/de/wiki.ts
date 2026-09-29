@@ -206,7 +206,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
 <li><b>Jede Sonne der Galaxie</b> muss dir oder einem Clan-Verbündeten gehören. Sonnen anderer Spieler zählen gegen dich, neutrale ebenso.</li>
 <li><b>${b.collapseThreshold} Megasonden</b> müssen am Schwarzen Loch stationiert sein. Schick weitere Supersonden, um sie aufzubauen; jeder feindliche Angriff zehrt daran.</li>
 </ul>
-<p>Sobald beides gilt, klick das Schwarze Loch an und wähle <b>Kollabieren</b>.</p>
+<p>Sobald beides gilt, klick das Schwarze Loch an und wähle <b>Kollabieren</b>. Das Bestätigen braucht das angehakte Kästchen <b>Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann</b>.</p>
 <h2>Was ein Kollaps zahlt</h2>
 <p>Ein Kollaps zahlt weder Energie noch Credits. Er bringt eine dauerhafte <b>Prestige</b>-Stufe, die jeder Sonne in deinem Besitz überall im Universum eine Energie pro Minute mehr gibt. Der Spieler, der das Schwarze Loch kollabieren lässt, bekommt eine Stufe, ebenso jeder Clan-Verbündete, der eine Sonne in der Galaxie hält: je eine Stufe, egal wie viele Sonnen er dort hielt. Siehe <a href="/de/wiki/prestige">Prestige</a>.</p>
 <p>Ein Kollaps löscht ausserdem die ganze Galaxie, samt jedem Planeten und jeder Sonne, die <em>du</em> dort hältst. Da du die Galaxie erobern musstest, um so weit zu kommen, ist das meiste davon dein eigenes, und dein Einkommen sinkt, bis du wieder aufgebaut hast.</p>
@@ -308,7 +308,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Gründe einen Clan in Swarm MMO oder tritt einem bei. Clanmitglieder sind Verbündete, deren Planeten du verstärkst statt angreifst, und ihre Sonnen zählen für einen Galaxienkollaps und bringen ihnen dabei Prestige ein.",
       heading: "Clans",
       body: `
-<p>Gründe einen Clan im Clan-Panel, oder nimm die Einladung eines anderen Spielers an. Um einen Clan zu gründen oder ihm beizutreten, braucht es eine bestätigte E-Mail-Adresse; ein Gastkonto reicht nicht. Clanmitglieder gelten als <b>Verbündete</b>, Schwärme auf ihre Planeten verstärken diese also, statt sie anzugreifen. Der Clan-Anführer verwaltet die Einladungen und kann Mitglieder entfernen.</p>
+<p>Gründe einen Clan im Clan-Panel, oder nimm die Einladung eines anderen Spielers an. Um einen Clan zu gründen oder ihm beizutreten, braucht es eine bestätigte E-Mail-Adresse; ein Gastkonto reicht nicht. Clanmitglieder gelten als <b>Verbündete</b>, Schwärme auf ihre Planeten verstärken diese also, statt sie anzugreifen. Der Clan-Anführer verwaltet die Einladungen und kann Mitglieder entfernen. Einen Clan zu verlassen, ein Mitglied zu entfernen und einen Clan aufzulösen fragen zuerst nach einer Bestätigung; beim Auflösen muss zusätzlich das Kästchen <b>Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann</b> angehakt sein.</p>
 <p>Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen verlangt, <b>jede Sonne</b> darin zu halten, und Sonnen deiner Clankameraden zählen dafür mit. Ein Clan nimmt eine Galaxie viel schneller als ein Einzelspieler, und eine umkämpfte Galaxie ist anders kaum zu nehmen.</p>
 <p>Die <a href="/de/wiki/prestige">Prestige</a>-Stufe aus einem Kollaps geht an jedes Mitglied, das eine Sonne in dieser Galaxie hält, sowie an das Mitglied, dem das Schwarze Loch gehörte. Ein Mitglied, das dort nichts hält, bekommt nichts, es lohnt sich also, dass jedes Mitglied eine eigene Sonne nimmt, statt eines alle halten zu lassen.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -326,7 +326,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Du kannst mehrere deiner Planeten auf einmal befehligen. Eine Auswahl baust du auf zwei Arten auf:</p>
 <ul>
 <li>Klick einen deiner Planeten, Sonnen oder Schwarzen Löcher an und wähle <b>Wählen</b>, dann dasselbe auf weiteren.</li>
-<li>Schalte unten rechts <b>Rahmen</b> ein (oder drück <b>B</b>) und zieh über leeren Raum. Ein Rahmen ersetzt die Auswahl; mit gehaltener Shift-Taste oder mit dem Rahmen-Knopf auf <b>hinzufügen</b> erweitert er sie. <b>Strg-Ziehen</b> zeichnet einen Rahmen, ohne den Modus einzuschalten. Fängt ein Rahmen mehr als eine Art Körper, zählen Planeten vor Sonnen und Sonnen vor Schwarzen Löchern.</li>
+<li>Schalte unten rechts <b>Rahmen</b> ein (oder drück <b>B</b>) und zieh über leeren Raum. Ein Rahmen ersetzt die Auswahl; mit gehaltener Shift-Taste oder mit dem Rahmen-Knopf auf <b>hinzufügen</b> erweitert er sie. <b>Strg-Ziehen</b> zeichnet einen Rahmen, ohne den Modus einzuschalten. Fängt ein Rahmen mehr als eine Art, wählt er zuerst deine Planeten; hält er keinen davon, deine Sonnen, oder deine Schwarzen Löcher, wenn er auch davon keine hält. Basen wählt er nie.</li>
 </ul>
 <p>Die Anzeige oben in der Mitte zeigt, wie viele gewählt sind, und <b>Leeren</b> hebt die Auswahl auf; ein Klick auf leeren Raum oder <b>Escape</b> tut dasselbe. Solange eine Auswahl aktiv ist, zieht ein Körper unter dem Zeiger eine Linie von jeder gewählten Quelle, mit dem, was ankäme, und der Dauer.</p>
 <p>Klick einen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten oder Sonnen aus gleichzeitig anzugreifen. Der gewählte Prozentsatz fliegt von jedem einzelnen. Mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Die Auswahl bleibt nach dem Abschicken bestehen, sodass du gleich das nächste Ziel wählen und wieder angreifen kannst.</p>
@@ -388,6 +388,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Die vollständige Steuerung von Swarm MMO: Mausgesten, Schnellsende-Tasten, Rahmenauswahl, Automatik-Kürzel, Touch-Gesten sowie Kameraschwenk und Zoom.",
       heading: "Steuerung & Kürzel",
       body: `
+<p>Drück <b>?</b> ausserhalb eines Textfelds, oder klick die Schaltfläche <b>Tasten</b> unter den Zoom-Buttons auf der Karte, für dieselbe Liste im Spiel, betitelt <b>Tastatur und Maus</b>. Auf einem Touchscreen gibt es dafür keine Schaltfläche. Der Tipp verlinkt ebenfalls dorthin.</p>
 <h2>Maus und Tastatur</h2>
 <table>
 <thead><tr><th>Eingabe</th><th>Aktion</th></tr></thead>
@@ -413,7 +414,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Sonne &rarr; Schwarzes Loch ziehen</td><td>Schwarzes Loch angreifen (${b.megaProbeCost} Supersonden = 1 Megasonde)</td></tr>
 <tr><td>Eigene Sonne anklicken</td><td>Sonnenmenü (Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
 <tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Wählen, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
-<tr><td>Escape</td><td>Offenes Menü schliessen; nochmals hebt die Auswahl auf</td></tr>
+<tr><td>Escape</td><td>Das oberste offene Element schliessen (Dialog, Panel oder Menü); danach die Auswahl leeren; danach die Rahmenauswahl ausschalten</td></tr>
 <tr><td>WASD / Pfeiltasten</td><td>Kamera schwenken</td></tr>
 <tr><td>Scrollen / + / - / Zoom-Buttons</td><td>Hinein- / Hinauszoomen</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
@@ -443,6 +444,11 @@ dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> 
 </tbody>
 </table>
 
+<h2>Panels</h2>
+<p>Seitliche Panels öffnen sich unterhalb der oberen Leiste, sodass deren Schaltflächen erreichbar bleiben, solange ein Panel offen ist, und ein weiteres Panel zu öffnen wechselt direkt dorthin. <b>Escape</b> schliesst das oberste Element: zuerst einen Dialog, dann ein Panel, dann ein offenes Menü; ist nichts offen, leert es die Auswahl, und ein erneutes Drücken schaltet danach die Rahmenauswahl aus.</p>
+<h2>Chat und Ablehnungen</h2>
+<p>Ein Klick auf den Namen eines Absenders im Chat öffnet dessen Spielerkarte. Eine Karte, die von der Rangliste, dem Clan-Panel oder dem Chat aus geöffnet wurde, kehrt beim Schliessen zu diesem Panel zurück.</p>
+<p>Lehnt der Server etwas ab, das du versucht hast, etwa eine Clan-Einladung an jemanden, der schon eingeladen ist, einen Kauf oder eine Nachricht, erscheint unten am Bildschirmrand eine Meldung. Eine abgelehnte Chat-Nachricht landet wieder im Eingabefeld.</p>
 <h2>Als App installieren</h2>
 <p>Das Download-Symbol in der oberen Leiste installiert SWARM auf jedem Gerät, das dies
 unterstützt, und öffnet es danach im Vollbild ohne Adressleiste des Browsers. Auf dem Handy
@@ -465,7 +471,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
       heading: "Ereignisse & Benachrichtigungen",
       lead: "Die Ereignisliste hält fest, was mit deinen Körpern passiert ist, und wovon du erfährst.",
       body: `
-<p>Das Glockensymbol in der oberen Leiste öffnet die <b>Ereignisse</b>. Sie listen Vorfälle an den Körpern in deinem Besitz, das Neueste zuerst, und tragen einen Punkt, solange darin etwas Ungelesenes steht. Deine letzten <b>${b.logsKept}</b> Einträge werden behalten. Ein Klick auf einen Eintrag schwenkt die Kamera zu dem Körper, um den es geht.</p>
+<p>Das Glockensymbol in der oberen Leiste öffnet die <b>Ereignisse</b>. Sie listen Vorfälle an den Körpern in deinem Besitz, das Neueste zuerst, und tragen einen Punkt, solange darin etwas Ungelesenes steht. Deine letzten <b>${b.logsKept}</b> Einträge werden behalten. Ein Klick auf einen Eintrag schwenkt die Kamera zu dem Körper, um den es geht, ausgenommen ein Clan- oder Kommandozentrale-Eintrag, der keinen hat, zu dem sie springen könnte.</p>
 <h2>Abonnements</h2>
 <p>Der Abschnitt <b>Abonnements</b> oben in der Liste wählt, welche Vorfälle festgehalten werden, in fünf Gruppen:</p>
 <ul>
@@ -506,7 +512,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <li>Jede der drei <a href="/de/wiki/getting-started">Quests</a> abschliessen: je ${b.questReward} Credits, einmalig.</li>
 <li>Einen Spieler einladen, der ${b.referralQualifyEnergy} Energie insgesamt erreicht: ${b.referralReward} Credits.</li>
 </ul>
-<p>Verdienen funktioniert auf einem Gastkonto, und als Gast verdiente Credits wandern mit in das Konto, in das du dich einloggst. Zum Ausgeben braucht es eine bestätigte E-Mail.</p>
+<p>Verdienen funktioniert auf einem Gastkonto, und als Gast verdiente Credits wandern mit in das Konto, in das du dich einloggst. Zum Ausgeben braucht es eine bestätigte E-Mail: Auf einem Gastkonto bleiben Kaufen, Umfärben und das Zurücksetzen von Upgrades deaktiviert, und die Schaltfläche nennt den Grund.</p>
 <h2>Einladungslinks</h2>
 <p>Im Anpassen-Panel steht auch dein Einladungslink, <code>swarm-mmo.com/?ref=CODE</code>. Startet jemand darüber ein neues Konto und erreicht <b>${b.referralQualifyEnergy} Energie insgesamt</b>, bekommst du <b>${b.referralReward} Credits</b>. Für wie viele Einladungen du bezahlt wirst, ist nicht begrenzt.</p>
 <p>Energie kommt aus Sonnen im Besitz, 1 pro Sonne und Minute, diese Schwelle sind also rund ${b.referralQualifyHours} Stunden mit einer Sonne. Die Belohnung kommt lange nach der Anmeldung, und nur wenn der Spieler bleibt. Im selben Panel siehst du, wie viele du eingeladen hast und wie viele ausgezahlt haben.</p>`,
@@ -585,7 +591,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <h2>Zeitpläne</h2>
 <p>Jede Vorlage hat ein Minutenfeld und eine Schaltfläche „Planen“, von <b>${b.commandScheduleMinMinutes} Minuten</b> bis <b>${b.commandScheduleMaxHours} Stunden</b>. Ein Zeitplan spannt nur den Timer, der erste Durchlauf folgt also erst ein Intervall später; Anwenden führt die Vorlage weiterhin sofort aus. Eine geplante Vorlage zeigt, wie oft sie läuft, wann der nächste Durchlauf ansteht, das Ergebnis des letzten und eine Schaltfläche „Stopp“.</p>
 <p>Ein geplanter Durchlauf ist Anwenden ohne den Klick: dieselbe Mietpflicht, derselbe CPU-Preis pro geändertem Körper, und standardmässig läuft er ganz oder gar nicht. Eine Vorlage, die mit angehaktem <b>Teilausführung erlauben</b> gespeichert wurde, läuft statt übersprungen zu werden auf so vielen Körpern, wie der Vorrat deckt. Ihr nächster geplanter Durchlauf setzt beim Körper nach dem zuletzt erreichten fort und beginnt wieder von vorn, sobald ein Durchlauf die ganze Liste durchläuft; Anwenden selbst startet immer beim ersten Körper. Der Durchlauf wird übersprungen, nicht verkürzt, wenn der vorige Durchlauf über dein Reich noch läuft, solange die Miete der Kommandozentrale abgelaufen ist, oder, ohne Teilausführung, wenn der Vorrat den ganzen Befehl nicht deckt; die Vorlage zeigt das an, und ein abgelaufener Zeitplan läuft von selbst weiter, sobald die Miete erneuert ist. Das unterscheidet sich von den Planeten- und Sonnenautomatiken, die über das Panel eingerichtet werden und über eine abgelaufene Miete hinweg weiterlaufen.</p>
-<p>Kann die gespeicherte Abfrage nicht mehr laufen, etwa weil die Spielerin, auf die sie zielt, verschwunden ist, stoppt der Zeitplan und die Vorlage zeigt das an. Die Aktion, die Treffer auf der Karte auswählt, lässt sich nicht planen, da sie im Browser stattfindet statt auf dem Server. Eine Vorlage zu löschen beendet ihren Zeitplan; sie unter demselben Namen zu überschreiben behält ihn. Jeder Durchlauf schreibt dieselbe Zeile in deine Ereignisse wie Anwenden.</p>
+<p>Kann die gespeicherte Abfrage nicht mehr laufen, etwa weil die Spielerin, auf die sie zielt, verschwunden ist, stoppt der Zeitplan und die Vorlage zeigt das an. Die Aktion, die Treffer auf der Karte auswählt, lässt sich nicht planen, da sie im Browser stattfindet statt auf dem Server. Eine Vorlage zu löschen fragt zuerst nach einer Bestätigung und beendet danach ihren Zeitplan; sie unter demselben Namen zu überschreiben behält ihn. Jeder Durchlauf schreibt dieselbe Zeile in deine Ereignisse wie Anwenden.</p>
 
 <h2>Grosse Reiche</h2>
 <p>Ein Befehl läuft in Scheiben von bis zu ${b.commandBatchSize} Änderungen und setzt fort, bis er das Ende deiner Körper erreicht, wobei er die Filter unterwegs gegen die aktuellen Sondenzahlen neu prüft. Ist der Durchlauf fertig, landet eine Zeile in deinen Ereignissen. Auf Anwenden zu drücken zählt als eine Aktion gegen die Schubbremse auf der Seite <a href="/de/wiki/automation">Automatisierung</a>, egal wie viele Körper der Befehl danach anfasst.</p>`,

@@ -84,7 +84,7 @@ test.describe.serial("Guests cannot use clans", () => {
     await expect.poll(() => cell.count(), { timeout: 10000 }).toBeGreaterThan(0);
     await cell.first().click();
 
-    await expect(owner.getByRole("button", { name: "Invite to Clan" })).toHaveCount(0, { timeout: 5000 });
+    await expect(owner.getByRole("button", { name: "Invite to clan" })).toHaveCount(0, { timeout: 5000 });
 
     await ownerCtx.close();
     await guestCtx.close();

@@ -9537,8 +9537,8 @@ pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String
         return Err("Must verify email before setting username".to_string());
     }
     let trimmed = username.trim().to_string();
-    if trimmed.is_empty() || trimmed.len() > 24 {
-        return Err("Username must be 1–24 characters".to_string());
+    if trimmed.is_empty() || trimmed.len() > balance::MAX_USERNAME_LENGTH {
+        return Err(format!("Username must be 1-{} characters", balance::MAX_USERNAME_LENGTH));
     }
     // Enforce uniqueness using btree index on username_lower (O(1) lookup)
     let lower = trimmed.to_lowercase();

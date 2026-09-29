@@ -20,7 +20,7 @@ import {
 } from "./PanelUI";
 import { strategicColor, TEXT_COLOR, type StrategicRelation } from "./constants";
 import { useColourVision } from "./colourVision";
-import { useT } from "./i18n";
+import { useT, useFmt } from "./i18n";
 import type { Key } from "./i18n";
 
 // Rows page rather than truncate, same page size as the Command Center's match list and
@@ -71,6 +71,7 @@ export default function FocusPanel({
   canvasRef: RefObject<GameCanvasHandle | null>;
 }) {
   const t = useT();
+  const fmt = useFmt();
   const colourMode = useColourVision();
   const { phone } = useViewport();
 
@@ -211,8 +212,8 @@ export default function FocusPanel({
                   }}
                 >
                   <span style={{ color: TEXT_FAINT }}>#{b.id.toString()}</span>
-                  {(bodyTab === "planet" || bodyTab === "base") && <span style={{ textAlign: "right" }}>L{b.level}</span>}
-                  <span style={{ textAlign: "right" }}>{b.probes.toLocaleString()}</span>
+                  {(bodyTab === "planet" || bodyTab === "base") && <span style={{ textAlign: "right" }}>{t("tech.level", b.level)}</span>}
+                  <span style={{ textAlign: "right" }}>{fmt.n(b.probes)}</span>
                 </button>
               ))}
             </div>
@@ -269,7 +270,7 @@ export default function FocusPanel({
                     }}
                   >
                     <span style={{ background: color, borderRadius: "50%", height: 8, width: 8 }} />
-                    <span style={{ textAlign: "right" }}>{m.probes.toLocaleString()}</span>
+                    <span style={{ textAlign: "right" }}>{fmt.n(m.probes)}</span>
                     <span style={{ textAlign: "right" }}>{formatTravelTime(Math.max(0, m.arrivalMs - now))}</span>
                   </button>
                 );

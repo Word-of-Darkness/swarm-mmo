@@ -3,6 +3,8 @@ import { useT } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
+import { reportOutcome } from "./reportOutcome";
+import { showToast } from "./toast";
 import {
   CYAN,
   hueToColor,
@@ -24,6 +26,8 @@ import {
   TEXT_FAINT,
   TEXT_MUTED,
   TEXT_STRONG,
+  PanelNote,
+  pressable,
 } from "./PanelUI";
 import { ANIMATIONS, getAnimation, skinPrice } from "./animations";
 import { PARTICLE_EFFECTS, particleEffectPrice, withParticleEffect } from "./particleEffects";
@@ -42,7 +46,7 @@ const CREDIT_PACKS = [
 
 
 
-type PendingSpend = { title: string; detail: string; run: () => void };
+type PendingSpend = { title: string; detail: string; run(): Promise<unknown> };
 
 export default function CosmeticsPanel({
   conn,
@@ -222,13 +226,26 @@ export default function CosmeticsPanel({
         body: JSON.stringify({ token, pack: packCredits }),
       });
       const { url } = await res.json();
-      if (url) window.location.href = url;
+      if (!url) throw new Error("no checkout url");
+      window.location.assign(url);
+    } catch {
+      showToast(t("fail.checkout"), "error");
     } finally {
       setSending(false);
     }
   };
 
+  // Item 0 of each registry is the absence of one, which is a word and is translated. The
+  // others are names, and read the same in every language.
+  const itemName = (item: { id: number; label: string }) => (item.id === 0 ? t("skins.none") : item.label);
   const colorChanged = player ? previewHue !== player.color : false;
+  const canApplyColour = verified && colorChanged && credits >= SET_COLOR_COST_CREDITS;
+  // Why Apply is greyed out, said under it. An unchanged colour needs no explanation: the
+  // slider is right there. The guest case is already said once at the top of the panel.
+  const colourLockReason =
+    verified && colorChanged && credits < SET_COLOR_COST_CREDITS
+      ? t("skins.notEnoughCredits", SET_COLOR_COST_CREDITS, credits)
+      : null;
 
   return (
     <SidePanel title={t("panel.cosmetics")} open={open} onClose={onClose}>
@@ -245,6 +262,11 @@ export default function CosmeticsPanel({
           borderRadius: 8,
         }}
       />
+      {/* Clicking a row only previews it here. Said, so a preview is not mistaken for
+          a skin that has been bought or equipped. */}
+      {player && (previewSkin !== player.animation || previewEffect !== player.particleEffect || previewHue !== player.color) && (
+        <PanelNote testId="skins-previewing">{t("skins.previewing")}</PanelNote>
+      )}
 
       {/* Credits balance + packs */}
       <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>
@@ -253,14 +275,14 @@ export default function CosmeticsPanel({
       {!verified && (
         <PanelBox style={{ color: TEXT_MUTED, fontSize: "0.75rem", padding: "8px 10px" }}>{t("skins.verifyToSpend")}</PanelBox>
       )}
-      <div style={{ display: "flex", gap: 8, opacity: verified ? 1 : 0.4, pointerEvents: verified ? "auto" : "none" }}>
+      <div style={{ display: "flex", gap: 8 }}>
         {CREDIT_PACKS.map((p) => (
           <button
             key={p.credits}
             onClick={() => buyPack(p.credits)}
-            disabled={sending}
+            disabled={sending || !verified}
             style={{
-              ...panelButtonStyle({ enabled: !sending, filled: true }),
+              ...panelButtonStyle({ enabled: !sending && verified, filled: verified }),
               flex: 1,
               padding: "10px 4px",
               display: "flex",
@@ -333,7 +355,7 @@ export default function CosmeticsPanel({
         aria-label={t("skins.colourHue")}
       />
       <button
-        disabled={!colorChanged || credits < SET_COLOR_COST_CREDITS}
+        disabled={!canApplyColour}
         onClick={() =>
           setPendingSpend({
             title: t("skins.applyColour"),
@@ -342,13 +364,14 @@ export default function CosmeticsPanel({
           })
         }
         style={panelButtonStyle({
-          enabled: colorChanged && credits >= SET_COLOR_COST_CREDITS,
+          enabled: canApplyColour,
           size: "lg",
           block: true,
         })}
       >
         {t("skins.applyColourFor", SET_COLOR_COST_CREDITS)}
       </button>
+      {colourLockReason && <PanelNote>{colourLockReason}</PanelNote>}
 
       {/* Skins */}
       <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("skins.skins")}</SectionLabel>
@@ -360,7 +383,7 @@ export default function CosmeticsPanel({
           return (
             <PanelBox
               key={a.id}
-              onClick={() => setPreviewSkin(a.id)}
+              {...pressable(() => setPreviewSkin(a.id))}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -371,13 +394,13 @@ export default function CosmeticsPanel({
                 cursor: "pointer",
               }}
             >
-              <div style={{ flex: 1, color: TEXT_STRONG, fontSize: "0.82rem" }}>{a.label}</div>
+              <div style={{ flex: 1, color: TEXT_STRONG, fontSize: "0.82rem" }}>{itemName(a)}</div>
               {owned ? (
                 <button
                   disabled={equipped}
                   onClick={(e) => {
                     e.stopPropagation();
-                    conn.reducers.setAnimation({ animation: a.id });
+                    void reportOutcome(conn.reducers.setAnimation({ animation: a.id }), { fail: t("fail.cosmetic") });
                   }}
                   style={{
                     ...panelButtonStyle({ enabled: !equipped, filled: !equipped, size: "sm" }),
@@ -391,17 +414,17 @@ export default function CosmeticsPanel({
                   onClick={(e) => {
                     e.stopPropagation();
                     setPendingSpend({
-                      title: t("skins.buyNamed", a.label),
+                      title: t("skins.buyNamed", itemName(a)),
                       detail: t("skins.spendDetail", price, credits, credits - price),
                       run: () => conn.reducers.buySkin({ itemId: a.id }),
                     });
                   }}
-                  disabled={credits < price}
+                  disabled={!verified || credits < price}
                   style={{
                     ...panelButtonStyle({
                       tone: "gold",
-                      enabled: credits >= price,
-                      filled: credits >= price,
+                      enabled: verified && credits >= price,
+                      filled: verified && credits >= price,
                       size: "sm",
                     }),
                     padding: "4px 10px",
@@ -424,7 +447,7 @@ export default function CosmeticsPanel({
           return (
             <PanelBox
               key={eff.id}
-              onClick={() => setPreviewEffect(eff.id)}
+              {...pressable(() => setPreviewEffect(eff.id))}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -435,13 +458,15 @@ export default function CosmeticsPanel({
                 cursor: "pointer",
               }}
             >
-              <div style={{ flex: 1, color: TEXT_STRONG, fontSize: "0.82rem" }}>{eff.label}</div>
+              <div style={{ flex: 1, color: TEXT_STRONG, fontSize: "0.82rem" }}>{itemName(eff)}</div>
               {owned ? (
                 <button
                   disabled={equipped}
                   onClick={(e) => {
                     e.stopPropagation();
-                    conn.reducers.setParticleEffect({ particleEffect: eff.id });
+                    void reportOutcome(conn.reducers.setParticleEffect({ particleEffect: eff.id }), {
+                      fail: t("fail.cosmetic"),
+                    });
                   }}
                   style={{
                     ...panelButtonStyle({ enabled: !equipped, filled: !equipped, size: "sm" }),
@@ -455,17 +480,17 @@ export default function CosmeticsPanel({
                   onClick={(e) => {
                     e.stopPropagation();
                     setPendingSpend({
-                      title: t("skins.buyNamed", eff.label),
+                      title: t("skins.buyNamed", itemName(eff)),
                       detail: t("skins.spendDetail", price, credits, credits - price),
                       run: () => conn.reducers.buyParticleEffect({ itemId: eff.id }),
                     });
                   }}
-                  disabled={credits < price}
+                  disabled={!verified || credits < price}
                   style={{
                     ...panelButtonStyle({
                       tone: "gold",
-                      enabled: credits >= price,
-                      filled: credits >= price,
+                      enabled: verified && credits >= price,
+                      filled: verified && credits >= price,
                       size: "sm",
                     }),
                     padding: "4px 10px",
@@ -482,8 +507,9 @@ export default function CosmeticsPanel({
         open={pendingSpend !== null}
         title={pendingSpend?.title ?? ""}
         detail={pendingSpend?.detail}
+        confirmLabel={t("common.confirm")}
         onConfirm={() => {
-          pendingSpend?.run();
+          if (pendingSpend) void reportOutcome(pendingSpend.run(), { fail: t("fail.purchase") });
           setPendingSpend(null);
         }}
         onCancel={() => setPendingSpend(null)}

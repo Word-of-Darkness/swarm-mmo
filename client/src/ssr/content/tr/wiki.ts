@@ -207,7 +207,7 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
 <li><b>Galaksideki her güneş</b> sende ya da bir klan müttefikinde olmalı. Başka oyuncuların güneşleri de sahipsiz güneşler de aleyhine sayılır.</li>
 <li>Kara delikte <b>${b.collapseThreshold} mega sonda</b> garnizonda olmalı. Biriktirmek için daha fazla süper sonda yolla; her düşman saldırısı garnizonu aşındırır.</li>
 </ul>
-<p>İkisi de sağlandığında kara deliğe tıkla ve <b>Çökert</b>'i seç.</p>
+<p>İkisi de sağlandığında kara deliğe tıkla ve <b>Çökert</b>'i seç. Onaylamak, aynı <b>Bunun geri alınamayacağını anlıyorum</b> kutusunun işaretlenmesini gerektirir.</p>
 <h2>Çökertme ne öder</h2>
 <p>Çökertme ne enerji ne kredi öder. Kalıcı bir <b>prestij</b> seviyesi verir; bu seviye, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada bir enerji ekler. Kara deliği çökerten oyuncu bir seviye kazanır, galaksideki bir güneşi tutan her klan müttefiki de kazanır: kaç güneş tuttuğuna bakılmaksızın kişi başı bir seviye. Bkz. <a href="/tr/wiki/prestige">Prestij</a>.</p>
 <p>Çökertme ayrıca <em>senin</em> orada tuttuğun her gezegen ve güneş dâhil bütün galaksiyi siler. Hak kazanmak için galaksiyi fethetmen gerektiğinden yok olanın çoğu kendi malındır ve yeniden kurana kadar gelirin düşer.</p>
@@ -309,7 +309,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Swarm MMO'da bir klan kur ya da bir klana katıl. Klan üyeleri müttefiktir; gezegenlerine saldırmak yerine takviye edersin, güneşleri hem galaksi çökertmesine sayılır hem de çöktüğünde onlara prestij kazandırır.",
       heading: "Klanlar",
       body: `
-<p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan kurmak ya da bir klana katılmak doğrulanmış bir e-posta gerektirir; misafir hesabı yetmez. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir.</p>
+<p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan kurmak ya da bir klana katılmak doğrulanmış bir e-posta gerektirir; misafir hesabı yetmez. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir. Bir klandan ayrılmak, bir üyeyi atmak ve klanı feshetmek artık önce onay ister; feshetmek ayrıca <b>Bunun geri alınamayacağını anlıyorum</b> kutusunun işaretlenmesini de gerektirir.</p>
 <p>Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek içindeki <b>her güneşi</b> tutmayı gerektirir ve klan arkadaşlarının tuttuğu güneşler de buna sayılır. Bir klan bir galaksiyi tek oyuncudan çok daha hızlı alabilir; çekişmeli bir galaksiyi başka türlü almak zordur.</p>
 <p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi, o galakside güneşi olan her üyeye gider, ayrıca kara deliği elinde tutan üyeye de gider. Orada hiçbir şeyi olmayan bir üye hiçbir şey kazanmaz, bu yüzden hepsinin güneşlerini tek bir üyede toplamak yerine kendi güneşini almaya değer.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
@@ -327,7 +327,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Gezegenlerinden birkaçını aynı anda yönetebilirsin. Seçim kurmanın iki yolu var:</p>
 <ul>
 <li>Gezegenlerinden, güneşlerinden ya da kara deliklerinden birine tıkla ve <b>Seç</b>'i kullan, sonra başkalarında tekrarla.</li>
-<li>Sağ alt köşedeki <b>Kutu</b>'yu aç (ya da <b>B</b>'ye bas) ve boş alanda sürükle. Kutu seçimi değiştirir; Shift'i basılı tutarsan ya da Kutu düğmesi <b>ekle</b> konumundaysa seçimi genişletir. <b>Ctrl ile sürüklemek</b> modu açmadan kutu çizer. Kutu birden fazla cisim türünü yakalarsa, gezegenler güneşlerden, güneşler de kara deliklerden önce gelir.</li>
+<li>Sağ alt köşedeki <b>Kutu</b>'yu aç (ya da <b>B</b>'ye bas) ve boş alanda sürükle. Kutu seçimi değiştirir; Shift'i basılı tutarsan ya da Kutu düğmesi <b>ekle</b> konumundaysa seçimi genişletir. <b>Ctrl ile sürüklemek</b> modu açmadan kutu çizer. Kutu önce kendi gezegenlerini seçer; içlerinde hiç yoksa güneşlerini, onlardan da yoksa kara deliklerini seçer. Üsleri hiçbir zaman seçmez.</li>
 </ul>
 <p>Üst ortadaki gösterge kaç tanesinin seçili olduğunu gösterir; <b>Temizle</b> seçimi boşaltır, boş alana tıklamak ya da <b>Escape</b>'e basmak da aynısını yapar. Seçim aktifken bir cismin üzerine gelmek, seçili her kaynaktan ona bir çizgi çizer ve neyin varacağını, ne kadar süreceğini yazar.</p>
 <p><b>Bütün</b> seçili gezegenlerden ya da güneşlerden aynı anda saldırmak için bir gezegene ya da bir güneşe tıkla. Seçtiğin yüzde her birinden yollanır. BOŞLUK tuşunu basılı tutmak ise bütün grup için <b>saldırı otomasyonu</b> kurar. Seçim gönderdikten sonra da kalır, böylece hemen bir sonraki hedefi seçip yeniden saldırabilirsin.</p>
@@ -389,6 +389,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
         "Swarm MMO kontrollerinin tam listesi: fare hareketleri, hızlı yollama tuşları, kutu seçimi, otomasyon kısayolları, dokunma hareketleri, kamera kaydırma ve yakınlaştırma.",
       heading: "Kontroller & Kısayollar",
       body: `
+<p>Bir metin alanının dışındayken <b>?</b> tuşuna bas, ya da haritadaki yakınlaştırma düğmelerinin altındaki <b>Kısayol</b> düğmesine tıkla; oyun içinde başlığı <b>Klavye ve fare</b> olan aynı liste açılır. Dokunmatik ekranda düğme yoktur. İpucu kartı da ona bağlantı verir.</p>
 <h2>Fare ve klavye</h2>
 <table>
 <thead><tr><th>Girdi</th><th>Eylem</th></tr></thead>
@@ -414,7 +415,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Güneşi kara deliğe sürükle</td><td>Kara deliğe saldır (${b.megaProbeCost} süper sonda = 1 mega sonda)</td></tr>
 <tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
 <tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (seç, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
-<tr><td>Escape</td><td>Açık menüyü kapat; tekrar basınca seçimi temizle</td></tr>
+<tr><td>Escape</td><td>En üstteki iletişim kutusunu, paneli veya menüyü kapat; sonra seçimi temizle; sonra kutu seçim modunu kapat</td></tr>
 <tr><td>WASD / Yön tuşları</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Kaydırma / + / - / yakınlaştırma düğmeleri</td><td>Yakınlaştır / uzaklaştır</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
@@ -443,6 +444,11 @@ bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p
 </tbody>
 </table>
 
+<h2>Paneller</h2>
+<p>Yan paneller artık üst çubuğun altında açılır, böylece panel açıkken üst çubuğun düğmeleri erişilebilir kalır ve başka bir paneli açmak doğrudan ona geçer. <b>Escape</b> en üstte olanı kapatır: önce bir iletişim kutusu, sonra bir yan panel, sonra açık bir radyal menü; hiçbiri açık değilken seçimi temizler, ondan sonra tekrar basmak kutu seçim modunu kapatır.</p>
+<h2>Sohbet ve reddedilenler</h2>
+<p>Sohbette bir gönderenin adına tıklamak onun oyuncu kartını açar. Skor tablosundan, klan panelinden ya da sohbetten açılan bir kart, kapatıldığında o panele geri döner.</p>
+<p>Sunucu denediğin bir şeyi reddettiğinde, örneğin zaten davet edilmiş birine klan daveti, bir satın alma ya da bir mesaj, ekranın altında bir uyarı belirir. Reddedilen bir sohbet mesajı yazı kutusuna geri konur.</p>
 <h2>Uygulama olarak kurmak</h2>
 <p>Üst çubuktaki indirme simgesi, destekleyen bir cihazda SWARM'ı kurar ve tarayıcı adres çubuğu
 olmadan tam ekran açılır. Telefonda her yüklemede aynısını sunan bir açılır pencere çıkar;
@@ -464,7 +470,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
       heading: "Kayıtlar ve bildirimler",
       lead: "Kayıt paneli sendeki gök cisimlerinde olanları tutar, ve bunların hangisinden haberdar olacağını.",
       body: `
-<p>Üst çubuktaki zil simgesi <b>Kayıtlar</b> panelini açar. Sendeki cisimlerde olanları en yeniden başlayarak listeler ve içinde okumadığın bir şey oldukça bir nokta taşır. Son <b>${b.logsKept}</b> girdin tutulur. Bir girdiye tıklamak kamerayı konusu olan cisme çevirir.</p>
+<p>Üst çubuktaki zil simgesi <b>Kayıtlar</b> panelini açar. Sendeki cisimlerde olanları en yeniden başlayarak listeler ve içinde okumadığın bir şey oldukça bir nokta taşır. Son <b>${b.logsKept}</b> girdin tutulur. Bir girdiye tıklamak kamerayı konusu olan cisme çevirir, Klan ya da Komuta Merkezi girdileri hariç; onların sıçranacak bir cismi yoktur.</p>
 <h2>Abonelikler</h2>
 <p>Panelin üstündeki <b>Abonelikler</b> bölümü hangi olayların tutulacağını beş grup hâlinde seçer:</p>
 <ul>
@@ -505,7 +511,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <li>Üç <a href="/tr/wiki/getting-started">görevin</a> her birini bitirmek: bir kereye mahsus, her biri ${b.questReward} kredi.</li>
 <li>${b.referralQualifyEnergy} toplam enerjiye ulaşan bir oyuncuyu davet etmek: ${b.referralReward} kredi.</li>
 </ul>
-<p>Kazanmak misafir hesapta da işler ve misafirken kazandığın krediler giriş yaptığın hesaba taşınır. Harcamak için doğrulanmış bir e-posta gerekir.</p>
+<p>Kazanmak misafir hesapta da işler ve misafirken kazandığın krediler giriş yaptığın hesaba taşınır. Harcamak için doğrulanmış bir e-posta gerekir: misafir hesapta satın almak, yeniden renklendirmek ve teknolojiyi sıfırlamak kapalı kalır, düğme nedenini açıklar.</p>
 <h2>Davet bağlantıları</h2>
 <p>Kişiselleştir panelinde ayrıca davet bağlantın durur: <code>swarm-mmo.com/?ref=KOD</code>. Biri bu bağlantıyla yeni bir hesap açıp <b>${b.referralQualifyEnergy} toplam enerjiye</b> ulaştığında <b>${b.referralReward} kredi</b> alırsın. Kaç davet için ödeme alabileceğinin bir sınırı yoktur.</p>
 <p>Enerji, güneş başına dakikada 1 gelir, yani bu eşik bir güneşi yaklaşık ${b.referralQualifyHours} saat tutmaya denk düşer. Ödül, oyuncu kaydolduktan çok sonra ve ancak kalırsa gelir. Kaç kişiyi davet ettiğini ve kaçının ödeme yaptığını aynı panelde görebilirsin.</p>`,
@@ -583,7 +589,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <h2>Zamanlamalar</h2>
 <p>Her hazır ayarın bir dakika alanı ve bir Zamanla düğmesi vardır, <b>${b.commandScheduleMinMinutes} dakika</b> ile <b>${b.commandScheduleMaxHours} saat</b> arasında. Zamanlamak yalnızca sayacı kurar, yani ilk çalıştırma bir aralık sonra gerçekleşir; Uygula hazır ayarı yine de hemen çalıştırır. Zamanlanmış bir hazır ayar ne sıklıkla çalıştığını, bir sonraki çalıştırmanın ne zaman olduğunu, son çalıştırmanın sonucunu ve bir Durdur düğmesini gösterir.</p>
 <p>Zamanlanmış bir çalıştırma, tıklamasız bir Uygula'dır: aynı kira zorunluluğu, değiştirdiği her cisim için aynı CPU fiyatı, ve varsayılan olarak komutun tamamını çalıştırır ya da hiçbirini. <b>Kısmi çalıştırmaya izin ver</b> işaretliyken kaydedilen bir hazır ayar, atlanmak yerine havuzun karşıladığı kadar cisimde çalışır. Bir sonraki zamanlanmış çalıştırması son ulaşılan cisimden sonraki cisimden devam eder ve bir çalıştırma listenin tamamını bitirdiğinde baştan başlar; Uygula ise her zaman ilk cisimden başlar. İmparatorluğun üzerindeki önceki çalıştırma hâlâ sürüyorsa, Komuta Merkezi aboneliğinin süresi dolmuşsa ya da kısmi çalıştırma kapalıyken havuz komutun tamamını karşılayamıyorsa çalıştırma kısaltılmaz, doğrudan atlanır; hazır ayar bunu belirtir ve süresi dolmuş bir zamanlama, kira yenilenir yenilenmez kendiliğinden devam eder. Bu, panel üzerinden kurulan ve abonelik süresi dolsa da çalışmayı sürdüren gezegen ve güneş otomasyonlarından farklıdır.</p>
-<p>Kaydedilen sorgu artık çalışamıyorsa, örneğin hedeflediği oyuncu ortadan kalktıysa, zamanlama durur ve hazır ayar bunu belirtir. Eşleşmeleri haritada seçen eylem zamanlanamaz, çünkü sunucuda değil tarayıcında gerçekleşir. Bir hazır ayarı silmek zamanlamasını sona erdirir; aynı adla üzerine kaydetmek zamanlamayı korur. Her çalıştırma, Uygula'nın yazdığı satırın aynısını kaydına yazar.</p>
+<p>Kaydedilen sorgu artık çalışamıyorsa, örneğin hedeflediği oyuncu ortadan kalktıysa, zamanlama durur ve hazır ayar bunu belirtir. Eşleşmeleri haritada seçen eylem zamanlanamaz, çünkü sunucuda değil tarayıcında gerçekleşir. Bir hazır ayarı silmek artık önce onay ister, sonra zamanlamasını sona erdirir; aynı adla üzerine kaydetmek zamanlamayı korur. Her çalıştırma, Uygula'nın yazdığı satırın aynısını kaydına yazar.</p>
 
 <h2>Büyük imparatorluklar</h2>
 <p>Bir komut en fazla ${b.commandBatchSize} değişiklikten oluşan dilimler hâlinde çalışır ve cisimlerinin sonuna varana kadar sürer; filtreler yol boyunca canlı sonda sayılarına göre yeniden denetlenir. Çalıştırma bittiğinde kaydına tek bir satır düşer. Uygula'ya basmak, komut sonrasında kaç cisme dokunursa dokunsun, <a href="/tr/wiki/automation">otomasyon</a> sayfasında anlatılan patlama kısıtına karşı tek bir eylem sayılır.</p>`,

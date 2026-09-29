@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useT } from "./i18n";
+import { useT, useFmt } from "./i18n";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { CYAN } from "./constants";
@@ -12,6 +12,7 @@ import {
   TEXT_GHOST,
   TEXT_MUTED,
   TEXT_STRONG,
+  pressable,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { setLeaderboardSubscription } from "./db";
@@ -125,6 +126,7 @@ function PlayersTable({
   onFocusIdentity: (identity: string) => void;
 }) {
   const t = useT();
+  const fmt = useFmt();
   const pageSlice = players.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -149,7 +151,7 @@ function PlayersTable({
             >
               <td style={{ color: TEXT_GHOST, textAlign: "right", padding: "5px 4px" }}>{rank}</td>
               <td
-                onClick={() => onFocusIdentity(p.identity)}
+                {...pressable<HTMLTableCellElement>(() => onFocusIdentity(p.identity))}
                 style={{
                   color: isMe ? CYAN : TEXT_STRONG,
                   fontWeight: isMe ? 600 : 400,
@@ -172,7 +174,7 @@ function PlayersTable({
                 <span data-user-content>{p.username}</span>
               </td>
               <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>
-                {p.energy.toLocaleString()}
+                {fmt.n(p.energy)}
               </td>
             </tr>
           );
@@ -190,6 +192,7 @@ function ClansTable({
   page: number;
 }) {
   const t = useT();
+  const fmt = useFmt();
   const pageSlice = clans.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   return (
     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
@@ -211,10 +214,10 @@ function ClansTable({
                 {c.name}
               </td>
               <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>
-                {c.members}
+                {fmt.n(c.members)}
               </td>
               <td style={{ color: TEXT_MUTED, textAlign: "right", padding: "5px 8px" }}>
-                {c.energy.toLocaleString()}
+                {fmt.n(c.energy)}
               </td>
             </tr>
           );

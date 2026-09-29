@@ -51,7 +51,7 @@ export const es: Catalog = {
   "topbar.skins": "Personalizar",
   "topbar.logs": "Registro",
   "topbar.chat": "Chat",
-  "topbar.account": "Menú de usuario",
+  "topbar.account": "Cuenta",
 
   // ── Títulos de paneles ─────────────────────────────────────────────────────────
   "panel.logs": "Registro",
@@ -203,7 +203,7 @@ export const es: Catalog = {
 
   "cc.section.filter": "Filtro",
   "cc.section.action": "Acción",
-  "cc.selectOnMap": "Seleccionar",
+  "cc.selectOnMap": "Cuerpos",
   "cc.viewCentre": "Centro de la vista",
   "cc.readout.point": (f: Fmt, x: string, y: string) => `centrado en ${f.n(+x)}, ${f.n(+y)}`,
   "cc.readout.galaxy": (f: Fmt, id: string) => `galaxia n.º ${f.n(+id)}`,
@@ -272,7 +272,7 @@ export const es: Catalog = {
   "cc.matchesCount": (f: Fmt, total: number) => `Coincidencias (${f.n(total)})`,
   "cc.col.id": "ID",
   "cc.col.level": "Nivel",
-  "cc.col.probes": "Sondas",
+  "cc.col.probes": "Guarnición",
   "cc.sortBy": (_f: Fmt, column: string) => `Ordenar por ${column}`,
   "cc.noTarget": "sin objetivo",
   "cc.targetPlanet": (f: Fmt, id: number) => `planeta n.º ${f.n(id)}`,
@@ -436,18 +436,17 @@ export const es: Catalog = {
   "clan.invite": "Invitar",
   "clan.join": "Unirse",
   "clan.decline": "Rechazar",
-  "clan.pendingInvites": "INVITACIONES PENDIENTES",
-  "clan.invitePlayer": "INVITAR A UN JUGADOR",
+  "clan.pendingInvites": "Invitaciones pendientes",
+  "clan.invitePlayer": "Invitar a un jugador",
   "clan.badgeOwner": "PROPIETARIO",
   "clan.badgeLeader": "LÍDER",
-  "clan.members": "MIEMBROS",
+  "clan.members": "Miembros",
 
   "player.focusOnMap": "Ver en el mapa",
   "player.clanMember": "Miembro del clan",
   "player.kickFromClan": "Expulsar del clan",
   "player.inviteToClan": "Invitar al clan",
   "player.cancelInvite": "Cancelar la invitación",
-  "player.theirClan": "su clan",
   "player.planetsCount": (f: Fmt, n: number) => `Planetas: ${f.n(n)}`,
   "player.galaxiesCollapsed": (f: Fmt, n: number) => `Galaxias colapsadas: ${f.n(n)}`,
   "player.energyPerSunPerMin": (f: Fmt, rate: number) => `${f.n(rate)} energía/sol/min`,
@@ -462,7 +461,7 @@ export const es: Catalog = {
   "user.verified": "Verificada",
   "user.linkEmail": "Vincular correo",
   "user.changeEmail": "Cambiar el correo",
-  "user.error.usernameLength": "El nombre debe tener entre 1 y 24 caracteres",
+  "user.error.usernameLength": (f: Fmt, max: number) => `El nombre debe tener entre 1 y ${f.n(max)} caracteres`,
   "user.error.usernameTaken": "Ese nombre ya está en uso",
   "user.error.usernameFailed": "No se pudo guardar el nombre. Inténtalo de nuevo.",
   "user.guestWarning":
@@ -480,7 +479,6 @@ export const es: Catalog = {
   "user.restart": "Empezar de nuevo",
   "user.confirmRestart": "Confirmar",
   "user.restartWarning": "Esto te elimina y te hace empezar de nuevo en un planeta nuevo.",
-  "user.restartCheckboxLabel": "Entiendo que esto no se puede deshacer.",
   "user.restarting": "Reiniciando…",
   "user.restartFailed": "El reinicio ha fallado. Inténtalo de nuevo.",
   "outOfPlanets.title": "Sin planetas",
@@ -541,7 +539,7 @@ export const es: Catalog = {
   "skins.generatingLink": "Generando tu enlace…",
   "skins.verifyToSpend":
     "Verifica tu correo para gastar créditos y comprar más. Los créditos que ganas con meteoritos y misiones se conservan.",
-  "skins.inviteFriends": "INVITA A TUS AMIGOS",
+  "skins.inviteFriends": "Invita a tus amigos",
   "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
     `${f.n(reward)} créditos cuando alguien que siga tu enlace alcance ${f.n(energy)} de energía total.`,
   "skins.buyFor": (f: Fmt, price: number) => `Comprar · ${f.n(price)}`,
@@ -698,14 +696,14 @@ export const es: Catalog = {
   "select.removeAutoAttacks": "Quitar los ataques automáticos de la selección",
   "select.give": "Dar los cuerpos elegidos a un miembro del clan",
   "canvas.boxSelectHelp":
-    "Selección por marco: arrastra sobre el vacío para elegir tus planetas (B). Mantén Mayús para añadir a la selección.",
+    "Selección por marco: arrastra sobre el vacío para elegir tus planetas (B), o tus soles o agujeros negros si el marco no contiene un planeta. Mantén Mayús para añadir a la selección.",
   "canvas.boxSelectAddHelp":
     "Selección por marco, añadiendo: cada marco se suma a la selección en vez de reemplazarla.",
   "canvas.tapTargetToSend": "toca un objetivo para enviar",
   "rim.zoomIn": "Acercar",
   "rim.zoomOut": "Alejar",
-  "canvas.zoomInHelp": "Acercar. Mantén pulsado para seguir acercando.",
-  "canvas.zoomOutHelp": "Alejar. Mantén pulsado para seguir alejando.",
+  "canvas.zoomInHelp": "Acercar (+). Mantén pulsado para seguir acercando.",
+  "canvas.zoomOutHelp": "Alejar (-). Mantén pulsado para seguir alejando.",
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} supersondas`,
   "canvas.raiseBaseTitle": "¿Levantar una base?",
@@ -714,8 +712,8 @@ export const es: Catalog = {
   "canvas.raiseBaseConfirm": "Levantar",
   "flash.raiseNoModifiers": "Levantar una base no consume sondas. Suelta sin mantener ninguna tecla.",
   "canvas.collapseBlackHole": "Colapsar el agujero negro",
-  "canvas.collapseWarning":
-    "Esto destruye la galaxia entera — todos sus planetas y soles, incluidos los tuyos.",
+  "canvas.collapseWarning": (f: Fmt, before: number, after: number) =>
+    `Esto destruye la galaxia entera, todos sus planetas y soles, incluidos los tuyos. Subes un nivel de prestigio: cada sol que controlas genera ${f.n(after)} de energía por minuto en lugar de ${f.n(before)}, para siempre y en todas partes. Cada compañero de clan con un sol en esta galaxia también sube de nivel.`,
 
   // ── Centro de mando, el resto ──────────────────────────────────────────────────
   "cc.apply": "Aplicar",
@@ -726,7 +724,7 @@ export const es: Catalog = {
   "cc.daysLeft": (f: Fmt, days: number) =>
     `${f.n(days)} ${f.plural(days, "día", "días")} restantes`,
   "cc.haveCredits": (f: Fmt, credits: number) =>
-    `Tienes ${f.n(credits)} créditos. Consigue más en Skins.`,
+    `Tienes ${f.n(credits)} créditos. Consigue más en el panel Personalizar.`,
   "cc.rentBlurb": (
     f: Fmt,
     monthCredits: number,
@@ -734,7 +732,7 @@ export const es: Catalog = {
     dayCredits: number,
     dayDays: number,
   ) =>
-    `El Centro de mando selecciona planetas, soles y agujeros negros por condición y aplica ` +
+    `El Centro de mando selecciona planetas, soles, agujeros negros y bases por condición y aplica ` +
     `una acción a todos ellos. ${f.n(monthCredits)} créditos por ${f.n(monthDays)} días, o ` +
     `${f.n(dayCredits)} créditos por ${f.n(dayDays)} ${f.plural(dayDays, "día", "días")}. La ` +
     `automatización que configures con él sigue funcionando cuando termina la suscripción.`,
@@ -868,6 +866,75 @@ export const es: Catalog = {
     skipped?: string,
   ) =>
     `${es["log.command"](f, subject, changed, matched)}, detenido al agotarse la CPU${skipped && +skipped > 0 ? `, ${f.n(+skipped)} omitidos por no llegar al mínimo de conversión` : ""}`,
+
+  // ── Acciones rechazadas y confirmaciones ──────────────────────────────────────────
+  "common.cannotUndo": "Entiendo que esto no se puede deshacer.",
+  "fail.clanCreate": "No se pudo crear el clan. Puede que el nombre ya exista.",
+  "fail.clanLeave": "No se pudo abandonar el clan.",
+  "fail.clanDisband": "No se pudo disolver el clan.",
+  "fail.clanJoin": "No se pudo unir al clan. Puede que esté lleno.",
+  "fail.clanDecline": "No se pudo rechazar la invitación.",
+  "fail.clanInvite": "Invitación rechazada. Puede que el clan esté lleno o que el jugador ya esté invitado o en un clan.",
+  "fail.clanWithdraw": "No se pudo cancelar la invitación.",
+  "fail.clanRole": "No se pudo cambiar el rol.",
+  "fail.clanKick": "No se pudo expulsar al jugador del clan.",
+  "fail.chatSend": "Mensaje no enviado.",
+  "fail.cosmetic": "No se pudo aplicar el cambio.",
+  "fail.purchase": "Compra rechazada. No se gastaron créditos.",
+  "fail.checkout": "No se pudo abrir el pago. Inténtalo de nuevo.",
+  "fail.techUpgrade": "Mejora rechazada. No se gastó energía.",
+  "fail.techReset": "Reinicio rechazado. No se gastaron créditos.",
+  "fail.setting": "No se pudo guardar el ajuste.",
+  "fail.upgrade": "Mejora rechazada.",
+  "fail.collapse": "Colapso rechazado. No se destruyó nada.",
+  "fail.give": "Entrega rechazada. Nada cambió de manos.",
+  "fail.rent": "Compra del Centro de mando rechazada. No se gastaron créditos.",
+  "fail.presetDelete": (_f: Fmt, name: string) => `No se pudo eliminar "${name}".`,
+  "confirm.disbandTitle": "Disolver el clan",
+  "confirm.disbandDetail": (_f: Fmt, name: string) => `${name} se elimina junto con sus invitaciones pendientes y todos los miembros lo abandonan. Los soles controlados junto con antiguos compañeros se recalculan y pueden cambiar de manos.`,
+  "confirm.leaveTitle": "Abandonar el clan",
+  "confirm.leaveDetail": (_f: Fmt, name: string) => `Abandonas ${name}. Para volver necesitas una nueva invitación. Los soles controlados junto con sus miembros se recalculan y pueden cambiar de manos.`,
+  "confirm.kickTitle": (_f: Fmt, name: string) => `Expulsar a ${name} del clan`,
+  "confirm.kickDetail": "Para volver necesitará una nueva invitación. Los soles controlados en conjunto se recalculan y pueden cambiar de manos.",
+  "confirm.presetDeleteDetail": "Se eliminan el preajuste y su programación.",
+  "common.delete": "Eliminar",
+
+  // ── Motivos de botones desactivados ───────────────────────────────────────────────
+  "skins.notEnoughCredits": (f: Fmt, price: number, have: number) => `Necesita ${f.n(price)} créditos. Tienes ${f.n(have)}.`,
+
+  // ── Problemas con las notificaciones push ─────────────────────────────────────────
+  "logs.pushDenied": "Las notificaciones de este sitio están bloqueadas en los ajustes del navegador.",
+  "logs.pushFailed": "No se pudieron activar las notificaciones. Inténtalo de nuevo.",
+
+  // ── Resultado del Centro de mando ─────────────────────────────────────────────────
+  "cc.ran": (_f: Fmt, action: string) => `"${action}" se ejecutó. Lo que cambió está en Registro.`,
+  "cc.runFailed": (_f: Fmt, action: string) => `"${action}" fue rechazado. No cambió nada y no se gastó CPU.`,
+
+  // ── Nuevas claves ──────────────────────────────────────────────────────────────────
+  "select.count": (f: Fmt, n: number, noun: string) => `${f.n(n)} ${noun} seleccionados`,
+  "canvas.mapModeTitle": (_f: Fmt, label: string) => `Mapa: ${label}`,
+  "clan.sentInvites": "Invitaciones enviadas",
+  "installPrompt.dontShow": "No volver a mostrar",
+  "shortcuts.title": "Teclado y ratón",
+  "shortcuts.open": "Atajos",
+  "shortcuts.pan": "WASD o flechas: mover la cámara",
+  "shortcuts.zoom": "Más y menos, o rueda del ratón: hacer zoom",
+  "shortcuts.box": "B: activar o desactivar la selección por marco. Mayús mientras se arrastra añade a la selección",
+  "shortcuts.ctrlDrag": "Ctrl o Cmd y arrastrar: marco sin activar el modo, siempre añade",
+  "shortcuts.digits": "0 a 9 mientras se arrastra un lanzamiento: enviar del 10% al 90%, 0 lo envía todo",
+  "shortcuts.exact": "C mientras se arrastra un lanzamiento: enviar justo lo necesario para tomar el objetivo o subirlo de nivel",
+  "shortcuts.space": "Espacio mientras se arrastra un lanzamiento: fijar una automatización en lugar de lanzar una vez",
+  "shortcuts.escape": "Escape: cerrar el diálogo, panel o menú de arriba, después vaciar la selección",
+  "shortcuts.enemy": "Clic en un cuerpo enemigo: abre la tarjeta de su propietario",
+  "shortcuts.help": "?: mostrar esta lista",
+
+  // ── Visibilidad ───────────────────────────────────────────────────────────────────
+  "skins.previewing": "Solo es una vista previa. No se compra ni se equipa nada hasta que pulses un botón.",
+  "common.previousPage": "Página anterior",
+  "common.nextPage": "Página siguiente",
+
+  // ── Nombres de cosméticos ─────────────────────────────────────────────────────────
+  "skins.none": "Ninguno",
 };
 
 /** El sustantivo que cuenta el resumen del Centro de mando. */
