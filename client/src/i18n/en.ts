@@ -344,8 +344,7 @@ export const en = {
   "tips.pan.body":
     "WASD or the arrow keys pan. Scroll to zoom, or use + and -. During a launch drag, holding the pointer at the edge of the screen pans too.",
   "tips.touch.title": "Touch Controls",
-  "tips.touch.body":
-    "One finger drags from a planet to launch, or across empty space to pan. Two fingers pinch to zoom.",
+  "tips.touch.body": "Tap a body for its menu, and hold a finger on it for its menu or its owner's card even with something selected. Drag from your planet or sun to a target, then press Send on the dial; drag off the ring to take an aim back. With a selection, tapping your own bodies adds or removes them. Box and Box+ draw a selection box; two fingers pinch to zoom.",
   "tips.install.title": "Install as an App",
   "tips.install.body":
     "The Install button in the top bar adds SWARM to your home screen. It opens full screen, with no browser chrome in the way.",
@@ -1056,6 +1055,28 @@ export const en = {
 
   // ── Cosmetics item names ──────────────────────────────────────────────────────────
   "skins.none": "None",
+
+  // ── Attack dial ───────────────────────────────────────────────────────────────────
+  "radial.send": "Send",
+  "radial.clearAutoTitle": "Remove the automation",
+  "radial.clearAutoDetail": "The sources stop sending to this target on their own. You can set it again from the dial.",
+
+  // ── Touch gestures ────────────────────────────────────────────────────────────────
+  "drop.cometFromSun": "Sun swarms cannot reach a comet. Send from a planet.",
+  "drop.blackHoleFromPlanet": "Planets cannot reach a black hole. Send from a sun.",
+  "drop.baseFromSun": "Sun swarms cannot reach a base. Send from a planet.",
+  "drop.planetFromSun": "Sun swarms only reach suns and black holes.",
+  "toast.zoomInToLaunch": "Zoom in to launch. Zoomed this far out, a drag pans the map.",
+  "radial.reinforce": "Reinforce",
+  "canvas.tapToEditSelection": "drag to send, tap your own to add or remove",
+
+  // ── Touch reasons ─────────────────────────────────────────────────────────────────
+  "select.allMaxed": "Every selected planet is at max level, so there is nothing to automate.",
+  "select.noAutoToClear": "No selected body has an automation to remove.",
+  "logs.showOnMap": "Show on map",
+
+  // ── Dial reasons ──────────────────────────────────────────────────────────────────
+  "radial.autoUnreachable": "No automation to this target yet: its galaxy is still within its grace period.",
 };
 
 /** The noun the Command Center summary counts, for the subject it ran against. */

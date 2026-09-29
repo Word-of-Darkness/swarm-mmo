@@ -321,8 +321,7 @@ export const tr: Catalog = {
   "tips.pan.body":
     "WASD ya da yön tuşları görüntüyü kaydırır. Tekerlek yakınlaştırır, + ve - da öyle. Fırlatma sürüklemesi sırasında ekranın kenarı da görüntüyü kaydırır.",
   "tips.touch.title": "Dokunmatik Kontroller",
-  "tips.touch.body":
-    "Tek parmak bir gezegenden sürükleyerek fırlatır, boşlukta sürükleyerek görüntüyü kaydırır. İki parmak yakınlaştırır.",
+  "tips.touch.body": "Menüsü için bir gök cismine dokun; bir şey seçiliyken bile menüsü veya sahibinin kartı için parmağını üzerinde tut. Gezegeninden ya da güneşinden bir hedefe sürükle, sonra çarkta Gönder'e bas; halkadan dışarı sürüklemek ayarı geri alır. Bir seçim varken kendi cisimlerine dokunmak onları ekler ya da çıkarır. Kutu ve Kutu+ seçim kutusu çizer; iki parmakla yakınlaştır.",
   "tips.install.title": "Uygulama Olarak Kur",
   "tips.install.body":
     "Üst çubuktaki Kur düğmesi SWARM'ı ana ekranına ekler. Tarayıcı çubukları olmadan, tam ekran açılır.",
@@ -935,6 +934,28 @@ export const tr: Catalog = {
 
   // ── Kozmetik adları ───────────────────────────────────────────────────────────────
   "skins.none": "Yok",
+
+  // ── Saldırı çarkı ─────────────────────────────────────────────────────────────────
+  "radial.send": "Gönder",
+  "radial.clearAutoTitle": "Otomasyonu kaldır",
+  "radial.clearAutoDetail": "Kaynaklar bu hedefe kendiliğinden göndermeyi bırakır. Çarktan yeniden kurabilirsin.",
+
+  // ── Dokunma hareketleri ───────────────────────────────────────────────────────────
+  "drop.cometFromSun": "Güneş sürüleri kuyrukluyıldıza ulaşamaz. Bir gezegenden gönder.",
+  "drop.blackHoleFromPlanet": "Gezegenler kara deliğe ulaşamaz. Bir güneşten gönder.",
+  "drop.baseFromSun": "Güneş sürüleri üsse ulaşamaz. Bir gezegenden gönder.",
+  "drop.planetFromSun": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",
+  "toast.zoomInToLaunch": "Başlatmak için yakınlaştır. Bu kadar uzaktayken sürüklemek haritayı kaydırır.",
+  "radial.reinforce": "Destekle",
+  "canvas.tapToEditSelection": "göndermek için sürükle, eklemek ya da çıkarmak için kendi cisimlerine dokun",
+
+  // ── Dokunma nedenleri ─────────────────────────────────────────────────────────────
+  "select.allMaxed": "Seçili tüm gezegenler en yüksek seviyede, otomatikleştirilecek bir şey yok.",
+  "select.noAutoToClear": "Seçili hiçbir cismin kaldırılacak otomasyonu yok.",
+  "logs.showOnMap": "Haritada göster",
+
+  // ── Çark nedenleri ────────────────────────────────────────────────────────────────
+  "radial.autoUnreachable": "Bu hedefe henüz otomasyon yok: galaksisi hâlâ koruma süresinde.",
 };
 
 /** Komuta Merkezi özetinin saydığı isim. */

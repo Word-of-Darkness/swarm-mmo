@@ -59,6 +59,9 @@ import {
   GALAXY_ENTITY_MIN_PX,
   zoomedOutBodySize,
   Z_NOTICE,
+  belowTopBar,
+  TOP_BAR_HEIGHT,
+  TOP_BAR_INSET,
 } from "./constants";
 import { showToast } from "./toast";
 import { openShortcuts } from "./Shortcuts";
@@ -131,7 +134,9 @@ import {
   relayThresholdRange,
   unitCost as unitCostFor,
 } from "./launchSpec";
-import { attackDescriptorFor, autoUpgradeToggle, dropVerdict, groupPreviewAnchor, groupTargetAllowed, TIER, UNIT_KEY, type BodyKind } from "./targeting";
+import { attackDescriptorFor, autoUpgradeToggle, dropVerdict, groupPreviewAnchor, groupTargetAllowed, LONG_PRESS_MS, tapOnOwnBodyWhileSelected, TIER, touchSlopPx, UNIT_KEY, type BodyKind } from "./targeting";
+import { haptic } from "./haptics";
+import { safeAreaInsets } from "./safeArea";
 import { useActionLockout } from "./useActionLockout";
 import { getAllianceHexes } from "./dbHelpers";
 import {
@@ -306,10 +311,6 @@ const QUICK_AUTOMATION_THRESHOLD = 1000;
 // The modifier hint rides along with the drag readout for this many launches per
 // session, then stops. Long enough to be read, short enough not to become furniture.
 const DRAG_LEGEND_LAUNCHES = 6;
-// Screen-space grace a touch gets on every body hit test, converted to world units at the
-// zoom of the moment (see `hitSlopRef`). Roughly the difference between the point a finger
-// reports and the point its owner meant.
-const TOUCH_HIT_SLOP_PX = 12;
 // The `+`/`-` keys' per-press step. Left as it was; changing the keyboard's feel is a
 // separate player-visible change from adding on-screen buttons.
 const KEY_ZOOM_STEP = 1.1;
@@ -579,6 +580,8 @@ interface DragState {
    *  replaces. Captured at the start, not read at the end: the mode is a ref, and a box
    *  must commit the way it was drawn. */
   boxAdds?: boolean;
+  /** A pan handed to the finger a pinch left on the screen. Lifting it is not a tap. */
+  afterPinch?: boolean;
 }
 
 /**
@@ -1468,6 +1471,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
    * exclusive, so trying sun before planet costs nothing when both are checked; the target
    * kind rules out the wrong one anyway (a sun selection never reaches a planet).
    */
+  /** Whether a planet or sun selection holds anything besides `id`, i.e. whether sending it
+   *  at `id` would send something. Planet and sun ids are separate spaces, so a planet
+   *  selection is only excluded by a planet id and a sun one by a sun id; checking both
+   *  sets for the same number can only under-report, never offer a send that sends nothing. */
+  const selectionBesides = (id: bigint): boolean => {
+    const planets = selectedPlanetIdsRef.current;
+    const suns = selectedSunIdsRef.current;
+    return planets.size - (planets.has(id) ? 1 : 0) > 0 || suns.size - (suns.has(id) ? 1 : 0) > 0;
+  };
+
   const sendSelectionAt = useCallback(
     (targetKind: BodyKind, targetId: bigint): boolean =>
       trySendGroup("sun", selectedSunIdsRef.current, targetKind, targetId) ||
@@ -2256,6 +2269,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
     // Cap DPR on mobile to reduce fill-rate cost (3x DPR phones create huge backing buffers)
     const touch = isTouchDevice();
+    // The drop target the last frame's haptic tick was for, so each body ticks once.
+    let lastDropKey: string | null = null;
     const maxDpr = touch ? 2 : Infinity;
     const getClampedDpr = () => Math.min(window.devicePixelRatio || 1, maxDpr);
     // The render loop needs the DPR every frame to derive logical dimensions, but
@@ -2370,12 +2385,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const ey = drag.currentScreenY;
         const w0 = window.innerWidth;
         const h0 = window.innerHeight;
+        // The zone starts inside the safe area, clear of the notch and of the edges a phone
+        // reserves for its own swipes (which would cancel the drag outright), and pans only
+        // while the pointer is over the map itself: over the map controls or the quest card
+        // the player is aiming at the chrome, not asking to scroll.
+        const ins = safeAreaInsets();
+        const left = ins.left, top = ins.top;
+        const right = w0 - ins.right, bottom = h0 - ins.bottom;
         let edgeDx = 0;
         let edgeDy = 0;
-        if (ex < EDGE_PAN_ZONE) edgeDx = -(1 - ex / EDGE_PAN_ZONE);
-        else if (ex > w0 - EDGE_PAN_ZONE) edgeDx = (ex - (w0 - EDGE_PAN_ZONE)) / EDGE_PAN_ZONE;
-        if (ey < EDGE_PAN_ZONE) edgeDy = -(1 - ey / EDGE_PAN_ZONE);
-        else if (ey > h0 - EDGE_PAN_ZONE) edgeDy = (ey - (h0 - EDGE_PAN_ZONE)) / EDGE_PAN_ZONE;
+        if (ex < left + EDGE_PAN_ZONE) edgeDx = -Math.min(1, 1 - (ex - left) / EDGE_PAN_ZONE);
+        else if (ex > right - EDGE_PAN_ZONE) edgeDx = Math.min(1, (ex - (right - EDGE_PAN_ZONE)) / EDGE_PAN_ZONE);
+        if (ey < top + EDGE_PAN_ZONE) edgeDy = -Math.min(1, 1 - (ey - top) / EDGE_PAN_ZONE);
+        else if (ey > bottom - EDGE_PAN_ZONE) edgeDy = Math.min(1, (ey - (bottom - EDGE_PAN_ZONE)) / EDGE_PAN_ZONE);
+        if ((edgeDx !== 0 || edgeDy !== 0) && document.elementFromPoint(ex, ey) !== canvasRef.current) {
+          edgeDx = 0;
+          edgeDy = 0;
+        }
         if (edgeDx !== 0 || edgeDy !== 0) {
           cameraRef.current.x += (edgeDx * EDGE_PAN_SPEED * pan) / cameraRef.current.zoom;
           cameraRef.current.y += (edgeDy * EDGE_PAN_SPEED * pan) / cameraRef.current.zoom;
@@ -4496,6 +4522,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           dropTarget ? { kind: dropTarget.kind, isSource: onSourceBody } : null,
           hoverCellFree,
         );
+        // A tick the moment a body that would take the drop comes under the finger, which is
+        // covering it. Once per body, not per frame.
+        const dropKey = verdict.ok && dropTarget && !onSourceBody ? `${dropTarget.kind}:${dropTarget.id}` : null;
+        if (dropKey !== lastDropKey) {
+          if (dropKey && touch) haptic("tick");
+          lastDropKey = dropKey;
+        }
         const dropDescriptor = verdict.ok && dropTarget
           ? attackDescriptorFor(dragSourceKind, dropTarget.kind)
           : null;
@@ -4578,7 +4611,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const sourceUnit = t(UNIT_KEY[TIER[dragSourceKind]], sendCount);
         const readout: OverlayBlock["lines"] = [];
         if (verdict.reason) {
-          readout.push({ text: verdict.reason, color: pal.alert });
+          readout.push({ text: t(verdict.reason), color: pal.alert });
         } else if (autoMode) {
           readout.push({ text: t("drag.auto"), color: CYAN });
           if (dropDescriptor) {
@@ -4643,7 +4676,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (launchesSeenRef.current < DRAG_LEGEND_LAUNCHES && !autoMode && !exactMode && dragQuickPercent === undefined) {
           readout.push({ text: t(touch ? "drag.legendTouch" : "drag.legend") });
         }
-        overlayBlocks.push({ sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout });
+        // Under a finger the readout goes above it, where the hand does not cover it; a
+        // mouse keeps it below-right of the cursor.
+        overlayBlocks.push(
+          touch
+            ? { sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY - 56, lines: readout, above: true }
+            : { sx: activeDrag.currentScreenX + 16, sy: activeDrag.currentScreenY + 16, lines: readout },
+        );
       }
 
       // Why the last action did nothing, pinned to the map point where it was attempted.
@@ -4691,6 +4730,40 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // not per device: a touchscreen laptop has both.
     const TOUCH_CLICK_SLOP = 14;
     let clickThreshold = MOUSE_CLICK_SLOP;
+    // Whether the gesture being handled came from a finger. Touch feeds the same handlers
+    // as the mouse and sets the wider click slop on the way in, so the slop says which.
+    const fromTouch = () => clickThreshold === TOUCH_CLICK_SLOP;
+    // The kind the live selection holds, if any. The four sets are mutually exclusive.
+    const liveSelectionKind = (): BodyKind | null =>
+      selectedPlanetIdsRef.current.size > 0 ? "planet"
+        : selectedSunIdsRef.current.size > 0 ? "sun"
+          : selectedBlackHoleIdsRef.current.size > 0 ? "blackhole"
+            : selectedBaseIdsRef.current.size > 0 ? "base"
+              : null;
+    // On touch, a tap on one of your own bodies of the selected kind edits the selection
+    // instead of sending it there (see `tapOnOwnBodyWhileSelected`). True when it did.
+    const toggledByTap = (kind: BodyKind, id: bigint): boolean => {
+      const selectedKind = liveSelectionKind();
+      if (!selectedKind) return false;
+      if (tapOnOwnBodyWhileSelected({ touch: fromTouch(), kind, selectedKind }) !== "toggle") return false;
+      if (kind === "planet") handlePlanetSelectToggle(id);
+      else if (kind === "sun") handleSunSelectToggle(id);
+      else if (kind === "base") handleBaseSelectToggle(id);
+      else return false;
+      haptic("tick");
+      return true;
+    };
+    // Zoomed out, a drag from your own body pans instead of launching. Said once per visit,
+    // the first time it happens, since nothing on screen explains it.
+    let zoomHintShown = false;
+    // Zoomed out, a tap on one of your own bodies brings the camera to the zoom where it can
+    // launch, centred on it. Tapping it used to open your own player card.
+    const zoomToLaunch = (worldX: number, worldY: number) => {
+      const cam = cameraRef.current;
+      cam.x = worldX;
+      cam.y = worldY;
+      cam.zoom = clampZoom(Math.max(cam.zoom, ZOOMED_OUT_GRID_THRESHOLD * 1.25));
+    };
 
     const handleMouseDown = (e: MouseEvent) => {
       // Dismiss any open radial menu on a new click (not just the planet one).
@@ -4861,6 +4934,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (drag.movedAt === undefined &&
           Math.hypot(e.clientX - drag.startScreenX, e.clientY - drag.startScreenY) >= clickThreshold) {
         drag.movedAt = Date.now();
+        if (drag.type === "launch" && fromTouch()) haptic("tick");
       }
 
       if (drag.type === "pan") {
@@ -4892,6 +4966,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // How far the pointer travelled since mousedown, in screen px. The same drag and
       // event serve every branch below, so this is computed once rather than per branch.
       const movedDist = Math.hypot(e.clientX - drag.startScreenX, e.clientY - drag.startScreenY);
+
+      if (
+        !zoomHintShown &&
+        drag.type === "pan" &&
+        movedDist >= clickThreshold &&
+        cameraRef.current.zoom < ZOOMED_OUT_GRID_THRESHOLD &&
+        ((drag.sourcePlanetId !== undefined &&
+          hexOfOrNull(conn.db.planet.planetId.find(drag.sourcePlanetId)?.ownerId) === myIdentity) ||
+          (drag.sourceSunId !== undefined &&
+            hexOfOrNull(conn.db.sun2.sun_id.find(drag.sourceSunId)?.ownerId) === myIdentity))
+      ) {
+        zoomHintShown = true;
+        showToast(t("toast.zoomInToLaunch"));
+      }
 
       // Rectangle (marquee) selection: add every owned planet, sun or black hole
       // whose center falls inside the dragged box to the selection. A box can
@@ -5044,8 +5132,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Click on a base: your own opens its ring, anyone else's is a group-attack target.
       if (drag.type === "pan" && drag.sourceBaseId !== undefined) {
         if (movedDist < clickThreshold) {
-          if (sendSelectionAt("base", drag.sourceBaseId)) return;
           const base = conn.db.base.baseId.find(drag.sourceBaseId);
+          if (base && hexOfOrNull(base.ownerId) === myIdentity && toggledByTap("base", drag.sourceBaseId)) return;
+          if (sendSelectionAt("base", drag.sourceBaseId)) return;
           if (base && hexOfOrNull(base.ownerId) === myIdentity) {
             setBasePopup({ baseId: drag.sourceBaseId, screenX: e.clientX, screenY: e.clientY });
           } else if (base?.ownerId && onPlayerSelect) {
@@ -5058,7 +5147,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Click on empty space (no entity under cursor) clears any selection.
       if (drag.type === "pan" && drag.sourceSunId === undefined && drag.sourcePlanetId === undefined
           && drag.sourceBaseId === undefined && drag.sourceCometId === undefined) {
-        if (movedDist < clickThreshold) {
+        // A pan the pinch handed over to the finger left behind is not a tap on nothing.
+        if (movedDist < clickThreshold && !drag.afterPinch) {
           clearSelection();
         }
         return;
@@ -5069,9 +5159,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (movedDist < clickThreshold) {
           // With a selection live, this click is its group attack target (sun→sun or
           // planet→sun, whichever is selected — never both, the sets are exclusive).
-          if (sendSelectionAt("sun", drag.sourceSunId)) return;
           const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
-          if (sun?.ownerId && onPlayerSelect) {
+          const own = sun != null && hexOfOrNull(sun.ownerId) === myIdentity;
+          if (own && toggledByTap("sun", drag.sourceSunId)) return;
+          if (sendSelectionAt("sun", drag.sourceSunId)) return;
+          // Only a zoomed-out tap reaches here with a sun of your own (zoomed in it is a
+          // launch source): bring it to launching zoom rather than opening your own card.
+          if (own && sun) {
+            zoomToLaunch(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);
+          } else if (sun?.ownerId && onPlayerSelect) {
             onPlayerSelect(hexOf(sun.ownerId));
           }
         }
@@ -5081,13 +5177,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Detect click on non-owned planet (pan with no movement)
       if (drag.type === "pan" && drag.sourcePlanetId !== undefined) {
         if (movedDist < clickThreshold) {
+          const planet = conn.db.planet.planetId.find(drag.sourcePlanetId);
+          const own = planet != null && hexOfOrNull(planet.ownerId) === myIdentity;
+          if (own && toggledByTap("planet", drag.sourcePlanetId)) return;
           // With planets selected, this click is the group attack target for all of them.
           if (sendSelectionAt("planet", drag.sourcePlanetId)) {
             setPlanetPopup(null);
             return;
           }
-          const planet = conn.db.planet.planetId.find(drag.sourcePlanetId);
-          if (planet?.ownerId && onPlayerSelect) {
+          // Only a zoomed-out tap reaches here with a planet of your own, as for suns above.
+          if (own && planet) {
+            zoomToLaunch(planet.positionX * GRID_UNIT, planet.positionY * GRID_UNIT);
+          } else if (planet?.ownerId && onPlayerSelect) {
             onPlayerSelect(hexOf(planet.ownerId));
           }
         }
@@ -5101,6 +5202,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // (reinforce, since it's your own) — same as clicking any other sun, and same
           // whether the live selection holds suns or planets. Otherwise open its
           // management radial menu (the Select button there starts/extends a selection).
+          if (toggledByTap("sun", drag.sourceSunId)) return;
           if (sendSelectionAt("sun", drag.sourceSunId)) return;
           const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
           if (sun) {
@@ -5263,6 +5365,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // this only ever fires for a planet selection; kept as sendSelectionAt anyway
           // so every click branch dispatches a selection the same way. Otherwise open
           // its management radial menu (the Select button there starts/extends one).
+          if (toggledByTap("planet", drag.sourcePlanetId)) return;
           if (sendSelectionAt("planet", drag.sourcePlanetId)) return;
           const sourcePlanet = conn.db.planet.planetId.find(drag.sourcePlanetId);
           if (sourcePlanet) {
@@ -5613,18 +5716,100 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       };
     };
 
+    // Long-press: a finger that rests on a body opens what a tap opens with no selection —
+    // your own body's ring, anyone else's player card — whatever is selected. It is the
+    // touch route to an enemy's card while a selection makes every tap a target, and to
+    // your own body's ring (and its Reinforce) when a tap there edits the selection.
+    let longPressTimer: number | null = null;
+    let longPressStart = { x: 0, y: 0 };
+    let longPressFired = false;
+    const clearLongPress = () => {
+      if (longPressTimer !== null) clearTimeout(longPressTimer);
+      longPressTimer = null;
+    };
+    const fireLongPress = () => {
+      longPressTimer = null;
+      const drag = dragRef.current;
+      if (!drag || drag.type === "selectRect" || drag.movedAt !== undefined) return;
+      dragRef.current = null;
+      setIsDragging(false);
+      if (dragPinRef.current.planetId != null || dragPinRef.current.sunId != null) {
+        dragPinRef.current = {};
+        refreshPins();
+      }
+      longPressFired = true;
+      if (openBodyInfo(drag, longPressStart.x, longPressStart.y)) haptic("confirm");
+    };
+    // The no-selection tap of each body kind, reached by long-press. False when there was
+    // nothing under the finger to open.
+    const openBodyInfo = (drag: DragState, sx: number, sy: number): boolean => {
+      const ownerCard = (owner: Identity | null | undefined) => {
+        if (!owner || !onPlayerSelect) return false;
+        onPlayerSelect(hexOf(owner));
+        return true;
+      };
+      setPlanetPopup(null);
+      setSunPopup(null);
+      setBasePopup(null);
+      setBlackHolePopup(null);
+      if (drag.sourcePlanetId !== undefined) {
+        const planet = conn.db.planet.planetId.find(drag.sourcePlanetId);
+        if (!planet) return false;
+        if (hexOfOrNull(planet.ownerId) !== myIdentity) return ownerCard(planet.ownerId);
+        const [px, py] = worldToScreen(planet.positionX * GRID_UNIT, planet.positionY * GRID_UNIT);
+        setPlanetPopup({ planetId: drag.sourcePlanetId, screenX: px, screenY: py });
+        return true;
+      }
+      if (drag.sourceSunId !== undefined) {
+        const sun = conn.db.sun2.sun_id.find(drag.sourceSunId);
+        if (!sun) return false;
+        if (hexOfOrNull(sun.ownerId) !== myIdentity) return ownerCard(sun.ownerId);
+        const [px, py] = worldToScreen(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);
+        setSunPopup({ sunId: drag.sourceSunId, screenX: px, screenY: py });
+        return true;
+      }
+      if (drag.sourceBaseId !== undefined) {
+        const base = conn.db.base.baseId.find(drag.sourceBaseId);
+        if (!base) return false;
+        if (hexOfOrNull(base.ownerId) !== myIdentity) return ownerCard(base.ownerId);
+        setBasePopup({ baseId: drag.sourceBaseId, screenX: sx, screenY: sy });
+        return true;
+      }
+      if (drag.sourceCometId !== undefined) {
+        return ownerCard(conn.db.meteorite2.meteoriteId.find(drag.sourceCometId)?.ownerId);
+      }
+      if (drag.sourceBlackHoleGalaxyId !== undefined) {
+        const bh = conn.db.black_hole.galaxyId.find(drag.sourceBlackHoleGalaxyId);
+        if (!bh) return false;
+        if (hexOfOrNull(bh.ownerId) !== myIdentity) return ownerCard(bh.ownerId);
+        const [px, py] = worldToScreen(bh.positionX * GRID_UNIT, bh.positionY * GRID_UNIT);
+        setBlackHolePopup({ galaxyId: drag.sourceBlackHoleGalaxyId, screenX: px, screenY: py });
+        return true;
+      }
+      return false;
+    };
+
     const handleTouchStart = (e: TouchEvent) => {
       e.preventDefault();
       touchActive = true;
+      clearLongPress();
       if (e.touches.length === 1 && !pinched) {
         clickThreshold = TOUCH_CLICK_SLOP;
-        hitSlopRef.current = TOUCH_HIT_SLOP_PX / cameraRef.current.zoom;
+        hitSlopRef.current = touchSlopPx(PLANET_RADIUS, cameraRef.current.zoom) / cameraRef.current.zoom;
         const t = e.touches[0];
+        longPressFired = false;
         handleMouseDown({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
+        longPressStart = { x: t.clientX, y: t.clientY };
+        longPressTimer = window.setTimeout(fireLongPress, LONG_PRESS_MS);
       } else if (e.touches.length === 2) {
         // Whatever the first finger started is abandoned: two fingers mean a pinch, and a
-        // half-drawn launch or marquee must not commit when they lift.
+        // half-drawn launch or marquee must not commit when they lift. The drag source was
+        // part of what the pin held, so the pin is told, as the touchcancel path does.
         dragRef.current = null;
+        if (dragPinRef.current.planetId != null || dragPinRef.current.sunId != null) {
+          dragPinRef.current = {};
+          refreshPins();
+        }
         setIsDragging(false);
         pinched = true;
         const { dist, center } = readPinch(e);
@@ -5636,8 +5821,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleTouchMove = (e: TouchEvent) => {
       e.preventDefault();
       if (e.touches.length === 1 && !pinched) {
-        hitSlopRef.current = TOUCH_HIT_SLOP_PX / cameraRef.current.zoom;
+        hitSlopRef.current = touchSlopPx(PLANET_RADIUS, cameraRef.current.zoom) / cameraRef.current.zoom;
         const t = e.touches[0];
+        if (Math.hypot(t.clientX - longPressStart.x, t.clientY - longPressStart.y) >= TOUCH_CLICK_SLOP) clearLongPress();
         handleMouseMove({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
       } else if (e.touches.length === 2) {
         const cam = cameraRef.current;
@@ -5662,17 +5848,31 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleTouchEnd = (e: TouchEvent) => {
       if (!touchActive) return;
       e.preventDefault();
+      clearLongPress();
       if (e.changedTouches.length === 1 && e.touches.length === 0 && !pinched) {
         const t = e.changedTouches[0];
-        handleMouseUp({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
+        // A long-press already did what this press was for.
+        if (!longPressFired) handleMouseUp({ clientX: t.clientX, clientY: t.clientY } as MouseEvent);
+        longPressFired = false;
       }
       if (e.touches.length === 0) {
         endTouchGesture();
       } else if (e.touches.length === 1) {
-        // Down to one finger after a pinch. Re-seed nothing and stay in `pinched`: the
-        // remaining finger keeps panning through the two-finger branch's bookkeeping only
-        // once a second one returns, so until it lifts the map simply holds still.
+        // Down to one finger after a pinch: that finger pans from where it is, instead of
+        // the map holding still until it lifts. Marked, so lifting it is not taken for a
+        // tap on empty space, which would clear the selection.
+        pinched = false;
         lastTouchDist = 0;
+        const t = e.touches[0];
+        dragRef.current = {
+          type: "pan",
+          afterPinch: true,
+          startScreenX: t.clientX,
+          startScreenY: t.clientY,
+          currentScreenX: t.clientX,
+          currentScreenY: t.clientY,
+        };
+        longPressStart = { x: t.clientX, y: t.clientY };
       }
     };
 
@@ -5681,6 +5881,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // commits it from wherever the finger landed.
     const handleTouchCancel = () => {
       if (!touchActive) return;
+      clearLongPress();
+      longPressFired = false;
       dragRef.current = null;
       dragPinRef.current = {};
       // The drag source was part of what the pin held, so releasing it has to be told to the
@@ -5931,6 +6133,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Clear any attack automation on the given bodies (no-op for those without one). Planets
   // and suns take the same path: each kind has one automation table, and a clear does not
   // read the target half of the pairing, so either descriptor of that source kind will do.
+  // NoAuto clears every standing order in the selection at once, so it asks first, the
+  // same as the dial's Auto does for one.
+  const [confirmNoAuto, setConfirmNoAuto] = useState<{ kind: SourceKind; ids: bigint[] } | null>(null);
+
+  // On touch a greyed-out toolbar button still takes the tap, and says why it is off: the
+  // reason is otherwise only in a tooltip, which a finger never shows. A mouse keeps the
+  // disabled button and its tooltip.
+  const touchUi = isTouchDevice();
+  const explainOr = (off: boolean, reason: string, action: () => void) => {
+    if (off) showToast(reason);
+    else action();
+  };
+
   const handleRemoveAutoAttacks = (kind: SourceKind, ids: bigint[]) => {
     if (ids.length === 0) return;
     if (!requireConnection()) return;
@@ -6019,8 +6234,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       {(selectedPlanetCount > 0 || selectedSunCount > 0 || selectedBlackHoleCount > 0 || selectedBaseCount > 0) && (
         <div style={{
           position: "absolute",
-          // Clear of the top bar buttons, which end around y=64 with their labels.
-          top: 88,
+          // Clear of the top bar, notch included: an installed app on a notched phone
+          // pushes the bar down by the inset, and a fixed 88 slid this under it.
+          top: belowTopBar(24),
           left: "50%",
           transform: "translateX(-50%)",
           display: "flex",
@@ -6046,7 +6262,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             {/* A black hole and a base both launch nothing, so neither puts the map into
                 "every click is now a target" mode. */}
             {selectedBlackHoleCount === 0 && selectedBaseCount === 0 && (
-              <div style={{ color: TEXT_COLOR }}>{t("canvas.tapTargetToSend")}</div>
+              <div style={{ color: TEXT_COLOR }}>{t(isTouchDevice() ? "canvas.tapToEditSelection" : "canvas.tapTargetToSend")}</div>
             )}
           </OverlayChip>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -6062,16 +6278,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   icon={<Repeat size={18} />}
                   label={t("radial.auto")}
                   active={allSelectedAutoUpgrade}
-                  disabled={autoUpgradePlan === null}
+                  disabled={!touchUi && autoUpgradePlan === null}
+                  style={touchUi && autoUpgradePlan === null ? { opacity: 0.5 } : undefined}
                   title={allSelectedAutoUpgrade ? t("select.disableAutoUpgrade") : t("select.enableAutoUpgrade")}
-                  onClick={() => handleAutoUpgrade(selectedPlanetIds)}
+                  onClick={() => explainOr(autoUpgradePlan === null, t("select.allMaxed"), () => handleAutoUpgrade(selectedPlanetIds))}
                 />
                 <IconButton
                   icon={<Ban size={18} />}
                   label={t("rim.noAuto")}
-                  disabled={!anySelectedAutoAttack}
+                  disabled={!touchUi && !anySelectedAutoAttack}
+                  style={touchUi && !anySelectedAutoAttack ? { opacity: 0.5 } : undefined}
                   title={t("select.removeAutoAttacks")}
-                  onClick={() => handleRemoveAutoAttacks("planet", selectedPlanetIds)}
+                  onClick={() => explainOr(!anySelectedAutoAttack, t("select.noAutoToClear"), () => setConfirmNoAuto({ kind: "planet", ids: selectedPlanetIds }))}
                 />
                 {canGive({ isMine: true, hasClanmates }) && (
                   <IconButton
@@ -6088,9 +6306,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                 <IconButton
                   icon={<Ban size={18} />}
                   label={t("rim.noAuto")}
-                  disabled={!anySelectedSunAutoRelay}
+                  disabled={!touchUi && !anySelectedSunAutoRelay}
+                  style={touchUi && !anySelectedSunAutoRelay ? { opacity: 0.5 } : undefined}
                   title={t("select.removeAutoAttacks")}
-                  onClick={() => handleRemoveAutoAttacks("sun", selectedSunIds)}
+                  onClick={() => explainOr(!anySelectedSunAutoRelay, t("select.noAutoToClear"), () => setConfirmNoAuto({ kind: "sun", ids: selectedSunIds }))}
                 />
                 {canGive({ isMine: true, hasClanmates }) && (
                   <IconButton
@@ -6141,6 +6360,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         display: "flex",
         flexDirection: "column",
         alignItems: "flex-end",
+        // Six buttons stand taller than a phone on its side. Capped below the top bar and
+        // wrapped into a second column to the left, rather than sliding under the bar.
+        flexWrap: "wrap-reverse",
+        alignContent: "flex-end",
+        maxHeight: `calc(100dvh - ${TOP_BAR_INSET + TOP_BAR_HEIGHT + 16 + 16}px - env(safe-area-inset-top) - env(safe-area-inset-bottom))`,
         gap: 8,
         zIndex: 20,
       }}>
@@ -6285,6 +6509,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
           onSelect={handlePlanetSelectToggle}
+          onReinforce={
+            // eslint-disable-next-line react-hooks/refs
+            selectionBesides(planetPopup.planetId)
+              ? () => { setPlanetPopup(null); sendSelectionAt("planet", planetPopup.planetId); }
+              : undefined
+          }
           // Selection is held in a ref (not state) because the canvas loop reads
           // it imperatively; the menu acts on the whole selection set. Reading the
           // ref at open time is correct (forceUpdate re-renders on changes).
@@ -6302,6 +6532,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setSunPopup(null)}
           onGive={(ids) => handleGive("sun", ids)}
           onSelect={handleSunSelectToggle}
+          onReinforce={
+            // eslint-disable-next-line react-hooks/refs
+            selectionBesides(sunPopup.sunId)
+              ? () => { setSunPopup(null); sendSelectionAt("sun", sunPopup.sunId); }
+              : undefined
+          }
           // See note above: selection lives in a ref read by the canvas loop.
           // eslint-disable-next-line react-hooks/refs
           selectedSunIds={[...selectedSunIdsRef.current]}
@@ -6378,6 +6614,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           />
         );
       })()}
+      <ConfirmDialog
+        open={confirmNoAuto !== null}
+        title={t("select.removeAutoAttacks")}
+        detail={t("radial.clearAutoDetail")}
+        confirmLabel={t("rim.noAuto")}
+        onConfirm={() => {
+          if (confirmNoAuto) handleRemoveAutoAttacks(confirmNoAuto.kind, confirmNoAuto.ids);
+          setConfirmNoAuto(null);
+        }}
+        onCancel={() => setConfirmNoAuto(null)}
+      />
       <GiveBodyDialog
         conn={conn}
         myIdentity={myIdentity}

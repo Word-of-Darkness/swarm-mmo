@@ -145,3 +145,18 @@ describe("placeItemDetail", () => {
     expect(placeItemDetail({ ...b, half, naturalWidth: 300, height: H, viewportW: Infinity, viewportH: Infinity }).kind).toBe("side");
   });
 });
+
+describe("clampRingCenter with safe-area insets", () => {
+  it("keeps the ring clear of the notch and the home indicator", () => {
+    const insets = { top: 47, right: 0, bottom: 34, left: 0 };
+    const top = clampRingCenter(200, 10, MENU_EDGE, W, H, insets);
+    expect(top.y).toBe(47 + MENU_EDGE);
+    const bottom = clampRingCenter(200, H - 5, MENU_EDGE, W, H, insets);
+    expect(bottom.y).toBe(H - 34 - MENU_EDGE);
+  });
+
+  it("centres a ring that cannot fit between the insets", () => {
+    const insets = { top: 0, right: 30, bottom: 0, left: 30 };
+    expect(clampRingCenter(10, 400, 200, W, H, insets).x).toBe(W / 2);
+  });
+});

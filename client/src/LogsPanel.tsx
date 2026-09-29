@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
+import { MapPin } from "lucide-react";
+import { isTouchDevice } from "./useViewport";
 import { reportOutcome } from "./reportOutcome";
 import { CYAN, LOG_TYPE_ATTACKED, LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_CLAN_JOINED, LOG_TYPE_CLAN_KICKED, LOG_TYPE_SUPPORTED, LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_CONQUERED, LOG_TYPE_SUN_LOST, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_INCOMING, LOG_TYPE_SUN_INCOMING, LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_CONQUERED, LOG_TYPE_BH_LOST, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING, LOG_TYPE_METEORITE, LOG_TYPE_REFERRAL, LOG_TYPE_COMMAND, LOG_TYPE_GAVE, LOG_TYPE_RECEIVED } from "./constants";
 import { cssVar } from "./palette";
@@ -202,6 +204,7 @@ function SubscriptionsSection({ disabled, onChange }: { disabled: Set<string>; o
     <div style={{ borderBottom: `1px solid ${PANEL_BORDER}`, marginBottom: 8 }}>
       <div
         data-testid="logs-subscriptions"
+        className="touch-row"
         {...pressable(() => setExpanded((e) => !e), { expanded })}
         style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.78rem", color: TEXT_MUTED, cursor: "pointer", padding: "8px 0" }}
       >
@@ -260,6 +263,7 @@ function SubscriptionGroup({ group, disabled, onChange }: { group: LogGroup; dis
         // test can only read back by asserting on styling. This is the same state as a
         // string, for log-subscriptions.spec.ts.
         data-on={anyEnabled}
+        className="touch-row"
         {...pressable(() => setExpanded((e) => !e), { expanded })}
         style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.76rem", color: anyEnabled ? TEXT_COLOR : TEXT_FAINT, cursor: "pointer", padding: "5px 0" }}
       >
@@ -276,6 +280,7 @@ function SubscriptionGroup({ group, disabled, onChange }: { group: LogGroup; dis
         <span
           data-testid={`log-group-switch-${groupId(group)}`}
           aria-label={t(group.titleKey)}
+          className="touch-hit"
           {...pressable(toggleGroup, { checked: anyEnabled })}
           style={{ display: "flex", alignItems: "center", flexShrink: 0 }}
         >
@@ -290,6 +295,7 @@ function SubscriptionGroup({ group, disabled, onChange }: { group: LogGroup; dis
             key={type}
             data-testid={`log-sub-${type}`}
             data-on={enabled}
+            className="touch-row"
             {...pressable(() => toggleType(type), { checked: enabled })}
             style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "0.74rem", color: enabled ? TEXT_COLOR : TEXT_FAINT, cursor: "pointer", padding: "4px 0 4px 20px" }}
           >
@@ -402,12 +408,18 @@ const NON_SPATIAL_LOG_TYPES = new Set<string>([
 function LogCard({ logType, detail, timestamp, onClick, t, f }: { logType: string; detail: string; timestamp: { toMillis(): bigint }; onClick?: () => void; t: TFunc; f: Fmt }) {
   const color = logColorMap[logType] || TEXT_MUTED;
   const timeAgo = f.ago(Number(timestamp.toMillis()));
+  // On a touchscreen the card is not one big button: tapping it to read the detail used to
+  // jump the camera and, on a phone, close the panel with the text still unread. There the
+  // detail wraps to three lines and the jump has its own button. A mouse keeps the
+  // whole-card click, with the full text in the tooltip.
+  const touch = isTouchDevice();
+  const cardClick = onClick && !touch ? onClick : undefined;
 
   return (
     <PanelBox
-      {...(onClick
+      {...(cardClick
         ? {
-            ...pressable(onClick),
+            ...pressable(cardClick),
             onMouseOver: (e: React.MouseEvent<HTMLDivElement>) => (e.currentTarget.style.background = PANEL_ROW_ACTIVE),
             onMouseOut: (e: React.MouseEvent<HTMLDivElement>) => (e.currentTarget.style.background = PANEL_BG),
           }
@@ -417,7 +429,7 @@ function LogCard({ logType, detail, timestamp, onClick, t, f }: { logType: strin
         alignItems: "center",
         gap: 10,
         padding: "8px 10px",
-        cursor: onClick ? "pointer" : "default",
+        cursor: cardClick ? "pointer" : "default",
         transition: "background 0.15s",
       }}
     >
@@ -426,13 +438,36 @@ function LogCard({ logType, detail, timestamp, onClick, t, f }: { logType: strin
         <div style={{ color, fontSize: "0.78rem", fontWeight: 600, textTransform: "capitalize" }}>
           {logTitle(logType, t)}
         </div>
-        <div title={detail} style={{ color: TEXT_MUTED, fontSize: "0.72rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <div
+          title={detail}
+          style={{
+            color: TEXT_MUTED,
+            fontSize: "0.72rem",
+            overflow: "hidden",
+            ...(touch
+              ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3, overflowWrap: "anywhere" }
+              : { textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+          }}
+        >
           {detail}
         </div>
       </div>
-      <span style={{ color: TEXT_GHOST, fontSize: "0.68rem", flexShrink: 0, whiteSpace: "nowrap" }}>
-        {timeAgo}
-      </span>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
+        <span style={{ color: TEXT_GHOST, fontSize: "0.68rem", whiteSpace: "nowrap" }}>
+          {timeAgo}
+        </span>
+        {onClick && touch && (
+          <button
+            onClick={onClick}
+            data-testid="log-show-on-map"
+            title={t("logs.showOnMap")}
+            aria-label={t("logs.showOnMap")}
+            style={{ background: "none", border: "none", color: CYAN, cursor: "pointer", padding: 0, lineHeight: 0 }}
+          >
+            <MapPin size={16} />
+          </button>
+        )}
+      </div>
     </PanelBox>
   );
 }

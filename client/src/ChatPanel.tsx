@@ -198,6 +198,7 @@ export default function ChatPanel({
                     in the clan list. */}
                 <button
                   data-user-content
+                  className="inline-link"
                   onClick={() => onViewPlayer(hex)}
                   style={{
                     font: "inherit",

@@ -319,8 +319,7 @@ export const es: Catalog = {
   "tips.pan.body":
     "WASD o las flechas desplazan la vista. La rueda hace zoom, igual que + y -. Durante un arrastre de lanzamiento, el borde de la pantalla también desplaza la vista.",
   "tips.touch.title": "Controles táctiles",
-  "tips.touch.body":
-    "Un dedo arrastra desde un planeta para lanzar, o por el espacio vacío para desplazar la vista. Dos dedos hacen zoom.",
+  "tips.touch.body": "Toca un cuerpo para abrir su menú, y mantén el dedo encima para su menú o la tarjeta de su propietario aunque haya algo seleccionado. Arrastra de tu planeta o sol a un objetivo y pulsa Enviar en el dial; arrastrar fuera del anillo deshace el ajuste. Con una selección, tocar tus cuerpos los añade o los quita. Marco y Marco+ trazan una selección; con dos dedos haces zoom.",
   "tips.install.title": "Instalar como aplicación",
   "tips.install.body":
     "El botón Instalar de la barra superior añade SWARM a tu pantalla de inicio. Se abre a pantalla completa, sin la interfaz del navegador.",
@@ -935,6 +934,28 @@ export const es: Catalog = {
 
   // ── Nombres de cosméticos ─────────────────────────────────────────────────────────
   "skins.none": "Ninguno",
+
+  // ── Dial de ataque ────────────────────────────────────────────────────────────────
+  "radial.send": "Enviar",
+  "radial.clearAutoTitle": "Quitar la automatización",
+  "radial.clearAutoDetail": "Las fuentes dejan de enviar solas a este objetivo. Puedes volver a fijarla desde el dial.",
+
+  // ── Gestos táctiles ───────────────────────────────────────────────────────────────
+  "drop.cometFromSun": "Los enjambres de sol no alcanzan un cometa. Envía desde un planeta.",
+  "drop.blackHoleFromPlanet": "Los planetas no alcanzan un agujero negro. Envía desde un sol.",
+  "drop.baseFromSun": "Los enjambres de sol no alcanzan una base. Envía desde un planeta.",
+  "drop.planetFromSun": "Los enjambres de sol solo alcanzan soles y agujeros negros.",
+  "toast.zoomInToLaunch": "Acerca el zoom para lanzar. Tan alejado, arrastrar mueve el mapa.",
+  "radial.reinforce": "Reforzar",
+  "canvas.tapToEditSelection": "arrastra para enviar, toca los tuyos para añadir o quitar",
+
+  // ── Motivos táctiles ──────────────────────────────────────────────────────────────
+  "select.allMaxed": "Todos los planetas seleccionados están al nivel máximo, no hay nada que automatizar.",
+  "select.noAutoToClear": "Ningún cuerpo seleccionado tiene una automatización que quitar.",
+  "logs.showOnMap": "Mostrar en el mapa",
+
+  // ── Motivos del dial ──────────────────────────────────────────────────────────────
+  "radial.autoUnreachable": "Aún no hay automatización hacia este objetivo: su galaxia sigue en su período de gracia.",
 };
 
 /** El sustantivo que cuenta el resumen del Centro de mando. */

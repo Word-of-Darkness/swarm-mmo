@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
 import { useT, useFmt } from "./i18n";
-import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift } from "lucide-react";
+import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift, Send, Target } from "lucide-react";
 import { DbConnection } from "./generated";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialCommitKey, type RadialSnap } from "./RadialSlider";
 import IconButton from "./IconButton";
+import ConfirmDialog from "./ConfirmDialog";
+import { showToast } from "./toast";
+import { isTouchDevice } from "./useViewport";
 import { MAX_LEVEL, baseUpgradeCost, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, CYAN } from "./constants";
 import { cssVar } from "./palette";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
@@ -221,8 +224,8 @@ export function AttackRadialMenu({
       <>
         {v}%
         <br />
-        {/* Nothing would land at this percentage, so releasing here is refused (see
-            `onCommit`). Say so in the readout rather than letting a release look like a
+        {/* Nothing would land at this percentage, so sending here is refused (see
+            `onCommit`). Say so in the readout rather than letting Send look like a
             launch that quietly did nothing. */}
         <span style={{ fontSize: 11, opacity: 0.8, color: arriving === 0 ? cssVar.alert : undefined }}>
           {arriving === 0
@@ -236,14 +239,16 @@ export function AttackRadialMenu({
     );
   };
 
+  // Clearing an automation takes every source's standing order at once, and Auto sits a
+  // thumb's width from Send, so it asks first.
+  const [confirmClear, setConfirmClear] = useState(false);
   const handleAutoToggle = () => {
     if (isAutomated) {
-      // Already automated \u2192 tapping Auto turns it off (the handler clears when
-      // every source is already automated; the threshold arg is ignored).
-      onAutomate(0);
+      setConfirmClear(true);
       return;
     }
-    // Not automated \u2192 reveal the threshold dial; releasing it sets automation.
+    // Not automated: switch the dial between the send percentage and the automation
+    // threshold. Send (labelled Set in threshold mode) is what commits either.
     setThresholdMode((on) => !on);
   };
 
@@ -253,7 +258,7 @@ export function AttackRadialMenu({
       return;
     }
     if (sendDisabled) return;
-    // Released on the exact-send mark: hand the id along so the sender pays the exact count
+    // Sent from the exact-send mark: hand the id along so the sender pays the exact count
     // rather than the percentage the handle happens to round to. The no-op guard below
     // does not apply — this payload lands by construction.
     if (exact && snapId === EXACT_SNAP[exact.reason]) {
@@ -262,7 +267,7 @@ export function AttackRadialMenu({
     }
     // A percentage that lands nothing is refused rather than sent. The raw probes are
     // still debited server-side for a launch that converts to zero on arrival, so
-    // releasing here would cost the player the swarm and change nothing on the map.
+    // sending here would cost the player the swarm and change nothing on the map.
     if (arrivingAt && arrivingAt(v) === 0) return;
     onSend(v);
   };
@@ -291,6 +296,7 @@ export function AttackRadialMenu({
     );
 
   return (
+    <>
     <RadialSlider
       // Key on mode so flipping percent → threshold remounts the dial, re-seeding it
       // from `currentThreshold` instead of carrying over the percent-mode position.
@@ -307,21 +313,47 @@ export function AttackRadialMenu({
       commitKeys={commitKeys}
       onCommit={onCommit}
       onCancel={onCancel}
-      bottomControls={
+      bottomControls={(commit) => (
         <>
           <IconButton icon={<X size={16} />} label={t("radial.cancel")} size={44} onClick={onCancel} />
           <IconButton
             icon={<Repeat size={16} />}
-            label={thresholdMode ? t("radial.set") : t("radial.auto")}
+            label={t("radial.auto")}
             size={44}
             active={isAutomated || thresholdMode}
-            disabled={automationDisabled}
+            // On touch the button still takes the tap and says why it is off, since the
+            // tooltip that says so on a desktop never shows under a finger.
+            disabled={automationDisabled && !isTouchDevice()}
+            style={automationDisabled && isTouchDevice() ? { opacity: 0.5 } : undefined}
             title={automationDisabled ? t("radial.unreachableDetail") : undefined}
-            onClick={handleAutoToggle}
+            onClick={automationDisabled ? () => showToast(t("radial.autoUnreachable")) : handleAutoToggle}
+          />
+          {/* The one control that launches (or, in threshold mode, sets the automation).
+              Dragging the ring only aims, so nothing leaves until this is pressed. */}
+          <IconButton
+            icon={<Send size={16} />}
+            label={thresholdMode ? t("radial.set") : t("radial.send")}
+            size={44}
+            emphasis
+            data-testid="dial-send"
+            disabled={!thresholdMode && sendDisabled}
+            onClick={commit}
           />
         </>
-      }
+      )}
     />
+    <ConfirmDialog
+      open={confirmClear}
+      title={t("radial.clearAutoTitle")}
+      detail={t("radial.clearAutoDetail")}
+      confirmLabel={t("rim.noAuto")}
+      onConfirm={() => {
+        setConfirmClear(false);
+        onAutomate(0);
+      }}
+      onCancel={() => setConfirmClear(false)}
+    />
+    </>
   );
 }
 
@@ -336,6 +368,7 @@ export function PlanetRadialMenu({
   onAutoUpgrade,
   onGive,
   onSelect,
+  onReinforce,
   selectedPlanetIds,
 }: {
   conn: DbConnection;
@@ -348,6 +381,10 @@ export function PlanetRadialMenu({
   onAutoUpgrade: (planetIds: bigint[]) => void;
   onGive: (planetIds: bigint[]) => void;
   onSelect: (planetId: bigint) => void;
+  /** Send the live selection here. Given only while there is a selection this body is not
+   *  all of: on touch a tap on your own body edits the selection, so this ring (reached by
+   *  long-press) is where the group reinforce lives. */
+  onReinforce?: () => void;
   selectedPlanetIds: bigint[];
 }) {
   const t = useT();
@@ -420,6 +457,9 @@ export function PlanetRadialMenu({
             testId: "radial-give",
           },
         ]
+      : []),
+    ...(onReinforce
+      ? [{ icon: <Target size={18} />, label: t("radial.reinforce"), action: onReinforce, testId: "radial-reinforce" }]
       : []),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
@@ -652,6 +692,7 @@ export function SunRadialMenu({
   onClose,
   onGive,
   onSelect,
+  onReinforce,
   selectedSunIds,
 }: {
   conn: DbConnection;
@@ -662,6 +703,8 @@ export function SunRadialMenu({
   onClose: () => void;
   onGive: (sunIds: bigint[]) => void;
   onSelect: (sunId: bigint) => void;
+  /** See `PlanetRadialMenu`. */
+  onReinforce?: () => void;
   selectedSunIds: bigint[];
 }) {
   const t = useT();
@@ -684,6 +727,9 @@ export function SunRadialMenu({
             testId: "radial-give",
           },
         ]
+      : []),
+    ...(onReinforce
+      ? [{ icon: <Target size={18} />, label: t("radial.reinforce"), action: onReinforce, testId: "radial-reinforce" }]
       : []),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,

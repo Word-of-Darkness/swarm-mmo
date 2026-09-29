@@ -113,6 +113,7 @@ export default function InstallButton() {
             }}
             title={t("common.close")}
             aria-label={t("common.close")}
+            className="touch-hit"
           >
             <X size={16} />
           </button>

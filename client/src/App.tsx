@@ -40,7 +40,7 @@ const PlayerPanel = lazy(() => import("./PlayerPanel"));
 const ChatPanel = lazy(() => import("./ChatPanel"));
 const ClanPanel = lazy(() => import("./ClanPanel"));
 import { initPushIfEnabled } from "./pushNotifications";
-import { isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY, Z_NOTICE } from "./constants";
+import { belowTopBar, isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY, Z_NOTICE } from "./constants";
 import { cssVar } from "./palette";
 import { ToastHost } from "./toast";
 import { ShortcutsHost } from "./Shortcuts";
@@ -611,7 +611,9 @@ export default function App() {
           data-testid="check-blocked"
           style={{
             position: "absolute",
-            top: 0,
+            // Below the top bar and the notch, so the one message explaining why every
+            // action fails is not drawn under the bar's buttons.
+            top: belowTopBar(8),
             left: "50%",
             transform: "translateX(-50%)",
             zIndex: Z_NOTICE,

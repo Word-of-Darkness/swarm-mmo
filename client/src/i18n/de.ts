@@ -319,8 +319,7 @@ export const de: Catalog = {
   "tips.pan.body":
     "WASD oder die Pfeiltasten verschieben die Ansicht. Scrollen zoomt, ebenso + und -. Während eines Startziehens verschiebt auch der Bildschirmrand die Ansicht.",
   "tips.touch.title": "Touch-Steuerung",
-  "tips.touch.body":
-    "Ein Finger zieht von einem Planeten los, um zu starten, oder über leeren Raum, um die Ansicht zu verschieben. Zwei Finger zoomen.",
+  "tips.touch.body": "Tippe auf einen Himmelskörper für sein Menü, und halte den Finger darauf für sein Menü oder die Karte des Besitzers, auch wenn etwas ausgewählt ist. Ziehe von deinem Planeten oder deiner Sonne auf ein Ziel und drücke dann Senden am Rad; vom Ring wegziehen nimmt eine Einstellung zurück. Mit einer Auswahl fügt Tippen auf eigene Körper sie hinzu oder entfernt sie. Rahmen und Rahmen+ ziehen eine Auswahl auf; mit zwei Fingern zoomst du.",
   "tips.install.title": "Als App installieren",
   "tips.install.body":
     "Der Installieren-Knopf in der oberen Leiste legt SWARM auf deinen Startbildschirm. Es öffnet im Vollbild, ohne Browserleisten.",
@@ -959,6 +958,28 @@ export const de: Catalog = {
 
   // ── Namen der Kosmetik ────────────────────────────────────────────────────────────
   "skins.none": "Keiner",
+
+  // ── Angriffsrad ───────────────────────────────────────────────────────────────────
+  "radial.send": "Senden",
+  "radial.clearAutoTitle": "Automatisierung entfernen",
+  "radial.clearAutoDetail": "Die Quellen senden nicht mehr von selbst an dieses Ziel. Über das Rad lässt es sich wieder setzen.",
+
+  // ── Touch-Gesten ──────────────────────────────────────────────────────────────────
+  "drop.cometFromSun": "Sonnenschwärme erreichen keinen Kometen. Sende von einem Planeten.",
+  "drop.blackHoleFromPlanet": "Planeten erreichen kein Schwarzes Loch. Sende von einer Sonne.",
+  "drop.baseFromSun": "Sonnenschwärme erreichen keine Basis. Sende von einem Planeten.",
+  "drop.planetFromSun": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",
+  "toast.zoomInToLaunch": "Zoome hinein, um zu starten. So weit herausgezoomt verschiebt Ziehen die Karte.",
+  "radial.reinforce": "Verstärken",
+  "canvas.tapToEditSelection": "ziehen zum Senden, eigene antippen zum Hinzufügen oder Entfernen",
+
+  // ── Gründe für Touch ──────────────────────────────────────────────────────────────
+  "select.allMaxed": "Alle ausgewählten Planeten sind auf der Höchststufe, es gibt nichts zu automatisieren.",
+  "select.noAutoToClear": "Kein ausgewählter Körper hat eine Automatisierung zum Entfernen.",
+  "logs.showOnMap": "Auf der Karte zeigen",
+
+  // ── Gründe am Rad ─────────────────────────────────────────────────────────────────
+  "radial.autoUnreachable": "Noch keine Automatisierung zu diesem Ziel: Seine Galaxie ist noch in ihrer Schutzfrist.",
 };
 
 /** Das Substantiv, das die Zusammenfassung der Kommandozentrale zählt. */

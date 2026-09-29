@@ -6,6 +6,7 @@ import { CheckCircle2, ChevronDown, ChevronUp, Circle } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
+import { pressable } from "./PanelUI";
 import {
   CYAN,
   QUEST_CONQUER_PLANET,
@@ -94,13 +95,21 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
         maxWidth: "min(280px, calc(100vw - 108px))",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+      {/* The whole heading is the toggle, not only the chevron: 28 px is too small a
+          target for a thumb, and the word is where a player taps anyway. */}
+      <div
+        {...pressable(toggle, { expanded: !collapsed })}
+        aria-label={collapsed ? t("quest.show") : t("quest.hide")}
+        title={collapsed ? t("quest.show") : t("quest.hide")}
+        className="touch-row"
+        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, cursor: "pointer" }}
+      >
         <span style={{ fontWeight: 600 }}>{t("quest.heading")}</span>
         <IconButton
           size={28}
+          tabIndex={-1}
+          aria-hidden
           icon={collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          title={collapsed ? t("quest.show") : t("quest.hide")}
-          onClick={toggle}
         />
       </div>
       {!collapsed && QUESTS.map((quest) => {

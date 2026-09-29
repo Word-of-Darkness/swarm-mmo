@@ -14,7 +14,7 @@ import {
 } from "./PanelUI";
 import { eligibleTips, firstTipIndex, setTipsEnabled, tipsEnabled } from "./tips";
 import { useInstallPrompt } from "./installPrompt";
-import { useViewport } from "./useViewport";
+import { isTouchDevice } from "./useViewport";
 import { openShortcuts } from "./Shortcuts";
 
 /**
@@ -36,7 +36,6 @@ import { openShortcuts } from "./Shortcuts";
  */
 export default function TipsPanel() {
   const t = useT();
-  const { phone } = useViewport();
   const { canInstall, needsIosInstructions } = useInstallPrompt();
 
   // Latched at mount, not read live. `tipsEnabled()` is also what the Account panel's
@@ -44,7 +43,8 @@ export default function TipsPanel() {
   // is reading would be a worse answer than one that takes effect on the next load.
   const [open, setOpen] = useState(() => tipsEnabled());
 
-  const tips = eligibleTips({ phone, canInstall: canInstall || needsIosInstructions });
+  const touch = isTouchDevice();
+  const tips = eligibleTips({ touch, canInstall: canInstall || needsIosInstructions });
   const [index, setIndex] = useState(() => firstTipIndex(tips.length));
 
   if (!open || tips.length === 0) return null;
@@ -97,7 +97,7 @@ export default function TipsPanel() {
           <X size={15} />
           {t("common.close")}
         </button>
-        {/* Disabled at one eligible tip, which a phone with no install route reaches. */}
+        {/* Disabled at one eligible tip, which a touchscreen with no install route reaches. */}
         <button
           onClick={() => setIndex((i) => (i + 1) % tips.length)}
           disabled={tips.length < 2}
@@ -112,7 +112,7 @@ export default function TipsPanel() {
       <div style={{ display: "flex", justifyContent: "center", gap: 16 }}>
         {/* The tips come one at a time and can be switched off; this is the list that
             stays reachable either way. A touchscreen has no keys to list. */}
-        {!phone && (
+        {!touch && (
           <button
             onClick={() => { dismiss(); openShortcuts(); }}
             data-testid="tips-shortcuts"

@@ -114,7 +114,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Einnahme</h2>
 <p>Deine Sonden kämpfen bei der Ankunft gegen die Verteidiger. Bleiben dir am Ende mehr Sonden, gehört der Planet dir. Gleichstand geht an den Verteidiger, für eine Einnahme braucht es also die Garnison plus eins. Sonden auf eigene Planeten oder die eines Verbündeten <b>verstärken</b> diese stattdessen.</p>
 <p>Zu schlagen ist die Garnison bei der <b>Ankunft</b>, nicht die, die beim Start auf dem Planeten steht. Ein Verteidiger auf Stufe ${b.maxPlanetLevel} legt die ganze Flugzeit über ${b.maxPlanetOutput} Sonden pro Minute nach, und <a href="/de/wiki/energy-and-tech">Verteidigung</a> kann eine Garnison bis zum Doppelten zählen lassen.</p>
-<p>Das Senderad rechnet das für dich aus. Ziehst du von einem einzelnen Planeten, markiert es genau die Menge, die das Ziel <b>einnimmt</b>, Wachstum, Verteidigung und deinen eigenen Angriff eingerechnet. Lass auf der Marke los, und genau so viele Sonden fliegen, oder halte beim Ziehen <b>C</b>, dann fliegt dieselbe Menge, ohne dass sich das Rad öffnet. Bei einem eigenen Planeten oder dem eines Verbündeten gibt es nichts einzunehmen; dieselbe Marke und dieselbe Taste schicken dann stattdessen genau das, was er für die nächste Stufe braucht.</p>
+<p>Das Senderad rechnet das für dich aus. Ziehst du von einem einzelnen Planeten auf das Ziel und lässt los, öffnet sich das Rad schon auf die Menge ausgerichtet, die das Ziel <b>einnimmt</b>, Wachstum, Verteidigung und deinen eigenen Angriff eingerechnet; eine Einnahme ist also Ziehen auf das Ziel, dann <b>Senden</b>. Ziehen am Ring richtet nur neu aus; es fliegt nichts los, bis du Senden drückst, in der Lücke unter dem Ring. Halte stattdessen beim Ziehen <b>C</b>, um dieselbe Menge sofort loszuschicken, ohne dass sich das Rad öffnet. Bei einem eigenen Planeten oder dem eines Verbündeten gibt es nichts einzunehmen, das Rad öffnet also auf dieselbe Art Marke, und C schickt auf dieselbe Weise stattdessen genau das, was er für die nächste Stufe braucht.</p>
 <p>Die Marke gilt nur für eine einzelne Quelle. Mehrere Schwärme kommen als getrennte Gefechte an, und <a href="/de/wiki/energy-and-tech">Zähigkeit</a> gibt dem Verteidiger nach jedem einen Teil seiner Verluste zurück, ein Gruppenangriff hat also keine einzelne Zahl zum Anpeilen.</p>
 <p>Eine Ankunft blitzt als Druckwelle in der Farbe des Angreifers auf, sodass auch eine Landung sichtbar ist, auf die du nicht geachtet hast.</p>
 <h2>Die Geschwindigkeit hängt vom Startort ab</h2>
@@ -363,13 +363,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Automatiken laufen auf dem Server, sie arbeiten also weiter, während das Spiel geschlossen ist.</p>
 <p>Eine gespeicherte Abfrage der <a href="/de/wiki/command-center">Kommandozentrale</a> kann auch von selbst nach Zeitplan laufen.</p>
 <h2>Angriffsautomatik</h2>
-<p>Ein Planet schickt seinen Vorrat immer dann an ein Ziel, wenn er eine Schwelle deiner Wahl erreicht, irgendwo zwischen <b>${b.thresholdMin} und ${b.thresholdMax} Sonden</b>. Die Untergrenze, die du setzen kannst, steigt mit der Stufe des Planeten selbst, bis zu <b>${b.thresholdMinAtMaxLevel}</b> bei Stufe ${b.maxPlanetLevel}. Richte sie ein, indem du beim Ziehen die LEERTASTE hältst, oder über das Radialmenü: <b>Auto</b> umschalten, dann am Rad die Schwelle wählen.</p>
+<p>Ein Planet schickt seinen Vorrat immer dann an ein Ziel, wenn er eine Schwelle deiner Wahl erreicht, irgendwo zwischen <b>${b.thresholdMin} und ${b.thresholdMax} Sonden</b>. Die Untergrenze, die du setzen kannst, steigt mit der Stufe des Planeten selbst, bis zu <b>${b.thresholdMinAtMaxLevel}</b> bei Stufe ${b.maxPlanetLevel}. Richte sie ein, indem du beim Ziehen die LEERTASTE hältst, oder über das Radialmenü: Drück <b>Auto</b>, dann wird der Senden-Knopf des Rads zu <b>Setzen</b>. Zieh am Ring, um die Schwelle anzupeilen, und drück dann Setzen, um sie zu übernehmen, auch die Schwelle, mit der das Rad startet.</p>
 <p>Auf eine Sonne gerichtet werden die Sonden bei der Ankunft zu Supersonden wie bei jedem anderen Versand. Über eine Galaxiengrenze zahlt die Weiterleitung bei jedem Feuern den Zoll, was ihre Untergrenze direkt nachdem die Grenze öffnet auf bis zu <b>${b.thresholdMinFirstDayOpen}</b> hebt.</p>
 <p>Ein <a href="/de/wiki/meteorites">Meteorit</a> kann kein Automatikziel sein, weil er innerhalb der Stunde verfällt.</p>
 <p>Eine <a href="/de/wiki/bases">Basis</a> hat keine eigene Automatik, ist aber ein gültiges Weiterleitungsziel, so hältst du sie versorgt.</p>
+<p>Eine Automatik auszuschalten fragt zuerst nach einer Bestätigung, ob über den <b>Auto</b>-Knopf des Rads an einem Ziel, das schon eine hat, oder über <b>AutoAus</b> in der Auswahlleiste.</p>
 <h2>Sonnenautomatik</h2>
 <p>Eine Sonne leitet ihre Garnison weiter, sobald sie eine Schwelle deiner Wahl erreicht, an eine andere Sonne oder an ein Schwarzes Loch. Auf eine Sonne gerichtet reicht das Rad von <b>${b.sunRelayThresholdMin} bis ${b.thresholdMax} Supersonden</b>. Am unteren Ende leitet die Sonne weiter, sobald sie überhaupt welche hat; so hältst du Nachschub in Richtung Front in Bewegung. Weiter oben sammelt sie die Garnison und schickt sie auf einmal los. Auf ein Schwarzes Loch gerichtet beginnt das Rad stattdessen bei ${b.thresholdMin}, weil Supersonden bei der Ankunft zu Megasonden werden.</p>
-<p>Hältst du beim Ziehen von einer Sonne die LEERTASTE, setzt du sie auf die niedrigste Schwelle, die möglich ist. Über <b>Auto</b> am Rad wählst du eine höhere.</p>
+<p>Hältst du beim Ziehen von einer Sonne die LEERTASTE, setzt du sie auf die niedrigste Schwelle, die möglich ist. Über <b>Auto</b> und <b>Setzen</b> am Rad wählst du eine höhere.</p>
 <p>Eine Weiterleitung kann nicht schneller als <b>${b.automationMinFireIntervalSeconds} Sekunden</b> nach dem letzten Feuern erneut feuern.</p>
 <h2>Upgrade-Automatik</h2>
 <p>Ein Planet wertet sich selbst auf, sobald er genug Sonden hat, dein Reich wächst also weiter, während du weg bist. Auf einem Meteoriten lässt sie sich nicht setzen, der nie aufgewertet werden kann. Ein Planet mit Auto lässt sich mit gehaltenem <b>C</b> in einem Zug auf die nächste Stufe auffüllen, das Upgrade feuert dann bei der Ankunft, statt zu warten, bis der Planet den Rest selbst produziert.</p>
@@ -399,8 +400,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <table>
 <thead><tr><th>Eingabe</th><th>Aktion</th></tr></thead>
 <tbody>
-<tr><td>Planet ziehen</td><td>Schwarm starten</td></tr>
-<tr><td>Senderad</td><td>Rastet bei 25%, 50%, 75%, 100% ein, von einem einzelnen Planeten auch bei der Menge, die <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten bei der Menge für dessen nächste Stufe</td></tr>
+<tr><td>Planet ziehen</td><td>Loslassen auf einem Ziel öffnet das <a href="/de/wiki/attacking">Senderad</a> darauf</td></tr>
+<tr><td>Senderad</td><td>Ziehen am Ring richtet nur aus; rastet bei 25%, 50%, 75%, 100% ein, und von einem einzelnen Planeten bei der Menge, die <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten bei der Menge für dessen nächste Stufe. Loslassen ausserhalb des Rings setzt die Ausrichtung zurück</td></tr>
 <tr><td>Planet &rarr; Sonne ziehen</td><td>Sonne angreifen (${b.superProbeCost} Sonden = 1 Supersonde)</td></tr>
 <tr><td>Planet &rarr; leere Zelle ziehen</td><td><a href="/de/wiki/bases">Basis</a> errichten</td></tr>
 <tr><td>1-9 halten + ziehen</td><td>Schnellsenden 10%-90%</td></tr>
@@ -410,6 +411,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Am Senderad: 1-9, 0</td><td>10%-90% schicken, oder alles</td></tr>
 <tr><td>Am Senderad: C</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe</td></tr>
 <tr><td>Am Senderad: Enter</td><td>Die eingestellte Menge schicken</td></tr>
+<tr><td>Am Senderad: Senden-Knopf</td><td>Die angepeilte Menge starten, in der Lücke unter dem Ring</td></tr>
+<tr><td>Am Senderad: Auto-Knopf</td><td>Das Rad auf Angriffsautomatik umschalten; sein Senden-Knopf wird zu <b>Setzen</b></td></tr>
+<tr><td>Am Senderad: Setzen-Knopf</td><td>Die angepeilte Schwelle als Automatik übernehmen, auch die Schwelle, mit der das Rad geöffnet hat</td></tr>
 <tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
 <tr><td>Eigene Basis anklicken</td><td>Basismenü (Aufwerten / Wählen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet, Sonne oder Schwarzes Loch zur Auswahl hinzufügen</td></tr>
@@ -431,24 +435,33 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 
 <h2>Touch</h2>
 <p>Jede Aktion ist mit dem Finger erreichbar. Die Modifikatortasten nicht, also trägt das
-Senderad, was sie tun: von deinem Planeten auf das Ziel ziehen und ohne Modifikator loslassen,
-dann öffnet sich das Rad mit dem Prozentbogen, einer Marke <b>Nimmt es ein</b> und einem Knopf
-<b>Auto</b>.</p>
+Senderad, was sie tun: von deinem Planeten auf das Ziel ziehen und loslassen, dann öffnet sich
+das Rad über dem Ziel, mit dem Prozentbogen, einer Marke
+<b>Nimmt es ein</b> und einem Knopf <b>Auto</b>. Ziehen am Ring richtet nur aus; drück
+<b>Senden</b>, in der Lücke unter dem Ring, um zu starten.</p>
 <table>
 <thead><tr><th>Geste</th><th>Aktion</th></tr></thead>
 <tbody>
-<tr><td>Körper antippen</td><td>Dessen Menü, oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
-<tr><td>Ziel gedrückt halten</td><td>Zeigt bei aktiver Auswahl schon vor dem Loslassen, welche deiner Körper feuern würden und wie viel ankäme</td></tr>
-<tr><td>Von eigenem Planeten ziehen</td><td>Schwarm starten; auf dem Ziel loslassen öffnet das Rad</td></tr>
+<tr><td>Körper antippen</td><td>Eigener: dessen Menü. Fremder: die Spielerkarte des Besitzers</td></tr>
+<tr><td>Einen eigenen Körper antippen, bei aktiver Auswahl derselben Art</td><td>Nimmt ihn in die Auswahl auf, oder entfernt ihn, wenn er schon drin ist (was Strg-Klick mit der Maus tut)</td></tr>
+<tr><td>Irgendetwas anderes antippen, bei aktiver Auswahl</td><td>Schickt die Auswahl dorthin</td></tr>
+<tr><td>Eigenen Planeten oder eigene Sonne antippen, zu weit herausgezoomt, um von dort zu starten</td><td>Zoomt darauf hinein, damit du starten kannst (ein Mausklick tut dasselbe)</td></tr>
+<tr><td>Einen Finger etwa eine halbe Sekunde auf einem Körper halten</td><td>Öffnet dessen Menü, wenn er dir gehört, sonst die Spielerkarte des Besitzers, auch bei aktiver Auswahl. Das Menü des eigenen Planeten oder der eigenen Sonne hat dann einen Knopf <b>Verstärken</b>, der die Auswahl dorthin schickt</td></tr>
+<tr><td>Vom eigenen Planeten oder von der eigenen Sonne ziehen</td><td>Schwarm starten; auf dem Ziel loslassen öffnet das Senderad, oder beim Ziehen von einem Planeten auf einer leeren Zelle loslassen, um eine <a href="/de/wiki/bases">Basis</a> zu errichten. Braucht genug Zoom; herausgezoomt schwenkt derselbe Zug stattdessen die Karte, mit einem Hinweis, näher heranzuzoomen</td></tr>
+<tr><td>Einen Zug abbrechen</td><td>Wieder auf dem Körper loslassen, von dem er gestartet ist; am Rad vom Ring wegziehen, oder <b>Abbrechen</b> drücken</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
-<tr><td>Zwei Finger spreizen</td><td>Zoomen, verankert zwischen den Fingern</td></tr>
-<tr><td>Zoom-Buttons</td><td>Rein- oder rauszoomen; gedrückt halten zoomt weiter</td></tr>
-<tr><td>Marke <b>Nimmt es ein</b> / <b>Stuft es auf</b></td><td>Genau so viel senden, wie das Ziel erobert, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe (was C halten tut)</td></tr>
-<tr><td>Knopf <b>Auto</b></td><td>Angriffsautomatik setzen, dann am Rad die Schwelle ziehen (was LEERTASTE halten tut)</td></tr>
+<tr><td>Zwei Finger spreizen</td><td>Zoomen, verankert zwischen den Fingern. Der danach verbleibende Finger schwenkt weiter</td></tr>
+<tr><td>Zoom-Buttons</td><td>Rein- oder rauszoomen; gedrückt halten zoomt weiter. Körper sind leichter zu treffen, je weiter du herausgezoomt bist</td></tr>
+<tr><td>Marke <b>Nimmt es ein</b> / <b>Stuft es auf</b> am Rad</td><td>Richtet den Versand auf genau die Menge aus, die das Ziel einnimmt, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe (was C halten tut); drück <b>Senden</b>, um zu starten</td></tr>
+<tr><td>Knopf <b>Auto</b> am Rad</td><td>Schaltet das Rad auf Angriffsautomatik um; sein Senden-Knopf wird zu <b>Setzen</b> (was LEERTASTE halten tut). Ein ausgegrautes Auto, am Rad oder als <b>AutoAus</b> in der Auswahlleiste, erklärt beim Antippen, warum es aus ist</td></tr>
 <tr><td>Rahmen-Knopf</td><td>Antippen schaltet weiter: aus, ersetzen, hinzufügen. <b>Hinzufügen</b> ist am Keyboard Shifts Aufgabe</td></tr>
-<tr><td>Obere Leiste</td><td>Scrollt seitwärts, wenn nicht alle Schaltflächen Platz haben</td></tr>
+<tr><td>Obere Leiste</td><td>Beginnt mit Fokus, Chat, Ereignisse, Clan und Rangliste; Spielanleitung, Installieren und Konto stehen an ihrem Ende, per Scrollen erreichbar</td></tr>
 </tbody>
 </table>
+<p>Beim Ziehen eines Starts wird die Anzeige über statt unter dem Finger gezeichnet, und die
+Karte schwenkt, wenn der Zug an den Bildschirmrand kommt, ausser über den Kartenknöpfen oder der
+Quest-Karte. Auf Android markiert eine kurze Vibration den Start eines Zugs, ein gültiges
+Absetzziel, das unter den Finger kommt, das Einrasten des Rads auf eine Marke, und einen Versand.</p>
 
 <h2>Panels</h2>
 <p>Seitliche Panels öffnen sich unterhalb der oberen Leiste, sodass deren Schaltflächen erreichbar bleiben, solange ein Panel offen ist, und ein weiteres Panel zu öffnen wechselt direkt dorthin. <b>Escape</b> schliesst das oberste Element: zuerst einen Dialog, dann ein Panel, dann ein offenes Menü; ist nichts offen, leert es die Auswahl, und ein erneutes Drücken schaltet danach die Rahmenauswahl aus.</p>
@@ -477,7 +490,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
       heading: "Ereignisse & Benachrichtigungen",
       lead: "Die Ereignisliste hält fest, was mit deinen Körpern passiert ist, und wovon du erfährst.",
       body: `
-<p>Das Glockensymbol in der oberen Leiste öffnet die <b>Ereignisse</b>. Sie listen Vorfälle an den Körpern in deinem Besitz, das Neueste zuerst, und tragen einen Punkt, solange darin etwas Ungelesenes steht. Deine letzten <b>${b.logsKept}</b> Einträge werden behalten. Ein Klick auf einen Eintrag schwenkt die Kamera zu dem Körper, um den es geht, ausgenommen ein Clan- oder Kommandozentrale-Eintrag, der keinen hat, zu dem sie springen könnte.</p>
+<p>Das Glockensymbol in der oberen Leiste öffnet die <b>Ereignisse</b>. Sie listen Vorfälle an den Körpern in deinem Besitz, das Neueste zuerst, und tragen einen Punkt, solange darin etwas Ungelesenes steht. Deine letzten <b>${b.logsKept}</b> Einträge werden behalten. Mit der Maus schwenkt ein Klick auf einen Eintrag die Kamera zu dem Körper, um den es geht, ausgenommen ein Clan- oder Kommandozentrale-Eintrag, der keinen hat, zu dem er springen könnte. Auf einem Touchscreen zeigt ein Eintrag bis zu drei Zeilen Detail und einen eigenen Knopf <b>Auf der Karte zeigen</b> für denselben Sprung; der Eintrag selbst tut beim Antippen nichts.</p>
 <h2>Abonnements</h2>
 <p>Der Abschnitt <b>Abonnements</b> oben in der Liste wählt, welche Vorfälle festgehalten werden, in fünf Gruppen:</p>
 <ul>
@@ -537,6 +550,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
       body: `
 <p>Die Kommandozentrale kostet <b>${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage</b>, oder <b>${b.commandCentreDayCredits} Credits für einen einzelnen Tag</b>, und braucht ein bestätigtes Konto. Öffne sie über das Schieberegler-Symbol in der oberen Leiste. Eine Verlängerung vor Ablauf legt die Tage des gewählten Plans auf die Restlaufzeit.</p>
 <p>Das Panel öffnet sich auch ohne Miete. Arten, Filter, Aktionen und die Trefferzahlen funktionieren alle, du kannst also zuerst eine Abfrage bauen und lesen, was sie täte. Anwenden ist der Teil, den die Miete freischaltet. Automatiken, die du damit eingerichtet hast, laufen nach Ablauf weiter.</p>
+<p>Das Panel zu schliessen behält die Abfrage, die du gerade baust, sie ist also noch da, wenn du es wieder öffnest, etwa nachdem du es geschlossen hast, um für <b>Kartenauswahl</b> einen Körper auf der Karte zu wählen.</p>
 
 <h2>Auswahl</h2>
 <p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b>, <b>Schwarze Löcher</b> oder <b>Basen</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher und Basen umfassen alle der Welt, auch neutrale und feindliche, das Panel dient also nebenbei dazu, die leere Basis eines Feindes oder ein nicht kollabiertes Schwarzes Loch zu finden.</p>

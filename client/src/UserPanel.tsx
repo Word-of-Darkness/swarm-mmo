@@ -17,6 +17,7 @@ import {
   TEXT_STRONG,
   TONE_DANGER,
   textButtonStyle,
+  canHover,
 } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
@@ -104,10 +105,12 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
     textAlign: "center",
     marginTop: 4,
   };
-  const textButtonHover = {
-    onMouseOver: (e: React.MouseEvent<HTMLButtonElement>) => (e.currentTarget.style.color = TONE_DANGER),
-    onMouseOut: (e: React.MouseEvent<HTMLButtonElement>) => (e.currentTarget.style.color = TEXT_FAINT),
-  };
+  const textButtonHover = canHover()
+    ? {
+        onMouseOver: (e: React.MouseEvent<HTMLButtonElement>) => (e.currentTarget.style.color = TONE_DANGER),
+        onMouseOut: (e: React.MouseEvent<HTMLButtonElement>) => (e.currentTarget.style.color = TEXT_FAINT),
+      }
+    : {};
 
   return (
     <SidePanel title={t("panel.account")} open={open} onClose={onClose}>
@@ -133,6 +136,14 @@ export default function UserPanel({ conn, myIdentity, open, onClose, onRestart }
             style={{ ...panelButtonStyle({ size: "lg" }), flexShrink: 0 }}
           >
             {sending ? t("common.saving") : t("common.ok")}
+          </button>
+          {/* Escape cancels on a keyboard; this is the same for a finger. */}
+          <button
+            onClick={() => { setEditingName(false); setNameError(""); }}
+            disabled={sending}
+            style={{ ...panelButtonStyle({ size: "lg", tone: "neutral" }), flexShrink: 0 }}
+          >
+            {t("common.cancel")}
           </button>
         </div>
       ) : (

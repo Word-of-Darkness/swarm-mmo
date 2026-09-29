@@ -250,6 +250,7 @@ export default function ClanPanel({ conn, myIdentity, open, onClose, onViewPlaye
                 return (
                   <div
                     key={m.memberId}
+                    className="touch-row"
                     style={{
                       display: "flex",
                       alignItems: "center",

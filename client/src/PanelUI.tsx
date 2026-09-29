@@ -178,6 +178,15 @@ export function PanelBox({ style, ...rest }: React.HTMLAttributes<HTMLDivElement
 }
 
 /**
+ * Whether the primary pointer can hover. Hover colour changes are gated on it: a tap on a
+ * touchscreen fires a compatibility mouseover and no mouseout, so the colour stuck on
+ * whatever was last tapped.
+ */
+export function canHover(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches;
+}
+
+/**
  * Props that make a clickable `div` row behave like a button for the keyboard: a tab
  * stop, a role, and Enter or Space to activate. For rows that cannot be a `<button>`
  * because they hold one (a log group header holds its switch). Pass `checked` for a row
@@ -296,6 +305,9 @@ export function MeterBar({
   );
 }
 
+/** The modal card's own background, repeated where something has to cover its content. */
+const MODAL_CARD_BG = "rgba(12, 12, 24, 0.99)";
+
 /**
  * The dimmed backdrop and bordered card shared by every full-screen modal
  * (ConfirmDialog, TipsPanel): clicking the backdrop or pressing Escape calls
@@ -335,14 +347,22 @@ export function ModalOverlay({
         alignItems: "center",
         justifyContent: "center",
         fontFamily: FONT_FAMILY,
+        // Clear of the notch and the home indicator, so the card never sits under either.
+        padding:
+          "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)",
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
+        data-modal-card
         style={{
           width,
           maxWidth: "90vw",
-          background: "rgba(12, 12, 24, 0.99)",
+          // A long card (nine clanmates to give to, a phone in landscape) scrolls inside
+          // itself instead of running off the screen with its footer out of reach.
+          maxHeight: "calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))",
+          overflowY: "auto",
+          background: MODAL_CARD_BG,
           border: `1px solid ${CYAN}`,
           borderRadius: 10,
           padding: 20,
@@ -389,8 +409,18 @@ export function ModalTitle({ children }: { children: React.ReactNode }) {
   return <div style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 700 }}>{children}</div>;
 }
 
-/** Wraps a modal's footer buttons (Cancel/Confirm, Close/Next). */
-export const modalActionsRowStyle: React.CSSProperties = { display: "flex", gap: 8, marginTop: 4 };
+/** Wraps a modal's footer buttons (Cancel/Confirm, Close/Next). Sticky at the bottom of the
+ *  card, so a card that scrolls keeps its way out on screen. */
+export const modalActionsRowStyle: React.CSSProperties = {
+  display: "flex",
+  gap: 8,
+  marginTop: 4,
+  position: "sticky",
+  bottom: -20,
+  paddingBottom: 20,
+  marginBottom: -20,
+  background: MODAL_CARD_BG,
+};
 
 /** A footer button's layout: half the row wide, icon and label centered beside it. */
 const MODAL_BUTTON_LAYOUT: React.CSSProperties = {

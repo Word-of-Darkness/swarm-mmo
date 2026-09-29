@@ -117,7 +117,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Capture</h2>
 <p>Vos sondes affrontent les défenseurs à l'arrivée. Si vous terminez avec plus de sondes que le défenseur, la planète est à vous. L'égalité revient au défenseur, donc prendre une planète demande la garnison plus une. Les sondes envoyées vers vos propres planètes, ou celles d'un allié, les <b>renforcent</b> à la place.</p>
 <p>Ce qu'il faut battre, c'est la garnison <b>à l'arrivée</b>, pas celle affichée sur la planète au moment du lancement. Un défenseur de niveau ${b.maxPlanetLevel} ajoute ${b.maxPlanetOutput} sondes par minute pendant tout le temps où votre essaim est en vol, et <a href="/fr/wiki/energy-and-tech">Défense</a> peut faire compter une garnison jusqu'au double.</p>
-<p>Le cadran d'envoi fait ce calcul pour vous. Faites glisser depuis une seule planète et il marque l'envoi exact qui <b>prend la cible</b>, croissance, Défense et votre propre Assaut compris. Relâchez sur la marque pour envoyer exactement cette quantité, ou maintenez <b>C</b> pendant le glissement pour envoyer la même quantité sans ouvrir le cadran. Sur une planète qui vous appartient, ou à un allié, il n'y a rien à capturer, donc la même marque et la même touche envoient exactement ce qu'il faut pour son prochain niveau.</p>
+<p>Le cadran d'envoi fait ce calcul pour vous. Faites glisser depuis une seule planète jusqu'à la cible et relâchez : le cadran s'ouvre déjà visé sur l'envoi exact qui <b>la conquiert</b>, croissance, Défense et votre propre Assaut compris, donc prendre une planète se résume à glisser jusqu'à la cible, puis <b>Envoyer</b>. Faire glisser sur l'anneau ne fait que réviser la visée ; rien ne part avant d'appuyer sur Envoyer, dans l'espace sous l'anneau. Maintenez <b>C</b> pendant le glissement pour envoyer la même quantité tout de suite, sans ouvrir le cadran. Sur une planète qui vous appartient, ou à un allié, il n'y a rien à capturer, donc le cadran s'ouvre sur le même genre de marque, et C envoie de la même façon, pour exactement ce qu'il faut à son prochain niveau.</p>
 <p>La marque n'est dessinée que pour une seule source. Plusieurs essaims arrivent comme des batailles distinctes, et <a href="/fr/wiki/energy-and-tech">Endurance</a> rend au défenseur une partie de ses pertes après chacune, donc une attaque groupée n'a pas de chiffre unique à viser.</p>
 <p>Une arrivée clignote comme une onde de choc dans la couleur de l'attaquant, donc un atterrissage que vous ne surveilliez pas reste visible sur la carte.</p>
 <h2>La vitesse dépend d'où vous lancez</h2>
@@ -366,13 +366,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Les automatisations tournent sur le serveur, donc elles continuent de fonctionner même quand le jeu est fermé.</p>
 <p>Une requête <a href="/fr/wiki/command-center">Centre de commandement</a> enregistrée peut aussi s'exécuter seule selon un planning.</p>
 <h2>Automatisation d'attaque</h2>
-<p>Une planète continue d'envoyer son stock vers une cible chaque fois qu'il atteint un seuil que vous choisissez, entre <b>${b.thresholdMin} et ${b.thresholdMax} sondes</b>. Le seuil minimum que vous pouvez régler augmente avec le niveau de la planète elle-même, jusqu'à <b>${b.thresholdMinAtMaxLevel}</b> au niveau ${b.maxPlanetLevel}. Réglez-la en maintenant ESPACE pendant le glissement, ou depuis le menu radial : activez <b>Auto</b>, puis faites glisser le cadran pour choisir le seuil.</p>
+<p>Une planète continue d'envoyer son stock vers une cible chaque fois qu'il atteint un seuil que vous choisissez, entre <b>${b.thresholdMin} et ${b.thresholdMax} sondes</b>. Le seuil minimum que vous pouvez régler augmente avec le niveau de la planète elle-même, jusqu'à <b>${b.thresholdMinAtMaxLevel}</b> au niveau ${b.maxPlanetLevel}. Réglez-la en maintenant ESPACE pendant le glissement, ou depuis le menu radial : appuyez sur <b>Auto</b> et le bouton d'envoi du cadran devient <b>Définir</b>. Faites glisser l'anneau pour viser le seuil, puis appuyez sur Définir pour l'appliquer, y compris le seuil sur lequel le cadran s'ouvre par défaut.</p>
 <p>Pointée vers un soleil, les sondes se convertissent en supersondes à l'arrivée comme n'importe quel envoi. Pointée au-delà d'une frontière de galaxie, le relais paie le péage à chaque déclenchement, ce qui relève son plancher jusqu'à <b>${b.thresholdMinFirstDayOpen}</b> juste après l'ouverture de la frontière.</p>
 <p>Un <a href="/fr/wiki/meteorites">météorite</a> ne peut pas être la cible d'une automatisation, puisqu'il expire en moins d'une heure.</p>
 <p>Une <a href="/fr/wiki/bases">base</a> ne dispose d'aucune automatisation propre, mais c'est une cible de relais valide : c'est ainsi que vous la maintenez ravitaillée.</p>
+<p>Désactiver une automatisation demande une confirmation, que ce soit depuis le bouton <b>Auto</b> du cadran sur une cible qui en a déjà une, ou depuis le <b>SansAuto</b> de la barre de sélection.</p>
 <h2>Automatisation solaire</h2>
 <p>Un soleil transfère sa garnison dès qu'elle atteint un seuil que vous choisissez, vers un autre soleil ou vers un trou noir. Pointé vers un soleil, le cadran va de <b>${b.sunRelayThresholdMin} à ${b.thresholdMax} supersondes</b>. Au bas du cadran, le soleil transfère dès qu'il en a, ce qui permet de garder des renforts en mouvement vers un front ; plus haut, il accumule la garnison et l'envoie d'un seul coup. Pointé vers un trou noir, le cadran part plutôt de ${b.thresholdMin}, car les supersondes se convertissent en mégasondes à l'arrivée.</p>
-<p>Maintenir ESPACE en faisant glisser depuis un soleil règle le seuil le plus bas qu'il puisse prendre. Utilisez l'<b>Auto</b> du cadran pour en choisir un plus élevé.</p>
+<p>Maintenir ESPACE en faisant glisser depuis un soleil règle le seuil le plus bas qu'il puisse prendre. Utilisez l'<b>Auto</b> et le <b>Définir</b> du cadran pour en choisir un plus élevé.</p>
 <p>Un relais ne peut pas se déclencher à nouveau moins de <b>${b.automationMinFireIntervalSeconds} secondes</b> après son dernier déclenchement.</p>
 <h2>Automatisation d'amélioration</h2>
 <p>Une planète s'améliore d'elle-même dès qu'elle a assez de sondes, donc votre empire continue de grandir en votre absence. Elle ne peut pas être réglée sur un météorite, qui ne peut jamais être amélioré. Une planète en Auto peut être complétée jusqu'à son prochain niveau en un seul glissement en maintenant <b>C</b>, et l'amélioration se déclenche à l'arrivée plutôt que d'attendre que la planète produise le reste.</p>
@@ -402,8 +403,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <table>
 <thead><tr><th>Entrée</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>Glisser une planète</td><td>Lancer un essaim</td></tr>
-<tr><td>Cadran d'envoi</td><td>Se cale sur 25%, 50%, 75%, 100%, et depuis une seule planète, sur l'envoi qui <a href="/fr/wiki/attacking">prend la cible</a>, ou sur une planète qui vous appartient, sur l'envoi pour son prochain niveau</td></tr>
+<tr><td>Glisser une planète</td><td>Relâchez sur une cible pour ouvrir le <a href="/fr/wiki/attacking">cadran d'envoi</a> sur elle</td></tr>
+<tr><td>Cadran d'envoi</td><td>Faire glisser sur l'anneau ne fait que viser ; se cale sur 25%, 50%, 75%, 100%, et depuis une seule planète, sur l'envoi qui <a href="/fr/wiki/attacking">la conquiert</a>, ou sur une planète qui vous appartient, sur l'envoi pour son prochain niveau. Relâcher hors de l'anneau remet la visée où elle était</td></tr>
 <tr><td>Glisser planète &rarr; soleil</td><td>Attaquer un soleil (${b.superProbeCost} sondes = 1 supersonde)</td></tr>
 <tr><td>Glisser planète &rarr; case vide</td><td>Ériger une <a href="/fr/wiki/bases">base</a></td></tr>
 <tr><td>Maintenir 1-9 + glisser</td><td>Envoi rapide de 10% à 90%</td></tr>
@@ -413,6 +414,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Sur le cadran : 1-9, 0</td><td>Envoyer 10% à 90%, ou tout</td></tr>
 <tr><td>Sur le cadran : C</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, ou sur une planète qui vous appartient, juste assez pour son prochain niveau</td></tr>
 <tr><td>Sur le cadran : Entrée</td><td>Envoyer la quantité réglée sur le cadran</td></tr>
+<tr><td>Sur le cadran : bouton Envoyer</td><td>Lance la quantité visée, dans l'espace sous l'anneau</td></tr>
+<tr><td>Sur le cadran : bouton Auto</td><td>Bascule le cadran vers le réglage de l'automatisation d'attaque ; son bouton d'envoi devient <b>Définir</b></td></tr>
+<tr><td>Sur le cadran : bouton Définir</td><td>Applique le seuil visé comme automatisation, y compris le seuil sur lequel le cadran s'est ouvert</td></tr>
 <tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
 <tr><td>Cliquer sur sa propre base</td><td>Menu de base (améliorer / sélectionner)</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète, le soleil ou le trou noir à la sélection</td></tr>
@@ -435,23 +439,33 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Tactile</h2>
 <p>Toutes les actions sont accessibles au doigt. Les touches modificatrices ne le sont pas, donc
 le cadran d'envoi porte ce qu'elles font : faites glisser depuis votre planète jusqu'à la cible
-et relâchez sans modificateur, et le cadran s'ouvre avec l'arc de pourcentage, une marque
-<b>prend la cible</b> et un bouton <b>Auto</b>.</p>
+et relâchez, et le cadran s'ouvre sur la cible, avec l'arc de pourcentage, une
+marque <b>la conquiert</b> et un bouton <b>Auto</b>. Faire glisser sur l'anneau ne fait que
+viser ; appuyez sur <b>Envoyer</b>, dans l'espace sous l'anneau, pour le lancer.</p>
 <table>
 <thead><tr><th>Geste</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>Toucher un corps</td><td>Son menu, ou la cible d'un envoi groupé si une sélection est active</td></tr>
-<tr><td>Maintenir une cible</td><td>Avec une sélection active, montre avant de relâcher lesquels de vos corps tireraient et combien arriverait</td></tr>
-<tr><td>Glisser depuis sa planète</td><td>Lancer un essaim ; relâchez sur la cible pour ouvrir le cadran</td></tr>
+<tr><td>Toucher un corps</td><td>Le vôtre : son menu. Celui de quelqu'un d'autre : la fiche de son propriétaire</td></tr>
+<tr><td>Toucher un de vos corps, avec une sélection du même genre active</td><td>L'ajoute à la sélection, ou l'en retire s'il y est déjà (ce que fait Ctrl-clic à la souris)</td></tr>
+<tr><td>Toucher autre chose, avec une sélection active</td><td>Envoie la sélection à cet endroit</td></tr>
+<tr><td>Toucher votre propre planète ou soleil, trop dézoomé pour lancer depuis lui</td><td>Zoome dessus pour permettre le lancement (un clic de souris fait la même chose)</td></tr>
+<tr><td>Maintenir un doigt sur un corps, environ une demi-seconde</td><td>Ouvre son menu si c'est le vôtre, ou la fiche de son propriétaire sinon, même avec une sélection active. Le menu de votre propre planète ou soleil a alors un bouton <b>Renforcer</b> qui lui envoie la sélection</td></tr>
+<tr><td>Glisser depuis votre propre planète ou soleil</td><td>Lance un essaim ; relâchez sur la cible pour ouvrir le cadran d'envoi, ou relâchez un glissement de planète sur une case vide pour <a href="/fr/wiki/bases">ériger une base</a>. Ne fonctionne qu'assez zoomé ; dézoomé, le même glissement déplace la carte à la place, avec un avis pour zoomer</td></tr>
+<tr><td>Annuler un glissement</td><td>Relâchez-le sur le corps d'où il est parti ; sur le cadran, faites-le glisser hors de l'anneau, ou appuyez sur <b>Annuler</b></td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
-<tr><td>Pincer</td><td>Zoomer, ancré entre les doigts</td></tr>
-<tr><td>Boutons de zoom</td><td>Zoomer ou dézoomer ; maintenir pour continuer</td></tr>
-<tr><td>Marque <b>prend la cible</b> / <b>la fait monter</b> du cadran</td><td>Envoyer juste assez pour prendre la cible, ou sur une planète qui vous appartient, juste assez pour son prochain niveau (ce que fait maintenir C)</td></tr>
-<tr><td>Bouton <b>Auto</b> du cadran</td><td>Régler l'automatisation d'attaque, puis glisser le cadran pour le seuil (ce que fait maintenir ESPACE)</td></tr>
+<tr><td>Pincer</td><td>Zoomer, ancré entre les doigts. Le doigt laissé sur l'écran ensuite continue de déplacer la caméra</td></tr>
+<tr><td>Boutons de zoom</td><td>Zoomer ou dézoomer ; maintenir pour continuer. Les corps sont plus faciles à toucher plus vous êtes dézoomé</td></tr>
+<tr><td>Marque <b>la conquiert</b> / <b>la fait monter</b> du cadran</td><td>Vise l'envoi sur exactement ce qu'il faut pour prendre la cible, ou sur une planète qui vous appartient, exactement ce qu'il faut pour son prochain niveau (ce que fait maintenir C) ; appuyez sur <b>Envoyer</b> pour le lancer</td></tr>
+<tr><td>Bouton <b>Auto</b> du cadran</td><td>Bascule le cadran vers le réglage de l'automatisation d'attaque ; son bouton d'envoi devient <b>Définir</b> (ce que fait maintenir ESPACE). Un Auto grisé, sur le cadran ou dans le <b>SansAuto</b> de la barre de sélection, en explique la raison une fois touché</td></tr>
 <tr><td>Bouton Cadre</td><td>Toucher pour faire défiler désactivé, remplacer, ajouter. <b>Ajouter</b> est le rôle de Maj sur un clavier</td></tr>
-<tr><td>Barre du haut</td><td>Défile latéralement quand tous les boutons ne tiennent pas</td></tr>
+<tr><td>Barre du haut</td><td>Commence par Focus, Chat, Logs, Clan et Classement ; Aide, Installer et Compte se trouvent à son autre extrémité, atteinte en la faisant défiler</td></tr>
 </tbody>
 </table>
+<p>Pendant que vous faites glisser un lancement, l'affichage se dessine au-dessus de votre doigt
+plutôt qu'en dessous, et la carte défile si le glissement approche du bord de l'écran, sauf
+au-dessus des boutons de carte ou de la carte de quête. Sur Android, une courte vibration marque
+le début d'un glissement, l'arrivée d'une cible valide sous votre doigt, le verrouillage du
+cadran sur une marque, et un envoi.</p>
 
 <h2>Panneaux</h2>
 <p>Les panneaux latéraux s'ouvrent maintenant sous la barre du haut, dont les boutons restent donc accessibles pendant qu'un panneau est ouvert, et ouvrir un autre panneau bascule directement dessus. <b>Échap</b> ferme ce qui est au premier plan : d'abord un dialogue, puis un panneau latéral, puis un menu radial ouvert ; si rien n'est ouvert, elle vide la sélection, et l'appuyer à nouveau après ça désactive la sélection au cadre.</p>
@@ -480,7 +494,7 @@ depuis le menu Partager.</p>
       heading: "Journal et notifications",
       lead: "Le panneau Journal enregistre ce qui est arrivé aux corps que vous possédez, et ce qui vous est signalé.",
       body: `
-<p>L'icône de cloche dans la barre du haut ouvre le panneau <b>Journal</b>. Il liste les événements survenus sur les corps que vous possédez, du plus récent au plus ancien, et porte un point tant qu'il contient du non-lu. Vos <b>${b.logsKept}</b> dernières entrées sont conservées. Cliquer sur une entrée déplace la caméra vers le corps concerné, sauf pour une entrée Clan ou Centre de commandement, qui n'en a aucun vers lequel se rendre.</p>
+<p>L'icône de cloche dans la barre du haut ouvre le panneau <b>Journal</b>. Il liste les événements survenus sur les corps que vous possédez, du plus récent au plus ancien, et porte un point tant qu'il contient du non-lu. Vos <b>${b.logsKept}</b> dernières entrées sont conservées. À la souris, cliquer sur une entrée déplace la caméra vers le corps concerné, sauf pour une entrée Clan ou Centre de commandement, qui n'en a aucun vers lequel se rendre. Sur un écran tactile, une entrée affiche jusqu'à trois lignes de détail et son propre bouton <b>Afficher sur la carte</b> pour ce même saut ; toucher l'entrée elle-même ne fait rien.</p>
 <h2>Abonnements</h2>
 <p>La section <b>Abonnements</b> en haut du panneau choisit quels événements sont enregistrés, en cinq groupes :</p>
 <ul>
@@ -540,6 +554,7 @@ depuis le menu Partager.</p>
       body: `
 <p>Le Centre de commandement coûte <b>${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours</b>, ou <b>${b.commandCentreDayCredits} crédits pour un seul jour</b>, et demande un compte vérifié. Ouvrez-le depuis l'icône de curseurs dans la barre du haut. Le renouveler à l'avance ajoute les jours du plan choisi à ce qu'il reste.</p>
 <p>Le panneau s'ouvre sans payer. Sujets, filtres, actions et comptes de correspondance fonctionnent tous, donc vous pouvez construire une requête et lire ce qu'elle ferait avant tout paiement. Appliquer est la partie que débloque l'abonnement. L'automatisation mise en place à travers lui continue de tourner après expiration de l'abonnement.</p>
+<p>Fermer le panneau conserve la requête en cours de construction, donc elle est toujours là à la réouverture, par exemple après l'avoir fermé pour choisir un corps sur la carte pour <b>Utiliser la sélection de la carte</b>.</p>
 
 <h2>Sélectionner</h2>
 <p>Un sujet à la fois : <b>planètes</b>, <b>soleils</b>, <b>trous noirs</b> ou <b>bases</b>. Planètes et soleils couvrent ceux que vous possédez. Trous noirs et bases couvrent tous ceux du monde, y compris les neutres et les hostiles, si bien que le panneau sert aussi à localiser la base vide d'un ennemi ou un trou noir pas encore effondré.</p>

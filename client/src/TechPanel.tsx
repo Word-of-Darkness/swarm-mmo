@@ -144,6 +144,13 @@ export default function TechPanel({ conn, myIdentity, open, onClose }: { conn: D
                         {u.desc}
                         {!atMax && !locked && <span style={{ color: TEXT_GHOST }}>{" -> "}{u.next}</span>}
                       </div>
+                      {/* How far off the next level is, in the row: the button's tooltip
+                          says the same, but a touchscreen never shows a tooltip. */}
+                      {!atMax && !locked && !canAfford && (
+                        <div style={{ color: TEXT_GHOST, fontSize: "0.65rem" }}>
+                          {t("tech.energyProgress", Number(energy), cost)}
+                        </div>
+                      )}
                     </div>
                     {/* A locked upgrade names what would open it instead of quoting a price
                         it cannot be bought at. The requirement is the only actionable thing

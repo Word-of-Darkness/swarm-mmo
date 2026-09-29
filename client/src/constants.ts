@@ -377,6 +377,11 @@ export const Z_POPOVER = 1250; // the top bar's own popovers, which drop over a 
 // so the buttons that open and switch panels stay reachable while one is open.
 export const TOP_BAR_INSET = 12;
 export const TOP_BAR_HEIGHT = 52;
+/** A `top` that clears the top bar by `gap` px, notch and status bar included. Anything
+ *  pinned to the top of the map uses this, so an installed app on a notched phone does
+ *  not slide it under the bar. */
+export const belowTopBar = (gap: number) =>
+  `calc(${TOP_BAR_INSET + TOP_BAR_HEIGHT + gap}px + env(safe-area-inset-top))`;
 
 // The floating surface over the map: the radial-menu caption, the selection readout,
 // the quest panel and the toast are all this one thing. `drawOverlayBlock` in

@@ -1,7 +1,7 @@
 import React from "react";
 import { useT } from "./i18n";
 import { X } from "lucide-react";
-import { FONT_FAMILY, CYAN, TOP_BAR_HEIGHT, TOP_BAR_INSET, Z_PANEL } from "./constants";
+import { FONT_FAMILY, CYAN, belowTopBar, Z_PANEL } from "./constants";
 import { PANEL_BORDER, TEXT_FAINT } from "./PanelUI";
 import { useEscapeToClose } from "./escapeLayer";
 
@@ -25,7 +25,7 @@ export default function SidePanel({
         position: "absolute",
         // Below the top bar rather than over it: the bar is how a player switches from one
         // panel to another, and its unread dots are the only sign of new chat or logs.
-        top: `calc(${TOP_BAR_INSET + TOP_BAR_HEIGHT + 8}px + env(safe-area-inset-top))`,
+        top: belowTopBar(8),
         right: 0,
         bottom: 0,
         width: 400,

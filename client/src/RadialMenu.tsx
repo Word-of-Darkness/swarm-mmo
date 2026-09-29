@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
 import { CAPTION_LINE_H } from "./RadialCaption";
+import { safeAreaInsets } from "./safeArea";
 import { clampRingCenter, placeItemDetail } from "./radialPlacement";
 import { TEXT_COLOR, FONT_FAMILY, CYAN, Z_RADIAL } from "./constants";
 
@@ -52,6 +53,7 @@ export default function RadialMenu({
     ringEdge,
     typeof window === "undefined" ? Infinity : window.innerWidth,
     typeof window === "undefined" ? Infinity : window.innerHeight,
+    safeAreaInsets(),
   );
 
   return (

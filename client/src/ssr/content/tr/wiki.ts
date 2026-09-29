@@ -115,7 +115,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Ele geçirme</h2>
 <p>Sondaların varışta savunanlarla çarpışır. Sonunda daha çok sondan kalırsa gezegen senindir. Beraberlik savunanın lehinedir, yani bir gezegeni almak garnizon artı bir ister. Kendi gezegenlerine ya da bir müttefikinkine yollanan sondalar onları <b>takviye eder</b>.</p>
 <p>Aşman gereken garnizon <b>varış anındaki</b> garnizondur, fırlattığın andaki değil. ${b.maxPlanetLevel}. seviyedeki bir savunan, sürün havadayken dakikada ${b.maxPlanetOutput} sonda ekler ve <a href="/tr/wiki/energy-and-tech">Savunma</a> bir garnizonu iki katına kadar saydırabilir.</p>
-<p>Yollama kadranı bu hesabı senin yerine yapar. Tek bir gezegenden sürüklediğinde, hedefi tam olarak <b>alan</b> yollamayı işaretler; garnizon artışı, Savunma ve kendi Saldırın hesaba katılmıştır. Çentiğin üzerinde bırakırsan tam o kadar sonda gider, ya da sürüklerken <b>C</b> tuşunu basılı tutarsan kadran açılmadan aynı miktar yola çıkar. Kendi gezegeninde, ya da bir müttefikinkinde, ele geçirilecek bir şey yoktur; aynı işaret ve aynı tuş bunun yerine bir sonraki seviyesi için tam olarak gerekeni yollar.</p>
+<p>Yollama kadranı bu hesabı senin yerine yapar. Tek bir gezegenden hedefe sürükleyip bırakınca kadran, garnizon artışı, Savunma ve kendi Saldırın hesaba katılmış olarak tam olarak <b>ele geçirir</b> işaretine kilitli açılır, yani bir gezegeni almak hedefe sürükleyip sonra <b>Gönder</b>'e basmaktan ibarettir. Çentikte sürüklemek yalnızca nişanı değiştirir; çentiğin altındaki boşluktaki Gönder'e basana kadar hiçbir şey yola çıkmaz. Bunun yerine sürüklerken <b>C</b> tuşunu basılı tutarsan kadran hiç açılmadan aynı miktar hemen yola çıkar. Kendi gezegeninde, ya da bir müttefikinkinde, ele geçirilecek bir şey yoktur; kadran aynı türde bir işaretle açılır ve C de aynı şekilde çalışır, bu kez tam olarak bir sonraki seviyesi için gerekeni yollamak üzere.</p>
 <p>İşaret yalnızca tek kaynak için çizilir. Birkaç sürü ayrı ayrı savaşlar olarak varır ve <a href="/tr/wiki/energy-and-tech">Dayanıklılık</a> her savaştan sonra savunana kaybının bir kısmını geri verir, bu yüzden toplu bir saldırının nişan alınacak tek bir sayısı yoktur.</p>
 <p>Bir varış, saldıranın renginde bir şok dalgası olarak parlar, böylece beklemediğin bir iniş bile haritada görünür.</p>
 <h2>Hız nereden fırlattığına bağlıdır</h2>
@@ -364,13 +364,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Otomasyonlar sunucuda çalışır, yani oyun kapalıyken de iş görürler.</p>
 <p>Kaydedilmiş bir <a href="/tr/wiki/command-center">Komuta Merkezi</a> sorgusu da zamanlanarak kendi kendine çalışabilir.</p>
 <h2>Saldırı otomasyonu</h2>
-<p>Bir gezegen, seçtiğin bir eşiğe her ulaştığında stoğunu bir hedefe yollar; eşik <b>${b.thresholdMin} ila ${b.thresholdMax} sonda</b> arasındadır. Belirleyebileceğin en düşük eşik, gezegenin kendi seviyesiyle yükselir; <b>${b.thresholdMinAtMaxLevel}</b>'e kadar ${b.maxPlanetLevel}. seviyede. Sürüklerken BOŞLUK tuşunu basılı tutarak ya da radyal menüden kur: <b>Oto</b>'yu aç, sonra eşiği seçmek için kadranı sürükle.</p>
+<p>Bir gezegen, seçtiğin bir eşiğe her ulaştığında stoğunu bir hedefe yollar; eşik <b>${b.thresholdMin} ila ${b.thresholdMax} sonda</b> arasındadır. Belirleyebileceğin en düşük eşik, gezegenin kendi seviyesiyle yükselir; <b>${b.thresholdMinAtMaxLevel}</b>'e kadar ${b.maxPlanetLevel}. seviyede. Sürüklerken BOŞLUK tuşunu basılı tutarak ya da radyal menüden kur: <b>Oto</b>'ya bas, kadranın gönder düğmesi <b>Ayarla</b>'ya döner. Eşiği nişanlamak için çentiği sürükle, sonra uygulamak için Ayarla'ya bas; kadranın seni açtığı varsayılan eşik de dâhil.</p>
 <p>Bir güneşe yöneltildiğinde sondalar, her yollamada olduğu gibi varışta süper sondaya dönüşür. Galaksi sınırını geçtiğinde aktarım her tetiklemede bedeli öder; bu, tabanı sınırın açıldığı ilk günde <b>${b.thresholdMinFirstDayOpen}</b>'a kadar çıkarır.</p>
 <p>Bir <a href="/tr/wiki/meteorites">göktaşı</a> otomasyon hedefi olamaz, çünkü bir saat içinde süresi dolar.</p>
 <p>Bir <a href="/tr/wiki/bases">üs</a> kendi otomasyonunu taşımaz, ama geçerli bir otomasyon hedefidir; onu beslemenin yolu budur.</p>
+<p>Bir otomasyonu kapatmak onay ister; bu, zaten otomasyonu olan bir hedefte kadranın <b>Oto</b> düğmesinden de, seçim araç çubuğunun <b>OtoKapat</b>'ından da geçerlidir.</p>
 <h2>Güneş otomasyonu</h2>
 <p>Bir güneş, seçtiğin bir eşiğe ulaştığında garnizonunu başka bir güneşe ya da bir kara deliğe iletir. Bir güneşe yöneltildiğinde kadran <b>${b.sunRelayThresholdMin} ila ${b.thresholdMax} süper sonda</b> arasında çalışır. Kadranın altında güneş, eline bir şey geçer geçmez iletir; takviyeyi cepheye böyle akıtırsın. Yukarısında ise garnizonu biriktirir ve tek seferde yollar. Bir kara deliğe yöneltildiğinde kadran bunun yerine ${b.thresholdMin}'den başlar, çünkü süper sondalar varışta mega sondaya dönüşür.</p>
-<p>Bir güneşten sürüklerken BOŞLUK tuşunu basılı tutmak, alabileceği en düşük eşiği ayarlar. Daha yükseğini seçmek için kadranın <b>Oto</b>'sunu kullan.</p>
+<p>Bir güneşten sürüklerken BOŞLUK tuşunu basılı tutmak, alabileceği en düşük eşiği ayarlar. Daha yükseğini seçmek için kadranın <b>Oto</b>'sunu ve <b>Ayarla</b>'sını kullan.</p>
 <p>Bir aktarma en son tetiklemesinden <b>${b.automationMinFireIntervalSeconds} saniye</b> geçmeden yeniden tetiklenemez.</p>
 <h2>Yükseltme otomasyonu</h2>
 <p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz. Oto açık bir gezegen, <b>C</b> tuşu basılı tek bir sürüklemeyle bir sonraki seviyesine tamamlanabilir; yükseltme, gezegenin kalanını üretmesini beklemek yerine varışta gerçekleşir.</p>
@@ -400,8 +401,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <table>
 <thead><tr><th>Girdi</th><th>Eylem</th></tr></thead>
 <tbody>
-<tr><td>Gezegeni sürükle</td><td>Sürü fırlat</td></tr>
-<tr><td>Yollama kadranı</td><td>%25, %50, %75, %100'de ve tek gezegenden <a href="/tr/wiki/attacking">hedefi alan</a> yollamada, ya da kendi gezegeninde bir sonraki seviyesi için gereken yollamada kilitlenir</td></tr>
+<tr><td>Gezegeni sürükle</td><td>Bir hedefte bırakmak, onun üzerinde <a href="/tr/wiki/attacking">yollama kadranını</a> açar</td></tr>
+<tr><td>Yollama kadranı</td><td>Çentikte sürüklemek yalnızca nişan alır; %25, %50, %75, %100'de ve tek bir gezegenden <a href="/tr/wiki/attacking">hedefi alan</a> yollamada, ya da kendi gezegeninde bir sonraki seviyesi için gereken yollamada kilitlenir. Çentiğin dışında bırakmak nişanı eski yerine döndürür</td></tr>
 <tr><td>Gezegeni güneşe sürükle</td><td>Güneşe saldır (${b.superProbeCost} sonda = 1 süper sonda)</td></tr>
 <tr><td>Gezegeni boş bir kareye sürükle</td><td><a href="/tr/wiki/bases">Üs</a> kur</td></tr>
 <tr><td>1-9 basılı + sürükle</td><td>%10-%90 hızlı yollama</td></tr>
@@ -411,6 +412,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kadranda: 1-9, 0</td><td>%10-%90 yolla, ya da hepsini</td></tr>
 <tr><td>Kadranda: C</td><td><a href="/tr/wiki/attacking">Hedefi almaya</a> tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla</td></tr>
 <tr><td>Kadranda: Enter</td><td>Kadranda ayarlı miktarı yolla</td></tr>
+<tr><td>Kadranda: Gönder düğmesi</td><td>Nişanlı miktarı, çentiğin altındaki boşlukta, yola çıkarır</td></tr>
+<tr><td>Kadranda: Oto düğmesi</td><td>Kadranı saldırı otomasyonu kurmaya çevirir; gönder düğmesi <b>Ayarla</b>'ya döner</td></tr>
+<tr><td>Kadranda: Ayarla düğmesi</td><td>Nişanlı eşiği otomasyon olarak uygular; kadranın açıldığı varsayılan eşik dâhil</td></tr>
 <tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
 <tr><td>Kendi üsüne tıkla</td><td>Üs menüsü (yükselt / seç)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni, güneşi ya da kara deliği seçime ekle</td></tr>
@@ -432,23 +436,32 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 
 <h2>Dokunma</h2>
 <p>Her eylem parmakla yapılabilir. Değiştirici tuşlar yapılamaz, bu yüzden onların işini yollama
-kadranı üstlenir: gezegeninden hedefe sürükle ve değiştirici olmadan bırak; kadran yüzde yayıyla,
-bir <b>ele geçirir</b> işaretiyle ve bir <b>Oto</b> düğmesiyle açılır.</p>
+kadranı üstlenir: gezegeninden hedefe sürükle ve bırak; kadran hedefin üzerinde açılır,
+yüzde yayı, bir <b>ele geçirir</b> işareti ve bir <b>Oto</b> düğmesiyle. Çentikte sürüklemek
+yalnızca nişan alır; yola çıkarmak için, çentiğin altındaki boşlukta, <b>Gönder</b>'e bas.</p>
 <table>
 <thead><tr><th>Hareket</th><th>Eylem</th></tr></thead>
 <tbody>
-<tr><td>Bir gövdeye dokun</td><td>Menüsü, ya da seçimin varsa grup yollamasının hedefi</td></tr>
-<tr><td>Bir hedefi basılı tut</td><td>Seçim açıkken, bırakmadan önce hangi gövdelerinin ateşleyeceğini ve ne kadarının ulaşacağını gösterir</td></tr>
-<tr><td>Kendi gezegeninden sürükle</td><td>Sürü fırlat; hedefte bırakmak kadranı açar</td></tr>
+<tr><td>Bir gövdeye dokun</td><td>Kendininkiyse menüsünü açar. Başkasınınsa sahibinin oyuncu kartını açar</td></tr>
+<tr><td>Aynı türden bir seçim açıkken kendi gövdelerinden birine dokun</td><td>Seçime ekler, zaten seçiliyse çıkarır (farede Ctrl ile tıklamanın yaptığı)</td></tr>
+<tr><td>Seçim açıkken başka bir şeye dokun</td><td>Seçimi oraya yollar</td></tr>
+<tr><td>Fırlatamayacak kadar uzaklaştırılmışken kendi gezegenine ya da güneşine dokun</td><td>Fırlatabilmen için üzerine yakınlaştırır (fare tıklaması da aynısını yapar)</td></tr>
+<tr><td>Bir gövdenin üzerinde parmağını yaklaşık yarım saniye basılı tut</td><td>Seninse menüsünü, değilse sahibinin oyuncu kartını açar; seçim açıkken bile. Kendi gezegeninin ya da güneşinin menüsünde bu durumda seçimi ona yollayan bir <b>Destekle</b> düğmesi olur</td></tr>
+<tr><td>Kendi gezegeninden ya da güneşinden sürükle</td><td>Bir sürü fırlatır; hedefte bırakmak yollama kadranını açar, bir gezegen sürüklemesini boş bir karede bırakmak <a href="/tr/wiki/bases">üs kurar</a>. Yeterince yakınlaştırılmış olman gerekir; uzaklaştırılmışken aynı sürükleme bunun yerine haritayı kaydırır ve yakınlaştırman gerektiğini bildirir</td></tr>
+<tr><td>Bir sürüklemeyi iptal et</td><td>Başladığı gövdenin üzerine geri bırak; kadrandaysa çentiğin dışına sürükle ya da <b>Vazgeç</b>'e bas</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
-<tr><td>İki parmakla sıkıştır</td><td>Yakınlaştırma, parmakların arasına sabitli</td></tr>
-<tr><td>Yakınlaştırma düğmeleri</td><td>Yakınlaştır ya da uzaklaştır; devam etmek için basılı tut</td></tr>
-<tr><td><b>Ele geçirir</b> / <b>seviye atlatır</b> işareti</td><td>Hedefi almaya tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla (C basılı tutmanın yaptığı)</td></tr>
-<tr><td><b>Oto</b> düğmesi</td><td>Saldırı otomasyonu kur, sonra eşik için kadranı sürükle (BOŞLUK basılı tutmanın yaptığı)</td></tr>
+<tr><td>İki parmakla sıkıştır</td><td>Yakınlaştırma, parmakların arasına sabitli. Sıkıştırmadan sonra ekranda kalan parmak kaydırmaya devam eder</td></tr>
+<tr><td>Yakınlaştırma düğmeleri</td><td>Yakınlaştır ya da uzaklaştır; devam etmek için basılı tut. Ne kadar uzaklaşırsan gövdelere dokunmak o kadar kolaylaşır</td></tr>
+<tr><td>Kadranın <b>ele geçirir</b> / <b>seviye atlatır</b> işareti</td><td>Yollamayı hedefi almaya tam yetecek kadara, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadara nişanlar (C basılı tutmanın yaptığı); yola çıkarmak için <b>Gönder</b>'e bas</td></tr>
+<tr><td>Kadranın <b>Oto</b> düğmesi</td><td>Kadranı saldırı otomasyonu kurmaya çevirir; gönder düğmesi <b>Ayarla</b>'ya döner (BOŞLUK basılı tutmanın yaptığı). Kadranda ya da seçim araç çubuğunun <b>OtoKapat</b>'ında soluk görünen bir Oto, dokunulduğunda nedenini açıklar</td></tr>
 <tr><td>Kutu düğmesi</td><td>Dokunarak kapalı, değiştir, ekle arasında dön. <b>Ekle</b> klavyede Shift'in işidir</td></tr>
-<tr><td>Üst çubuk</td><td>Düğmelerin hepsi sığmadığında yana kayar</td></tr>
+<tr><td>Üst çubuk</td><td>Odak, Sohbet, Kayıtlar, Klan ve Sıralama ile başlar; Yardım, Kur ve Hesap ise ucundadır, oraya kaydırarak ulaşılır</td></tr>
 </tbody>
 </table>
+<p>Bir fırlatma sürüklenirken gösterge parmağının altında değil üstünde çizilir, ve sürükleme
+ekranın kenarına yaklaşırsa harita kayar; harita düğmelerinin ya da görev kartının üzerinde bu
+olmaz. Android'de kısa bir titreşim; bir sürüklemenin başlangıcını, geçerli bir bırakma hedefinin
+parmağının altına gelmesini, kadranın bir işarete kilitlenmesini ve bir yollamayı işaretler.</p>
 
 <h2>Paneller</h2>
 <p>Yan paneller artık üst çubuğun altında açılır, böylece panel açıkken üst çubuğun düğmeleri erişilebilir kalır ve başka bir paneli açmak doğrudan ona geçer. <b>Escape</b> en üstte olanı kapatır: önce bir iletişim kutusu, sonra bir yan panel, sonra açık bir radyal menü; hiçbiri açık değilken seçimi temizler, ondan sonra tekrar basmak kutu seçim modunu kapatır.</p>
@@ -476,7 +489,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
       heading: "Kayıtlar ve bildirimler",
       lead: "Kayıt paneli sendeki gök cisimlerinde olanları tutar, ve bunların hangisinden haberdar olacağını.",
       body: `
-<p>Üst çubuktaki zil simgesi <b>Kayıtlar</b> panelini açar. Sendeki cisimlerde olanları en yeniden başlayarak listeler ve içinde okumadığın bir şey oldukça bir nokta taşır. Son <b>${b.logsKept}</b> girdin tutulur. Bir girdiye tıklamak kamerayı konusu olan cisme çevirir, Klan ya da Komuta Merkezi girdileri hariç; onların sıçranacak bir cismi yoktur.</p>
+<p>Üst çubuktaki zil simgesi <b>Kayıtlar</b> panelini açar. Sendeki cisimlerde olanları en yeniden başlayarak listeler ve içinde okumadığın bir şey oldukça bir nokta taşır. Son <b>${b.logsKept}</b> girdin tutulur. Farede bir girdiye tıklamak kamerayı konusu olan cisme çevirir, Klan ya da Komuta Merkezi girdileri hariç; onların sıçranacak bir cismi yoktur. Dokunmatik ekranda bir girdi en fazla üç satırlık ayrıntı ve aynı sıçramayı yapan kendi <b>Haritada göster</b> düğmesini gösterir; girdinin kendisine dokunmak hiçbir şey yapmaz.</p>
 <h2>Abonelikler</h2>
 <p>Panelin üstündeki <b>Abonelikler</b> bölümü hangi olayların tutulacağını beş grup hâlinde seçer:</p>
 <ul>
@@ -535,6 +548,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
       body: `
 <p>Komuta Merkezi <b>${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi</b> ya da <b>tek bir gün için ${b.commandCentreDayCredits} kredi</b> tutar ve doğrulanmış bir hesap ister. Üst çubuktaki sürgü simgesinden aç. Süresi dolmadan yenilemek, seçilen planın gününü kalana ekler.</p>
 <p>Panel kira olmadan da açılır. Özneler, filtreler, eylemler ve eşleşme sayıları çalışır, yani bir şey ödemeden bir sorgu kurup ne yapacağını okuyabilirsin. Kiranın açtığı kısım Uygula'dır. Onun üzerinden kurduğun otomasyon abonelik bittikten sonra da çalışmayı sürdürür.</p>
+<p>Paneli kapatmak, kurmakta olduğun sorguyu korur; yeniden açtığında hâlâ oradadır, örneğin <b>Harita seçimi</b> için haritadan bir cisim seçmek üzere kapattıktan sonra bile.</p>
 
 <h2>Seçim</h2>
 <p>Bir seferde tek özne: <b>gezegenler</b>, <b>güneşler</b>, <b>kara delikler</b> ya da <b>üsler</b>. Gezegenler ve güneşler senin sahip olduklarını kapsar. Kara delikler ve üsler, sahipsiz ve düşman olanlar dâhil dünyadaki her birini kapsar, yani panel aynı zamanda bir düşmanın boş üssünü ya da çökertilmemiş bir kara delik bulmaya yarar.</p>

@@ -114,7 +114,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <h2>Captura</h2>
 <p>Tus sondas pelean con los defensores al llegar. Si al final te quedan más sondas, el planeta es tuyo. El empate va para el defensor, así que tomar un planeta exige la guarnición más una. Las sondas enviadas a tus propios planetas, o a los de un aliado, los <b>refuerzan</b>.</p>
 <p>Lo que hay que superar es la guarnición <b>al llegar</b>, no la que ves al lanzar. Un defensor de nivel ${b.maxPlanetLevel} suma ${b.maxPlanetOutput} sondas por minuto todo el tiempo que tu enjambre está en vuelo, y <a href="/es/wiki/energy-and-tech">Defensa</a> puede hacer que una guarnición cuente hasta el doble.</p>
-<p>El dial de envío hace esa cuenta por ti. Si arrastras desde un solo planeta, marca el envío exacto que <b>lo conquista</b>, con el crecimiento, la Defensa y tu propio Asalto incluidos. Suelta en la marca para enviar justo eso, o mantén <b>C</b> mientras arrastras para enviar lo mismo sin abrir el dial. En un planeta propio, o en uno de un aliado, no hay nada que conquistar, así que la misma marca y la misma tecla envían justo lo que le falta para su próximo nivel.</p>
+<p>El dial de envío hace esa cuenta por ti. Arrastra desde un solo planeta hasta el objetivo y suelta, y el dial se abre ya apuntado al envío exacto que <b>lo conquista</b>, con el crecimiento, la Defensa y tu propio Asalto incluidos, así que tomar un planeta es arrastrar hasta el objetivo y luego pulsar <b>Enviar</b>. Arrastrar sobre el anillo solo reapunta el dial; nada sale hasta que pulsas Enviar, en el hueco bajo el anillo. Mantén <b>C</b> pulsada durante el arrastre para enviar esa misma cantidad al instante, sin abrir el dial. En un planeta propio, o en uno de un aliado, no hay nada que conquistar, así que el dial se abre con el mismo tipo de marca, y C envía de la misma forma, pero por justo lo que le falta para su próximo nivel.</p>
 <p>La marca solo se dibuja para un origen. Varios enjambres llegan como peleas distintas, y <a href="/es/wiki/energy-and-tech">Resistencia</a> le devuelve al defensor parte de sus pérdidas tras cada una, así que un ataque en grupo no tiene una cifra única a la que apuntar.</p>
 <p>Una llegada destella como una onda de choque en el color del atacante, así que un aterrizaje que no estabas mirando sigue viéndose en el mapa.</p>
 <h2>La velocidad depende de desde dónde lanzas</h2>
@@ -363,13 +363,14 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Las automatizaciones corren en el servidor, así que siguen trabajando con el juego cerrado.</p>
 <p>Una consulta guardada del <a href="/es/wiki/command-center">Centro de mando</a> también puede ejecutarse sola según una programación.</p>
 <h2>Automatización de ataque</h2>
-<p>Un planeta manda lo que tiene contra un objetivo cada vez que llega a un umbral que tú eliges, entre <b>${b.thresholdMin} y ${b.thresholdMax} sondas</b>. El umbral mínimo que puedes establecer sube con el nivel del planeta, hasta <b>${b.thresholdMinAtMaxLevel}</b> en el nivel ${b.maxPlanetLevel}. Se monta manteniendo ESPACIO mientras arrastras, o desde el menú radial: activa <b>Auto</b> y arrastra el disco para elegir el umbral.</p>
+<p>Un planeta manda lo que tiene contra un objetivo cada vez que llega a un umbral que tú eliges, entre <b>${b.thresholdMin} y ${b.thresholdMax} sondas</b>. El umbral mínimo que puedes establecer sube con el nivel del planeta, hasta <b>${b.thresholdMinAtMaxLevel}</b> en el nivel ${b.maxPlanetLevel}. Se monta manteniendo ESPACIO mientras arrastras, o desde el menú radial: pulsa <b>Auto</b> y el botón de envío del dial se convierte en <b>Fijar</b>. Arrastra el anillo para apuntar el umbral y pulsa Fijar para aplicarlo, incluido el umbral con el que arranca el dial.</p>
 <p>Apuntada a un sol, las sondas se convierten en supersondas al llegar como en cualquier envío. Cruzando una frontera, el reparto paga el peaje cada vez que dispara, lo que sube su mínimo hasta <b>${b.thresholdMinFirstDayOpen}</b> justo cuando se abre la frontera.</p>
 <p>Un <a href="/es/wiki/meteorites">meteorito</a> no puede ser objetivo de una automatización, porque caduca en menos de una hora.</p>
 <p>Una <a href="/es/wiki/bases">base</a> no lleva automatización propia, pero es un objetivo válido para la automatización de sondas de un planeta, así es como la mantienes abastecida.</p>
+<p>Desactivar una automatización pide confirmación, ya sea desde el botón <b>Auto</b> del dial en un objetivo que ya la tiene, o desde el <b>SinAuto</b> de la barra de selección.</p>
 <h2>Automatización de sol</h2>
 <p>Un sol pasa su guarnición en cuanto llega a un umbral que tú eliges, a otro sol o a un agujero negro. Apuntado a un sol, el disco va de <b>${b.sunRelayThresholdMin} a ${b.thresholdMax} supersondas</b>. En la parte baja el sol la pasa en cuanto tiene algo, que es como se mantienen los refuerzos yendo hacia el frente; más arriba la acumula y la manda de una vez. Apuntado a un agujero negro, el disco empieza en ${b.thresholdMin}, porque las supersondas se convierten en megasondas al llegar.</p>
-<p>Mantener ESPACIO mientras arrastras desde un sol pone el umbral más bajo que puede tomar. Usa el <b>Auto</b> del disco para elegir uno más alto.</p>
+<p>Mantener ESPACIO mientras arrastras desde un sol pone el umbral más bajo que puede tomar. Usa el <b>Auto</b> y el <b>Fijar</b> del disco para elegir uno más alto.</p>
 <p>Un relé no puede disparar de nuevo antes de <b>${b.automationMinFireIntervalSeconds} segundos</b> después de su último disparo.</p>
 <h2>Automatización de mejora</h2>
 <p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar. Un planeta con Auto se puede completar hasta su próximo nivel en un solo arrastre con <b>C</b> pulsado, y la mejora se aplica al llegar en vez de esperar a que el planeta produzca el resto.</p>
@@ -399,8 +400,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <table>
 <thead><tr><th>Entrada</th><th>Acción</th></tr></thead>
 <tbody>
-<tr><td>Arrastrar planeta</td><td>Lanzar enjambre</td></tr>
-<tr><td>Dial de envío</td><td>Se engancha al 25%, 50%, 75%, 100%, y desde un solo planeta también en el envío que <a href="/es/wiki/attacking">conquista el objetivo</a>, o en un planeta propio, en el envío para su próximo nivel</td></tr>
+<tr><td>Arrastrar planeta</td><td>Suelta sobre un objetivo para abrir el <a href="/es/wiki/attacking">dial de envío</a> sobre él</td></tr>
+<tr><td>Dial de envío</td><td>Arrastrar sobre el anillo solo lo apunta; se engancha al 25%, 50%, 75%, 100%, y desde un solo planeta también en el envío que <a href="/es/wiki/attacking">conquista el objetivo</a>, o en un planeta propio, en el envío para su próximo nivel. Soltar fuera del anillo devuelve la puntería a donde estaba</td></tr>
 <tr><td>Arrastrar planeta &rarr; sol</td><td>Atacar sol (${b.superProbeCost} sondas = 1 supersonda)</td></tr>
 <tr><td>Arrastrar planeta &rarr; casilla vacía</td><td>Alzar una <a href="/es/wiki/bases">base</a></td></tr>
 <tr><td>Mantener 1-9 + arrastrar</td><td>Envío rápido del 10%-90%</td></tr>
@@ -410,6 +411,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>En el dial: 1-9, 0</td><td>Enviar el 10%-90%, o todo</td></tr>
 <tr><td>En el dial: C</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, o en un planeta propio, justo lo necesario para su próximo nivel</td></tr>
 <tr><td>En el dial: Intro</td><td>Enviar la cantidad marcada en el dial</td></tr>
+<tr><td>En el dial: botón Enviar</td><td>Lanza la cantidad apuntada, en el hueco bajo el anillo</td></tr>
+<tr><td>En el dial: botón Auto</td><td>Cambia el dial para fijar automatización de ataque; su botón de envío se convierte en <b>Fijar</b></td></tr>
+<tr><td>En el dial: botón Fijar</td><td>Aplica el umbral apuntado como automatización, incluido el umbral con el que se abrió el dial</td></tr>
 <tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Clic en base propia</td><td>Menú de base (mejorar / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
@@ -431,23 +435,33 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 
 <h2>Táctil</h2>
 <p>Todas las acciones se alcanzan con el dedo. Las teclas modificadoras no, así que el dial de
-envío lleva lo que hacen: arrastra de tu planeta al objetivo y suelta sin modificador, y el dial
-abre con el arco de porcentaje, una marca <b>lo conquista</b> y un botón <b>Auto</b>.</p>
+envío lleva lo que hacen: arrastra desde tu planeta hasta el objetivo y suelta, y el dial se abre
+sobre el objetivo, con el arco de porcentaje, una marca <b>lo conquista</b> y un botón
+<b>Auto</b>. Arrastrar sobre el anillo solo lo apunta; pulsa <b>Enviar</b>, en el hueco bajo el
+anillo, para lanzarlo.</p>
 <table>
 <thead><tr><th>Gesto</th><th>Acción</th></tr></thead>
 <tbody>
-<tr><td>Tocar un cuerpo</td><td>Su menú, o el objetivo de un envío en grupo si tienes una selección</td></tr>
-<tr><td>Mantener pulsado un objetivo</td><td>Con una selección activa, muestra antes de soltar qué cuerpos dispararían y cuánto llegaría</td></tr>
-<tr><td>Arrastrar desde tu planeta</td><td>Lanzar enjambre; suelta en el objetivo para abrir el dial</td></tr>
+<tr><td>Tocar un cuerpo</td><td>El tuyo: su menú. El de cualquier otro: la ficha de su dueño</td></tr>
+<tr><td>Tocar uno de tus cuerpos, con una selección activa del mismo tipo</td><td>Lo añade a la selección, o lo quita si ya está en ella (lo que hace Ctrl-clic con un ratón)</td></tr>
+<tr><td>Tocar cualquier otra cosa, con una selección activa</td><td>Envía la selección hacia allí</td></tr>
+<tr><td>Tocar tu propio planeta o sol, con el zoom demasiado alejado para lanzar desde él</td><td>Hace zoom sobre él para que puedas lanzar (un clic de ratón hace lo mismo)</td></tr>
+<tr><td>Mantener un dedo sobre un cuerpo, cosa de medio segundo</td><td>Abre su menú si es tuyo, o si no, la ficha de su dueño, incluso con una selección activa. El menú de tu propio planeta o sol tiene entonces un botón <b>Reforzar</b> que le envía la selección</td></tr>
+<tr><td>Arrastrar desde tu propio planeta o sol</td><td>Lanza un enjambre; suelta sobre el objetivo para abrir el dial de envío, o suelta un arrastre de planeta en una casilla vacía para <a href="/es/wiki/bases">alzar una base</a>. Hace falta tener el zoom bastante acercado; alejado, el mismo arrastre mueve la cámara en su lugar, con un aviso para acercar el zoom</td></tr>
+<tr><td>Cancelar un arrastre</td><td>Suéltalo de vuelta sobre el cuerpo del que salió; en el dial, arrastra fuera del anillo o pulsa <b>Cancelar</b></td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
-<tr><td>Pinza con dos dedos</td><td>Zoom, anclado entre los dedos</td></tr>
-<tr><td>Botones de zoom</td><td>Acercar o alejar; mantén pulsado para seguir haciendo zoom</td></tr>
-<tr><td>Marca <b>lo conquista</b> / <b>lo mejora</b></td><td>Enviar justo lo necesario para tomar el objetivo, o en un planeta propio, justo lo necesario para su próximo nivel (lo que hace mantener C)</td></tr>
-<tr><td>Botón <b>Auto</b></td><td>Fijar automatización de ataque y arrastrar el dial para el umbral (lo que hace mantener ESPACIO)</td></tr>
+<tr><td>Pinza con dos dedos</td><td>Zoom, anclado entre los dedos. El dedo que queda en la pantalla después sigue moviendo la cámara</td></tr>
+<tr><td>Botones de zoom</td><td>Acercar o alejar; mantén pulsado para seguir haciendo zoom. Los cuerpos son más fáciles de tocar cuanto más alejado estás</td></tr>
+<tr><td>Marca <b>lo conquista</b> / <b>lo mejora</b> del dial</td><td>Apunta el envío a justo lo necesario para tomar el objetivo, o en un planeta propio, justo lo necesario para su próximo nivel (lo que hace mantener C); pulsa <b>Enviar</b> para lanzarlo</td></tr>
+<tr><td>Botón <b>Auto</b> del dial</td><td>Cambia el dial para fijar automatización de ataque; su botón de envío se convierte en <b>Fijar</b> (lo que hace mantener ESPACIO). Un Auto en gris, en el dial o en el <b>SinAuto</b> de la barra de selección, explica por qué al tocarlo</td></tr>
 <tr><td>Botón Marco</td><td>Tócalo para recorrer apagado, sustituir, sumar. <b>Sumar</b> es el trabajo de Mayús en un teclado</td></tr>
-<tr><td>Barra superior</td><td>Se desplaza hacia el lado si no caben todos los botones</td></tr>
+<tr><td>Barra superior</td><td>Empieza con Enfocar, Chat, Registro, Clan y Clasificación; Ayuda, Install y Cuenta están en el otro extremo, al que se llega desplazándola</td></tr>
 </tbody>
 </table>
+<p>Mientras arrastras un lanzamiento, el indicador se dibuja encima del dedo en vez de debajo, y el
+mapa se desplaza si el arrastre se acerca al borde de la pantalla, salvo sobre los botones de mapa
+o la tarjeta de misiones. En Android, una vibración corta marca el inicio de un arrastre, que un
+objetivo válido llegue bajo el dedo, que el dial se enganche a una marca, y un envío.</p>
 
 <h2>Paneles</h2>
 <p>Los paneles laterales se abren debajo de la barra superior, así que sus botones siguen alcanzables mientras un panel está abierto, y abrir otro panel cambia directamente a él. <b>Escape</b> cierra lo que esté más arriba: primero un diálogo, luego un panel lateral, luego un menú radial abierto; si no hay nada abierto vacía la selección, y pulsarlo otra vez después de eso apaga la selección por marco.</p>
@@ -476,7 +490,7 @@ inicio desde el menú Compartir.</p>
       heading: "Registro y notificaciones",
       lead: "El registro anota lo que ha pasado en los cuerpos que tienes, y de qué se te avisa.",
       body: `
-<p>El icono de la campana en la barra superior abre el <b>registro</b>. Lista los sucesos en los cuerpos que tienes, del más reciente al más antiguo, y lleva un punto mientras haya algo sin leer. Se guardan tus últimas <b>${b.logsKept}</b> entradas. Al pulsar una entrada la cámara se mueve al cuerpo del que habla, salvo en una entrada de Clan o de Centro de mando, que no tiene ninguno al que saltar.</p>
+<p>El icono de la campana en la barra superior abre el <b>registro</b>. Lista los sucesos en los cuerpos que tienes, del más reciente al más antiguo, y lleva un punto mientras haya algo sin leer. Se guardan tus últimas <b>${b.logsKept}</b> entradas. Con ratón, pulsar una entrada mueve la cámara al cuerpo del que habla, salvo en una entrada de Clan o de Centro de mando, que no tiene ninguno al que saltar. En una pantalla táctil, una entrada muestra hasta tres líneas de detalle y su propio botón <b>Mostrar en el mapa</b> para ese mismo salto; tocar la entrada en sí no hace nada.</p>
 <h2>Suscripciones</h2>
 <p>La sección <b>Suscripciones</b>, arriba en el panel, elige qué sucesos se anotan, en cinco grupos:</p>
 <ul>
@@ -536,6 +550,7 @@ inicio desde el menú Compartir.</p>
       body: `
 <p>El Centro de mando cuesta <b>${b.commandCentreCredits} créditos por ${b.commandCentreDays} días</b>, o <b>${b.commandCentreDayCredits} créditos por un solo día</b>, y exige una cuenta verificada. Se abre desde el icono de los deslizadores de la barra superior. Renovarlo antes de que se acabe suma los días del plan elegido a lo que quede.</p>
 <p>El panel se abre sin alquilarlo. Los tipos, los filtros, las acciones y los recuentos funcionan todos, así que puedes montar una consulta y leer lo que haría antes de pagar nada. Aplicar es la parte que activa el alquiler. Las automatizaciones que hayas montado con él siguen funcionando cuando caduca la suscripción.</p>
+<p>Cerrar el panel conserva la consulta que estabas montando, así que sigue ahí cuando lo vuelves a abrir, por ejemplo después de cerrarlo para elegir un cuerpo en el mapa con <b>Selección del mapa</b>.</p>
 
 <h2>Selección</h2>
 <p>Un tipo cada vez: <b>planetas</b>, <b>soles</b>, <b>agujeros negros</b> o <b>bases</b>. Planetas y soles cubren los tuyos. Agujeros negros y bases cubren todos los del mundo, incluidos los sin dueño y los hostiles, así que el panel sirve además para encontrar la base vacía de un enemigo o un agujero negro sin colapsar.</p>

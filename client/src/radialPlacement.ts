@@ -4,6 +4,7 @@
  */
 
 import { CAPTION_MARGIN, clampCaptionLeft } from "./RadialCaption";
+import { NO_INSETS, type Insets } from "./safeArea";
 
 /**
  * Pull a ring's centre far enough inside the viewport that the whole ring stays
@@ -23,14 +24,20 @@ export function clampRingCenter(
   ringEdge: number,
   viewportW: number,
   viewportH: number,
+  insets: Insets = NO_INSETS,
 ): { x: number; y: number } {
-  return { x: clampAxis(x, ringEdge, viewportW), y: clampAxis(y, ringEdge, viewportH) };
+  return {
+    x: clampAxis(x, ringEdge, insets.left, viewportW - insets.right),
+    y: clampAxis(y, ringEdge, insets.top, viewportH - insets.bottom),
+  };
 }
 
-function clampAxis(v: number, edge: number, extent: number): number {
-  if (!Number.isFinite(extent)) return v;
-  if (2 * edge >= extent) return extent / 2;
-  return Math.min(extent - edge, Math.max(edge, v));
+/** `v` pulled into [lo + edge, hi - edge], the part of the screen outside the notch, the
+ *  rounded corners and the home indicator where a ring of `edge` still fits whole. */
+function clampAxis(v: number, edge: number, lo: number, hi: number): number {
+  if (!Number.isFinite(hi)) return v;
+  if (2 * edge >= hi - lo) return (lo + hi) / 2;
+  return Math.min(hi - edge, Math.max(lo + edge, v));
 }
 
 /** Gap between a radial button and the detail chip that belongs to it. */

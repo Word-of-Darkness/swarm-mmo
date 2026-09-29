@@ -123,6 +123,18 @@ interface PreviewCounts {
   truncated?: boolean;
 }
 
+/**
+ * The query being built, kept outside the component. The panel unmounts when it closes,
+ * and on a phone it has to close for the player to pick bodies on the map for "Use map
+ * selection" or a "from selection" filter; with the query in component state that flow
+ * could not be finished. Module state by design, written only by the panel's own effect.
+ */
+const ccDraft: { query: Query | null; allowPartial: boolean; presetName: string } = {
+  query: null,
+  allowPartial: false,
+  presetName: "",
+};
+
 interface PendingApply {
   /** Names the step being confirmed: the action, the rent plan, the preset. */
   title: string;
@@ -218,11 +230,18 @@ export default function CommandCenterPanel({
     conn.db.player_private,
   ]);
 
-  const [query, setQuery] = useState<Query>(() => emptyQuery("planet"));
+  // Started from, and written back to, the draft that outlives the panel (see `ccDraft`),
+  // so closing it to pick bodies on the map does not throw the query away.
+  const [query, setQuery] = useState<Query>(() => ccDraft.query ?? emptyQuery("planet"));
   // Beside the query rather than inside it, the way the wire carries it: `CommandRequest`
   // is a stored column and cannot gain a field. Saved with a preset and restored on load.
-  const [allowPartial, setAllowPartial] = useState(false);
-  const [presetName, setPresetName] = useState("");
+  const [allowPartial, setAllowPartial] = useState(() => ccDraft.allowPartial);
+  const [presetName, setPresetName] = useState(() => ccDraft.presetName);
+  useEffect(() => {
+    ccDraft.query = query;
+    ccDraft.allowPartial = allowPartial;
+    ccDraft.presetName = presetName;
+  }, [query, allowPartial, presetName]);
   const [addingFilter, setAddingFilter] = useState(false);
   const [pending, setPending] = useState<PendingApply | null>(null);
   /** A `run_command` call is in flight. */

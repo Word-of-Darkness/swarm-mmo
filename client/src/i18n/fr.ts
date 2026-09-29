@@ -318,8 +318,7 @@ export const fr: Catalog = {
   "tips.pan.body":
     "WASD ou les flèches déplacent la vue. La molette zoome, comme + et -. Pendant un traînage de lancement, maintenir le curseur au bord de l'écran déplace aussi la vue.",
   "tips.touch.title": "Contrôles tactiles",
-  "tips.touch.body":
-    "Un doigt traîne depuis une planète pour lancer, ou sur l'espace vide pour déplacer la vue. Deux doigts pincent pour zoomer.",
+  "tips.touch.body": "Touchez un corps pour son menu, et gardez le doigt dessus pour son menu ou la fiche de son propriétaire même avec une sélection. Faites glisser depuis votre planète ou votre soleil vers une cible, puis appuyez sur Envoyer sur le cadran ; glisser hors de l'anneau annule le réglage. Avec une sélection, toucher vos corps les ajoute ou les retire. Cadre et Cadre+ tracent une sélection ; deux doigts pincent pour zoomer.",
   "tips.install.title": "Installer comme une application",
   "tips.install.body":
     "Le bouton Installer de la barre supérieure ajoute SWARM à votre écran d'accueil. Il s'ouvre en plein écran, sans l'interface du navigateur.",
@@ -935,6 +934,28 @@ export const fr: Catalog = {
 
   // ── Noms des cosmétiques ──────────────────────────────────────────────────────────
   "skins.none": "Aucun",
+
+  // ── Cadran d'attaque ──────────────────────────────────────────────────────────────
+  "radial.send": "Envoyer",
+  "radial.clearAutoTitle": "Supprimer l'automatisation",
+  "radial.clearAutoDetail": "Les sources cessent d'envoyer d'elles-mêmes vers cette cible. Vous pouvez la redéfinir depuis le cadran.",
+
+  // ── Gestes tactiles ───────────────────────────────────────────────────────────────
+  "drop.cometFromSun": "Les essaims de soleil n'atteignent pas une comète. Envoyez depuis une planète.",
+  "drop.blackHoleFromPlanet": "Les planètes n'atteignent pas un trou noir. Envoyez depuis un soleil.",
+  "drop.baseFromSun": "Les essaims de soleil n'atteignent pas une base. Envoyez depuis une planète.",
+  "drop.planetFromSun": "Les essaims de soleil n'atteignent que les soleils et les trous noirs.",
+  "toast.zoomInToLaunch": "Zoomez pour lancer. À ce niveau de dézoom, glisser déplace la carte.",
+  "radial.reinforce": "Renforcer",
+  "canvas.tapToEditSelection": "glissez pour envoyer, touchez les vôtres pour ajouter ou retirer",
+
+  // ── Raisons tactiles ──────────────────────────────────────────────────────────────
+  "select.allMaxed": "Toutes les planètes sélectionnées sont au niveau maximal, il n'y a rien à automatiser.",
+  "select.noAutoToClear": "Aucun corps sélectionné n'a d'automatisation à supprimer.",
+  "logs.showOnMap": "Afficher sur la carte",
+
+  // ── Raisons du cadran ─────────────────────────────────────────────────────────────
+  "radial.autoUnreachable": "Pas encore d'automatisation vers cette cible : sa galaxie est encore en période de grâce.",
 };
 
 /** Le nom que le résumé du Centre de commandement compte. */
