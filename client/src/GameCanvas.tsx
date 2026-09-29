@@ -69,6 +69,7 @@ import {
   EMOTE_GAP_PX,
   EMOTE_GLYPH_SHARE,
   EMOTE_POP_MS,
+  inkOn,
 } from "./constants";
 import { showToast } from "./toast";
 import { openShortcuts } from "./Shortcuts";
@@ -4753,7 +4754,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.lineWidth = 2;
           ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
           ctx.stroke();
-          const glyph = emoteGlyph(row.emote);
+          const glyph = emoteGlyph(row.emote, inkOn(color));
           if (glyph) ctx.drawImage(glyph, ex - glyphPx / 2, ey - glyphPx / 2, glyphPx, glyphPx);
           ctx.restore();
           drawnEmotes.push({ kind, id: id.toString(), emote: row.emote });

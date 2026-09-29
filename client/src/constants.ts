@@ -431,15 +431,64 @@ export function hueToColor(hue: number, mode: ColourVision): string {
  * both forms are handled; anything else is returned unchanged, which degrades to a
  * fully opaque stop rather than an invalid colour the canvas would ignore.
  */
+/** The two colour formats the game produces: `hueToColor`'s `hsl()` and the palettes' hex. */
+const HSL_RE = /^hsl\(\s*([\d.]+)[,\s]+([\d.]+)%[,\s]+([\d.]+)%\s*\)$/;
+const HEX_RE = /^#([0-9a-f]{6})$/i;
+
 export function withAlpha(color: string, alpha: number): string {
-  const hsl = /^hsl\(\s*([\d.]+)[,\s]+([\d.]+)%[,\s]+([\d.]+)%\s*\)$/.exec(color);
+  const hsl = HSL_RE.exec(color);
   if (hsl) return `hsla(${hsl[1]}, ${hsl[2]}%, ${hsl[3]}%, ${alpha})`;
-  const hex = /^#([0-9a-f]{6})$/i.exec(color);
+  const hex = HEX_RE.exec(color);
   if (hex) {
     const n = parseInt(hex[1], 16);
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
   }
   return color;
+}
+
+/**
+ * sRGB channels in [0, 1] of a colour in either of the game's two formats. Throws on any
+ * other format: every colour the renderer can pass is covered by a test, so an unknown one
+ * is a new colour source that needs adding there, not something to guess at.
+ */
+export function colorToRgb(color: string): [number, number, number] {
+  const hsl = HSL_RE.exec(color);
+  if (hsl) {
+    const h = Number(hsl[1]) % 360;
+    const s = Number(hsl[2]) / 100;
+    const l = Number(hsl[3]) / 100;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const channel = (n: number) => {
+      const k = (n + h / 30) % 12;
+      return l - (c / 2) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    };
+    return [channel(0), channel(8), channel(4)];
+  }
+  const hex = HEX_RE.exec(color);
+  if (hex) {
+    const n = parseInt(hex[1], 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+  throw new Error(`colorToRgb: unsupported colour format ${color}`);
+}
+
+/** WCAG 2 relative luminance. */
+export function relativeLuminance(color: string): number {
+  const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = colorToRgb(color);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG 2 contrast ratio, 1 (none) to 21 (black on white). */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** Black or white, whichever reads better on `background`. At least 4.5:1 on any colour. */
+export function inkOn(background: string): "#000000" | "#ffffff" {
+  return contrastRatio(background, "#000000") >= contrastRatio(background, "#ffffff") ? "#000000" : "#ffffff";
 }
 
 // Meteorites: temporary bodies that pay whoever holds them when they expire.

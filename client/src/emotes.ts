@@ -130,27 +130,29 @@ export function emoteAlpha(now: number, expiresAtMs: number, popMs: number, fade
 const GLYPH_SPRITE_PX = 64;
 
 /**
- * The glyph images, built once per emote on first use and kept for the session. A Lucide
+ * The glyph images, built once per emote and ink on first use and kept for the session. A Lucide
  * icon is a React component, so it is rendered into a detached node to get its SVG markup,
  * which is then loaded as an image the canvas can draw. Loading is asynchronous, so the
  * first frames after a new emote appears draw only its disc.
  */
-const glyphCache = new Map<number, HTMLImageElement>();
+const glyphCache = new Map<string, HTMLImageElement>();
 
-export function emoteGlyph(id: number): HTMLImageElement | null {
-  const cached = glyphCache.get(id);
+/** Emote `id` stroked in `ink`, the colour `inkOn` picked for the disc behind it. */
+export function emoteGlyph(id: number, ink: string): HTMLImageElement | null {
+  const key = `${id}:${ink}`;
+  const cached = glyphCache.get(key);
   if (cached) return cached.complete && cached.naturalWidth > 0 ? cached : null;
   const emote = EMOTES[id];
   if (!emote) return null;
   const host = document.createElement("div");
   const root = createRoot(host);
   flushSync(() => {
-    root.render(createElement(emote.icon, { size: GLYPH_SPRITE_PX, color: "#ffffff", strokeWidth: 2.25 }));
+    root.render(createElement(emote.icon, { size: GLYPH_SPRITE_PX, color: ink, strokeWidth: 2.25 }));
   });
   const markup = host.innerHTML;
   root.unmount();
   const img = new Image(GLYPH_SPRITE_PX, GLYPH_SPRITE_PX);
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
-  glyphCache.set(id, img);
+  glyphCache.set(key, img);
   return null;
 }
