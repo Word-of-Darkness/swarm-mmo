@@ -1444,8 +1444,8 @@ pub struct PlayerTech {
     pub terraforming: u8,
 }
 
-/// Cosmetic items a player owns (bought with credits): skins (animations) and
-/// particle effects, distinguished by `item_kind`.
+/// Cosmetic items a player owns (bought with credits): skins (animations), particle
+/// effects and paid emotes, distinguished by `item_kind`. Free emotes have no row.
 #[table(accessor = player_unlock, public)]
 pub struct PlayerUnlock {
     #[primary_key]
@@ -1453,10 +1453,10 @@ pub struct PlayerUnlock {
     pub unlock_id: u64,
     #[index(btree)]
     pub player_id: Identity,
-    /// 0 = animation/skin, 1 = particle effect.
+    /// 0 = animation/skin, 1 = particle effect, 2 = emote (`ITEM_KIND_EMOTE`).
     pub item_kind: u8,
     /// Item id within its kind: matches the client `ANIMATIONS` registry for kind 0,
-    /// or `PARTICLE_EFFECTS` for kind 1.
+    /// `PARTICLE_EFFECTS` for kind 1, or `EMOTES` for kind 2.
     pub item_id: u32,
 }
 
@@ -1778,6 +1778,7 @@ fn owner_key_of(owner: Option<Identity>) -> Identity {
 // ownership. A grep for `planet().planet_id().update` or `sun2().insert` (and friends)
 // should find nothing but these.
 fn put_planet(ctx: &ReducerContext, planet: Planet) {
+    drop_stale_emotes(ctx, EMOTE_KIND_PLANET, planet.planet_id, planet.owner_id);
     ctx.db.planet().planet_id().update(Planet {
         owner_key: owner_key_of(planet.owner_id),
         ..planet
@@ -1792,6 +1793,7 @@ fn insert_planet(ctx: &ReducerContext, planet: Planet) -> Planet {
 }
 
 fn put_sun(ctx: &ReducerContext, sun: Sun) {
+    drop_stale_emotes(ctx, EMOTE_KIND_SUN, sun.sun_id, sun.owner_id);
     ctx.db.sun2().sun_id().update(Sun {
         owner_key: owner_key_of(sun.owner_id),
         ..sun
@@ -1806,6 +1808,7 @@ fn insert_sun(ctx: &ReducerContext, sun: Sun) -> Sun {
 }
 
 fn put_meteorite(ctx: &ReducerContext, meteorite: Meteorite) {
+    drop_stale_emotes(ctx, EMOTE_KIND_METEORITE, meteorite.meteorite_id, meteorite.owner_id);
     ctx.db.meteorite2().meteorite_id().update(Meteorite {
         owner_key: owner_key_of(meteorite.owner_id),
         ..meteorite
@@ -1827,6 +1830,7 @@ fn put_base(ctx: &ReducerContext, base: Base) {
     let before = ctx.db.base().base_id().find(base.base_id)
         .and_then(|b| base_projection(&b));
     let after = base_projection(&base);
+    drop_stale_emotes(ctx, EMOTE_KIND_BASE, base.base_id, base.owner_id);
     ctx.db.base().base_id().update(Base {
         owner_key: owner_key_of(base.owner_id),
         ..base
@@ -1853,6 +1857,14 @@ fn insert_base(ctx: &ReducerContext, base: Base) -> Base {
         reschedule_planets_near_base(ctx, inserted.position_x, inserted.position_y, radius);
     }
     inserted
+}
+
+/// The only updater of the black hole table. It has no `owner_key` mirror to keep in sync,
+/// but an ownership change still has to take its owner's emote with it, as `put_planet`
+/// and the other writers above do.
+fn put_black_hole(ctx: &ReducerContext, black_hole: BlackHole) {
+    drop_stale_emotes(ctx, EMOTE_KIND_BLACK_HOLE, black_hole.galaxy_id, black_hole.owner_id);
+    ctx.db.black_hole().galaxy_id().update(black_hole);
 }
 
 /// Find `planet_id`, verifying it exists and belongs to `sender`. Centralizes the
@@ -5373,6 +5385,14 @@ macro_rules! rate_limited_reducer {
 }
 
 /// Clamp a caller-proposed TTL into the range the module is willing to honour.
+/// Emotes: a glyph a player pins on one of their own bodies for a few minutes. Declared
+/// here rather than with the other modules near the top because it uses
+/// `player_reducer!` and `rate_limited_reducer!`, and a `macro_rules!` macro is only in
+/// scope textually below its definition.
+mod emote;
+#[allow(unused_imports)]
+use emote::*;
+
 /// Pure, so the clamp is testable directly.
 fn clamp_attestation_ttl(ttl_ms: u64) -> u64 {
     ttl_ms.clamp(ATTESTATION_TTL_MIN_MS, ATTESTATION_TTL_MAX_MS)
@@ -5603,7 +5623,7 @@ fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
         .collect();
     for gid in old_black_holes {
         if let Some(bh) = ctx.db.black_hole().galaxy_id().find(gid) {
-            ctx.db.black_hole().galaxy_id().update(BlackHole {
+            put_black_hole(ctx, BlackHole {
                 owner_id: None,
                 ..bh
             });
@@ -5930,7 +5950,7 @@ fn consume_unstable_black_holes(ctx: &ReducerContext) {
             }
         }
 
-        ctx.db.black_hole().galaxy_id().update(BlackHole {
+        put_black_hole(ctx, BlackHole {
             probe_count: remaining,
             consumed_megaprobes: owed,
             ..bh
@@ -6245,6 +6265,7 @@ fn remove_base(ctx: &ReducerContext, base_id: u64) {
         ctx.db.swarm().swarm_id().delete(swarm_id);
     }
 
+    delete_emotes_for(ctx, EMOTE_KIND_BASE, base_id);
     ctx.db.base().base_id().delete(base_id);
 
     if let Some(base) = base {
@@ -6287,6 +6308,7 @@ fn remove_meteorite_body(ctx: &ReducerContext, meteorite_id: u64) {
         ctx.db.swarm().swarm_id().delete(swarm_id);
     }
 
+    delete_emotes_for(ctx, EMOTE_KIND_METEORITE, meteorite_id);
     ctx.db.meteorite2().meteorite_id().delete(meteorite_id);
 }
 
@@ -6555,7 +6577,7 @@ pub fn grant_black_hole(
     require_service(ctx)?;
     let owner = primary_identity(ctx, parse_identity(&owner_hex)?);
     let bh = ctx.db.black_hole().galaxy_id().find(galaxy_id).ok_or("No such black hole")?;
-    ctx.db.black_hole().galaxy_id().update(BlackHole { probe_count: 0, owner_id: None, ..bh });
+    put_black_hole(ctx, BlackHole { probe_count: 0, owner_id: None, ..bh });
     apply_black_hole_combat(ctx, galaxy_id, owner, megaprobes.max(1));
     Ok(())
 }
@@ -7668,7 +7690,7 @@ fn give_black_hole_as(
 
     let pos_x = bh.position_x;
     let pos_y = bh.position_y;
-    ctx.db.black_hole().galaxy_id().update(BlackHole {
+    put_black_hole(ctx, BlackHole {
         owner_id: Some(to),
         ..bh
     });
@@ -8104,6 +8126,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
         ctx.db.upgrade_automation().planet_id().delete(pid);
         let scheds: Vec<u64> = ctx.db.planet_automation_schedule().planet_id().filter(pid).map(|s| s.scheduled_id).collect();
         for sid in scheds { ctx.db.planet_automation_schedule().scheduled_id().delete(sid); }
+        delete_emotes_for(ctx, EMOTE_KIND_PLANET, pid);
         ctx.db.planet().planet_id().delete(pid);
     }
 
@@ -8115,6 +8138,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
     for mid in meteorite_ids {
         let jobs: Vec<u64> = ctx.db.meteorite_expiry_schedule2().meteorite_id().filter(mid).map(|j| j.scheduled_id).collect();
         for id in jobs { ctx.db.meteorite_expiry_schedule2().scheduled_id().delete(id); }
+        delete_emotes_for(ctx, EMOTE_KIND_METEORITE, mid);
         ctx.db.meteorite2().meteorite_id().delete(mid);
     }
 
@@ -8129,6 +8153,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
         let scheds: Vec<u64> = ctx.db.sun_automation_schedule().source_sun_id().filter(sid)
             .map(|s| s.scheduled_id).collect();
         for schedid in scheds { ctx.db.sun_automation_schedule().scheduled_id().delete(schedid); }
+        delete_emotes_for(ctx, EMOTE_KIND_SUN, sid);
         ctx.db.sun2().sun_id().delete(sid);
     }
 
@@ -8136,6 +8161,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
     if let Some(bh) = ctx.db.black_hole().galaxy_id().find(galaxy_id) {
         if let Some(o) = bh.owner_id { affected.insert(o); }
     }
+    delete_emotes_for(ctx, EMOTE_KIND_BLACK_HOLE, galaxy_id);
     ctx.db.black_hole().galaxy_id().delete(galaxy_id);
     let gen_ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().filter(|s| s.galaxy_id == galaxy_id).map(|s| s.scheduled_id).collect();
     for id in gen_ids { ctx.db.galaxy_gen_schedule().scheduled_id().delete(id); }
@@ -8284,6 +8310,9 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     for id in ids { ctx.db.black_hole().galaxy_id().delete(id); }
     let ids: Vec<u64> = ctx.db.galaxy().iter().map(|g| g.galaxy_id).collect();
     for id in ids { ctx.db.galaxy().galaxy_id().delete(id); }
+
+    // Emotes: every body they could sit on is gone.
+    delete_all_emotes(ctx);
 
     // Game logs (chat history is preserved).
     let ids: Vec<u64> = ctx.db.game_log2().iter().map(|l| l.log_id).collect();
@@ -8711,7 +8740,7 @@ fn apply_black_hole_combat(ctx: &ReducerContext, galaxy_id: u64, attacker: Ident
         }
     }
 
-    ctx.db.black_hole().galaxy_id().update(BlackHole {
+    put_black_hole(ctx, BlackHole {
         probe_count: new_count,
         owner_id: new_owner,
         ..target
@@ -9672,7 +9701,7 @@ pub fn set_color(ctx: &ReducerContext, hue: u16) -> Result<(), String> {
 }
 
 /// Whether `sender` owns cosmetic item `item_id` of `item_kind` (0 = skin, 1 =
-/// particle effect), via a `PlayerUnlock` row. Shared by every cosmetic
+/// particle effect, 2 = emote), via a `PlayerUnlock` row. Shared by every cosmetic
 /// equip/buy reducer pair so ownership is checked the same way for all of them.
 fn owns_item(ctx: &ReducerContext, sender: Identity, item_kind: u8, item_id: u32) -> bool {
     ctx.db.player_unlock().player_id().filter(&sender)
@@ -9681,7 +9710,7 @@ fn owns_item(ctx: &ReducerContext, sender: Identity, item_kind: u8, item_id: u32
 
 /// Buy cosmetic item `item_id` of `item_kind` for `price` credits: requires a
 /// verified account, rejects an already-owned item, then deducts credits and
-/// records the unlock. Shared by `buy_skin` and `buy_particle_effect`.
+/// records the unlock. Shared by `buy_skin`, `buy_particle_effect` and `buy_emote`.
 fn purchase_cosmetic(
     ctx: &ReducerContext,
     sender: Identity,

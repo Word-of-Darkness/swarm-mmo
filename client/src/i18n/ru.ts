@@ -515,6 +515,10 @@ export const ru: Catalog = {
   "skins.applyColour": "Применить цвет",
   "skins.skins": "Скины",
   "skins.particleEffects": "Эффекты частиц",
+  "skins.emotes": "Эмоции",
+  "skins.emoteFree": "Бесплатно",
+  "skins.emoteOwned": "Куплено",
+  "skins.emotesNote": (f: Fmt, minutes: number) => `Выберите «Эмоция» в кольце любого своего объекта. Все видят её ${f.n(minutes)} мин.`,
   "skins.equip": "Надеть",
   "skins.equipped": "Надето",
   "skins.copy": "Копировать",
@@ -550,6 +554,13 @@ export const ru: Catalog = {
   "radial.unreachableDetail": "эта галактика всё ещё под защитой",
   /** Keyed `rim.` rather than `radial.` so LENGTH_LIMITS actually checks it. */
   "rim.give": "Отдать",
+  "rim.emote": "Эмоция",
+  "rim.emoteShield": "Щит",
+  "rim.emoteSwords": "Мечи",
+  "rim.emoteAngry": "Злость",
+  "rim.emoteLaughing": "Смех",
+  "rim.emoteQuestion": "Вопрос",
+  "rim.emoteExclamation": "Тревога",
   // Два слова, которые может нести точная метка на кольце отправки: захват цели или
   // покупка следующего уровня своей планеты. Держим оба короткими: рисуются у кольца.
   "radial.takesIt": "захватит",
@@ -1062,6 +1073,7 @@ export const ru: Catalog = {
   "fail.clanKick": "Не удалось исключить игрока из клана.",
   "fail.chatSend": "Сообщение не отправлено.",
   "fail.cosmetic": "Не удалось применить изменение.",
+  "fail.emote": "Эмоция отклонена.",
   "fail.purchase": "Покупка отклонена. Кредиты не списаны.",
   "fail.checkout": "Не удалось открыть оплату. Попробуйте ещё раз.",
   "fail.techUpgrade": "Улучшение отклонено. Энергия не потрачена.",

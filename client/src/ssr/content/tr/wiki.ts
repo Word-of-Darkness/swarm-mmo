@@ -415,16 +415,17 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kadranda: Gönder düğmesi</td><td>Nişanlı miktarı, çentiğin altındaki boşlukta, yola çıkarır</td></tr>
 <tr><td>Kadranda: Oto düğmesi</td><td>Kadranı saldırı otomasyonu kurmaya çevirir; gönder düğmesi <b>Ayarla</b>'ya döner</td></tr>
 <tr><td>Kadranda: Ayarla düğmesi</td><td>Nişanlı eşiği otomasyon olarak uygular; kadranın açıldığı varsayılan eşik dâhil</td></tr>
-<tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
-<tr><td>Kendi üsüne tıkla</td><td>Üs menüsü (yükselt / seç)</td></tr>
+<tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / ifade / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
+<tr><td>Kendi üsüne tıkla</td><td>Üs menüsü (yükselt / ifade / seç)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni, güneşi ya da kara deliği seçime ekle</td></tr>
 <tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>
 <tr><td>Shift + kutu sürükle</td><td>Kutuyu seçimin yerine koymak yerine ona ekle</td></tr>
 <tr><td>Ctrl / Cmd + sürükle</td><td>Modu açmadan kutuyla seç</td></tr>
 <tr><td>Güneşi sürükle</td><td>Güneş sürüsü fırlat</td></tr>
 <tr><td>Güneşi kara deliğe sürükle</td><td>Kara deliğe saldır (${b.megaProbeCost} süper sonda = 1 mega sonda)</td></tr>
-<tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
-<tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (seç, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
+<tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (ifade / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
+<tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (seç, ifade, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
+<tr><td>Kendi göktaşına tıkla</td><td>İfade çarkı</td></tr>
 <tr><td>Escape</td><td>En üstteki iletişim kutusunu, paneli veya menüyü kapat; sonra seçimi temizle; sonra kutu seçim modunu kapat</td></tr>
 <tr><td>WASD / Yön tuşları</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Kaydırma / + / - / yakınlaştırma düğmeleri</td><td>Yakınlaştır / uzaklaştır</td></tr>
@@ -534,7 +535,11 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <p>Kazanmak misafir hesapta da işler ve misafirken kazandığın krediler giriş yaptığın hesaba taşınır. Harcamak için doğrulanmış bir e-posta gerekir: misafir hesapta satın almak, yeniden renklendirmek ve teknolojiyi sıfırlamak kapalı kalır, düğme nedenini açıklar.</p>
 <h2>Davet bağlantıları</h2>
 <p>Kişiselleştir panelinde ayrıca davet bağlantın durur: <code>swarm-mmo.com/?ref=KOD</code>. Biri bu bağlantıyla yeni bir hesap açıp <b>${b.referralQualifyEnergy} toplam enerjiye</b> ulaştığında <b>${b.referralReward} kredi</b> alırsın. Kaç davet için ödeme alabileceğinin bir sınırı yoktur.</p>
-<p>Enerji, güneş başına dakikada 1 gelir, yani bu eşik bir güneşi yaklaşık ${b.referralQualifyHours} saat tutmaya denk düşer. Ödül, oyuncu kaydolduktan çok sonra ve ancak kalırsa gelir. Kaç kişiyi davet ettiğini ve kaçının ödeme yaptığını aynı panelde görebilirsin.</p>`,
+<p>Enerji, güneş başına dakikada 1 gelir, yani bu eşik bir güneşi yaklaşık ${b.referralQualifyHours} saat tutmaya denk düşer. Ödül, oyuncu kaydolduktan çok sonra ve ancak kalırsa gelir. Kaç kişiyi davet ettiğini ve kaçının ödeme yaptığını aynı panelde görebilirsin.</p>
+<h2>İfadeler</h2>
+<p>İfade, kendi gök cisimlerinden birine iğnelediğin küçük bir simgedir: bir gezegen, güneş, üs, göktaşı ya da kara delik. Haritadaki herkes onu cismin hemen üstünde <b>${b.emoteLifetimeMinutes} dakika</b> boyunca görür; sonra solup kaybolur.</p>
+<p>Kendi gezegeninin, güneşinin, üssünün ya da kara deliğinin çarkını aç ve altısından birini seçmek için <b>İfade</b>'yi seç: kalkan, çapraz kılıçlar, kızgın yüz, gülen yüz, soru işareti, ünlem işareti. Kendi göktaşına tıklamak ifade çarkını doğrudan açar. Bir cisimde aynı anda en fazla bir ifade olur; başka birini seçmek onu değiştirir ve süresini sıfırdan başlatır, <b>Temizle</b> ise süresi dolmadan kaldırır. Haritada aynı anda en fazla <b>${b.emoteMaxActive}</b> ifaden görünebilir; ifade, üzerinde olduğu cismin sahibi değiştiğinde ya da cisim haritadan kalktığında kaybolur.</p>
+<p>Altısı da ücretsizdir ve Kişiselleştir panelinde <b>İfadeler</b> altında listelenir.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

@@ -413,16 +413,17 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Send dial: Send button</td><td>Launch the aimed amount, in the gap under the ring</td></tr>
 <tr><td>Send dial: Auto button</td><td>Switch the dial to setting attack automation; its send button becomes <b>Set</b></td></tr>
 <tr><td>Send dial: Set button</td><td>Apply the aimed threshold as the automation, including the threshold the dial opened on</td></tr>
-<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / select), or the group send target with a selection live</td></tr>
-<tr><td>Click own base</td><td>Base menu (upgrade / select)</td></tr>
+<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / emote / select), or the group send target with a selection live</td></tr>
+<tr><td>Click own base</td><td>Base menu (upgrade / emote / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
 <tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>
 <tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
 <tr><td>Ctrl / Cmd + drag</td><td>Box-select without switching the mode on</td></tr>
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (${b.megaProbeCost} super-probes = 1 megaprobe)</td></tr>
-<tr><td>Click own sun</td><td>Sun menu (select), or the group send target with a selection live</td></tr>
-<tr><td>Click own black hole</td><td>Black hole menu (select, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
+<tr><td>Click own sun</td><td>Sun menu (emote / select), or the group send target with a selection live</td></tr>
+<tr><td>Click own black hole</td><td>Black hole menu (select, emote, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
+<tr><td>Click own meteorite</td><td>Emote ring</td></tr>
 <tr><td>Escape</td><td>Close whatever is open (dialog, panel, menu); then clear the selection; then turn off box-select</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
 <tr><td>Scroll / + / - / zoom buttons</td><td>Zoom in / out</td></tr>
@@ -528,7 +529,11 @@ your finger, the dial locking onto a mark, and a send.</p>
 <p>Earning works on a guest account, and credits you earn as a guest follow you into the account you sign into. Spending them needs a verified email: on a guest account, buying, recolouring and resetting tech stay disabled, and the button says why.</p>
 <h2>Invite links</h2>
 <p>The Customize panel also holds your invite link, <code>swarm-mmo.com/?ref=CODE</code>. When somebody starts a new account through it and reaches <b>${b.referralQualifyEnergy} total energy</b>, you get <b>${b.referralReward} credits</b>. There is no limit on how many invites you can be paid for.</p>
-<p>Energy comes from owned suns at 1 per sun per minute, so that bar is around ${b.referralQualifyHours} hours of holding one. The reward arrives long after the player signs up, and only if they stay. The same panel shows how many people you have invited and how many have paid out.</p>`,
+<p>Energy comes from owned suns at 1 per sun per minute, so that bar is around ${b.referralQualifyHours} hours of holding one. The reward arrives long after the player signs up, and only if they stay. The same panel shows how many people you have invited and how many have paid out.</p>
+<h2>Emotes</h2>
+<p>An emote is a small glyph you pin on one of your own bodies: a planet, sun, base, meteorite or black hole. Everyone on the map sees it just above the body for <b>${b.emoteLifetimeMinutes} minutes</b>, then it fades out and disappears.</p>
+<p>Open the ring of your own planet, sun, base or black hole and choose <b>Emote</b> to pick one of six: shield, crossed swords, angry face, laughing face, question mark, exclamation mark. Clicking your own meteorite opens the emote ring directly. A body carries at most one emote at a time; choosing another replaces it and restarts the timer, and <b>Clear</b> takes it off early. You can have up to <b>${b.emoteMaxActive}</b> emotes showing across the map at once, and an emote disappears if the body it is on changes owner or leaves the map.</p>
+<p>All six are free, and listed under <b>Emotes</b> in the Customize panel.</p>`,
     related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
   },
   {

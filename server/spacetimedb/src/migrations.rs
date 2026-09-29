@@ -674,7 +674,7 @@ fn migrate_seed_black_hole_consumption(ctx: &ReducerContext) {
         if bh.consumed_megaprobes >= owed {
             continue;
         }
-        ctx.db.black_hole().galaxy_id().update(BlackHole {
+        put_black_hole(ctx, BlackHole {
             consumed_megaprobes: owed,
             ..bh
         });

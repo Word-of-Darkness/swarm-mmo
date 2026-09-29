@@ -16,7 +16,9 @@ import {
   updateClanAutomationSubscription,
   isConnectionLive,
 } from "./db";
-import { AttackRadialMenu, BaseRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { AttackRadialMenu, BaseRadialMenu, EmoteRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
+import { emoteAlpha, emoteGlyph, emoteTarget, targetBody } from "./emotes";
+import type { EmoteTarget } from "./generated/types";
 import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCaptureAt } from "./combat";
 import { collectMovements, type Movement } from "./movements";
@@ -62,6 +64,11 @@ import {
   belowTopBar,
   TOP_BAR_HEIGHT,
   TOP_BAR_INSET,
+  EMOTE_DISC_PX,
+  EMOTE_FADE_MS,
+  EMOTE_GAP_PX,
+  EMOTE_GLYPH_SHARE,
+  EMOTE_POP_MS,
 } from "./constants";
 import { showToast } from "./toast";
 import { openShortcuts } from "./Shortcuts";
@@ -886,6 +893,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     screenY: number;
   } | null>(null);
 
+  // The emote ring, opened from any own-body ring's Emote entry (which it replaces, at the
+  // same spot) or directly by clicking your own comet.
+  const [emotePopup, setEmotePopup] = useState<{
+    target: EmoteTarget;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
+
   // Galaxy awaiting collapse confirmation. Held here rather than in the radial menu
   // because that menu unmounts as soon as the click lands outside it.
   const [confirmCollapse, setConfirmCollapse] = useState<bigint | null>(null);
@@ -907,9 +922,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   useEffect(() => {
     menuOpenRef.current =
       planetPopup !== null || sunPopup !== null || basePopup !== null || blackHolePopup !== null ||
-      attackSlider !== null || confirmCollapse !== null ||
+      emotePopup !== null || attackSlider !== null || confirmCollapse !== null ||
       givePicker !== null || confirmGive !== null;
-  }, [planetPopup, sunPopup, basePopup, blackHolePopup, attackSlider, confirmCollapse, givePicker, confirmGive]);
+  }, [planetPopup, sunPopup, basePopup, blackHolePopup, emotePopup, attackSlider, confirmCollapse, givePicker, confirmGive]);
 
   // While a black-hole menu is open, subscribe to every sun in that galaxy. The
   // collapse gate counts galaxy-wide sun control, but the viewport chunk subscription
@@ -4705,6 +4720,48 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       (window as unknown as { __flashText?: string }).__flashText = flashRef.current?.text;
 
       ctx.restore(); // world transform
+
+      // ---- emotes ------------------------------------------------------------------
+      // In screen space, so a glyph keeps one size at every zoom, and under the pointer
+      // text. Not drawn in the galaxy view, which draws no bodies to put them on. A body
+      // this client has not streamed in resolves to nothing and is skipped: it is off
+      // screen.
+      const drawnEmotes: { kind: BodyKind; id: string; emote: number }[] = [];
+      if (!isGalaxyView) {
+        const emoteNow = serverNow();
+        const discR = EMOTE_DISC_PX / 2;
+        const glyphPx = EMOTE_DISC_PX * EMOTE_GLYPH_SHARE;
+        for (const row of conn.db.emote.iter()) {
+          const alpha = emoteAlpha(emoteNow, Number(row.expiresAt.toMillis()), EMOTE_POP_MS, EMOTE_FADE_MS);
+          if (alpha <= 0) continue;
+          const { kind, id } = targetBody(row.target);
+          const info = bodyInfoOf(kind, id);
+          if (!info) continue;
+          const [bx, by] = worldToScreen(info.x * GRID_UNIT, info.y * GRID_UNIT - info.radius);
+          const ex = bx;
+          const ey = by - EMOTE_GAP_PX - discR;
+          if (ex < -discR || ex > lw + discR || ey < -discR || ey > lh + discR) continue;
+          const ownerHex = hexOf(row.ownerId);
+          const color = ownerHex === myIdentity ? myColor : (playerColors.get(ownerHex)?.color || pal.alert);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(ex, ey, discR, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+          // A dark rim keeps a light owner colour legible over a bright sun or halo.
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+          ctx.stroke();
+          const glyph = emoteGlyph(row.emote);
+          if (glyph) ctx.drawImage(glyph, ex - glyphPx / 2, ey - glyphPx / 2, glyphPx, glyphPx);
+          ctx.restore();
+          drawnEmotes.push({ kind, id: id.toString(), emote: row.emote });
+        }
+      }
+      // Test hook in the same style as `__diskLabels`.
+      (window as unknown as { __emoteDraws?: typeof drawnEmotes }).__emoteDraws = drawnEmotes;
+
       for (const block of overlayBlocks) drawOverlayBlock(ctx, block, lw, lh);
       ctx.restore(); // DPR scale
 
@@ -4770,6 +4827,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       setPlanetPopup(null);
       setSunPopup(null);
       setBlackHolePopup(null);
+      setEmotePopup(null);
       setIsDragging(true);
       // A new gesture answers the last one; drop any notice still on the map.
       flashRef.current = null;
@@ -5117,14 +5175,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return;
       }
 
-      // Click on a comet. There is no ring: a comet has no level, no automation and cannot
-      // be given away, so there is nothing a menu would offer. It is a group-attack target,
-      // and clicking someone else's opens their player panel.
+      // Click on a comet. A comet has no level, no automation and cannot be given away, so
+      // its only ring is the emote ring, opened directly on your own. It is a group-attack
+      // target, and clicking someone else's opens their player panel.
       if (drag.type === "pan" && drag.sourceCometId !== undefined) {
         if (movedDist < clickThreshold) {
           if (sendSelectionAt("comet", drag.sourceCometId)) return;
           const comet = conn.db.meteorite2.meteoriteId.find(drag.sourceCometId);
-          if (comet?.ownerId && onPlayerSelect) onPlayerSelect(hexOf(comet.ownerId));
+          if (comet && hexOfOrNull(comet.ownerId) === myIdentity) {
+            setEmotePopup({ target: emoteTarget("comet", drag.sourceCometId), screenX: e.clientX, screenY: e.clientY });
+          } else if (comet?.ownerId && onPlayerSelect) {
+            onPlayerSelect(hexOf(comet.ownerId));
+          }
         }
         return;
       }
@@ -5602,6 +5664,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           setSunPopup(null);
           setBasePopup(null);
           setBlackHolePopup(null);
+          setEmotePopup(null);
           setAttackSlider(null);
         } else if (
           selectedPlanetIdsRef.current.size > 0 ||
@@ -5776,7 +5839,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         return true;
       }
       if (drag.sourceCometId !== undefined) {
-        return ownerCard(conn.db.meteorite2.meteoriteId.find(drag.sourceCometId)?.ownerId);
+        const comet = conn.db.meteorite2.meteoriteId.find(drag.sourceCometId);
+        if (!comet) return false;
+        if (hexOfOrNull(comet.ownerId) !== myIdentity) return ownerCard(comet.ownerId);
+        setEmotePopup({ target: emoteTarget("comet", drag.sourceCometId), screenX: sx, screenY: sy });
+        return true;
       }
       if (drag.sourceBlackHoleGalaxyId !== undefined) {
         const bh = conn.db.black_hole.galaxyId.find(drag.sourceBlackHoleGalaxyId);
@@ -6043,6 +6110,15 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Step one of a handover: close whatever ring opened it and ask who it goes to. Both
   // routes in — the ring's Give and the selection toolbar's — land here, so the two-step
   // flow and the confirmation exist once.
+  // Swap a body's ring for the emote ring at the same spot.
+  const openEmoteRing = (kind: BodyKind, id: bigint, screenX: number, screenY: number) => {
+    setPlanetPopup(null);
+    setSunPopup(null);
+    setBlackHolePopup(null);
+    setBasePopup(null);
+    setEmotePopup({ target: emoteTarget(kind, id), screenX, screenY });
+  };
+
   const handleGive = (kind: BodyKind, rawIds: bigint[]) => {
     const ids = rawIds;
     if (ids.length === 0) return;
@@ -6509,6 +6585,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setPlanetPopup(null)}
           onAutoUpgrade={handleAutoUpgrade}
           onSelect={handlePlanetSelectToggle}
+          onEmote={() => openEmoteRing("planet", planetPopup.planetId, planetPopup.screenX, planetPopup.screenY)}
           onReinforce={
             // eslint-disable-next-line react-hooks/refs
             selectionBesides(planetPopup.planetId)
@@ -6532,6 +6609,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onClose={() => setSunPopup(null)}
           onGive={(ids) => handleGive("sun", ids)}
           onSelect={handleSunSelectToggle}
+          onEmote={() => openEmoteRing("sun", sunPopup.sunId, sunPopup.screenX, sunPopup.screenY)}
           onReinforce={
             // eslint-disable-next-line react-hooks/refs
             selectionBesides(sunPopup.sunId)
@@ -6558,6 +6636,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }}
           onGive={(ids) => handleGive("base", ids)}
           onSelect={handleBaseSelectToggle}
+          onEmote={() => openEmoteRing("base", basePopup.baseId, basePopup.screenX, basePopup.screenY)}
           // See note above PlanetRadialMenu: selection lives in a ref read by the canvas
           // loop.
           // eslint-disable-next-line react-hooks/refs
@@ -6575,7 +6654,28 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onCollapse={handleCollapseBlackHole}
           onGive={(ids) => handleGive("blackhole", ids)}
           onSelect={handleBlackHoleSelectToggle}
+          onEmote={() => openEmoteRing("blackhole", blackHolePopup.galaxyId, blackHolePopup.screenX, blackHolePopup.screenY)}
           selectedBlackHoleIds={selectedBlackHoleIds}
+        />
+      )}
+      {emotePopup && (
+        <EmoteRadialMenu
+          conn={conn}
+          target={emotePopup.target}
+          screenX={emotePopup.screenX}
+          screenY={emotePopup.screenY}
+          myIdentity={myIdentity}
+          onPick={(emote) => {
+            if (!requireConnection()) return;
+            void reportOutcome(conn.reducers.setEmote({ target: emotePopup.target, emote }), { fail: t("fail.emote") });
+            setEmotePopup(null);
+          }}
+          onClear={() => {
+            if (!requireConnection()) return;
+            void reportOutcome(conn.reducers.clearEmote({ target: emotePopup.target }), { fail: t("fail.emote") });
+            setEmotePopup(null);
+          }}
+          onClose={() => setEmotePopup(null)}
         />
       )}
       {(() => {

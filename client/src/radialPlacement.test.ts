@@ -133,6 +133,22 @@ describe("placeItemDetail", () => {
     if (p.kind === "vertical") expect(p.x - 48).toBeCloseTo(267 - half);
   });
 
+  it("falls back above an upper-right button, clear of the button below it", () => {
+    // A phone's five-item planet menu: Upgrade is slot 1, up and right, with Auto below it
+    // in slot 2. Too little room on the right, so the chip goes above, not onto Auto.
+    const b = at(195, 422, 1, 5);
+    const auto = at(195, 422, 2, 5);
+    const p = placeItemDetail({ ...b, half, naturalWidth: 96, height: H, viewportW: 390, viewportH: 844 });
+    expect(p).toMatchObject({ kind: "vertical", dir: "above", anchorY: b.by - half - DETAIL_GAP });
+    expect(b.by - half - DETAIL_GAP).toBeLessThan(auto.by - half);
+  });
+
+  it("falls back below an upper-right button with no room above it", () => {
+    const b = { angle: -0.3, bx: 360, by: 30 };
+    const p = placeItemDetail({ ...b, half, naturalWidth: 200, height: H, viewportW: 390, viewportH: 844 });
+    expect(p).toMatchObject({ kind: "vertical", dir: "below" });
+  });
+
   it("falls back above when there is no room below either", () => {
     const b = { angle: 0, bx: 360, by: 830 };
     const p = placeItemDetail({ ...b, half, naturalWidth: 200, height: H, viewportW: 390, viewportH: 844 });

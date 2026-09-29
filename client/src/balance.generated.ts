@@ -276,6 +276,23 @@ export const PARTICLE_EFFECT_PRICE_CREDITS_DEFAULT: number = 400;
 
 export const PARTICLE_EFFECT_COUNT: number = 3;
 
+/**
+ * Keyed by emote id. 0 means free, and every emote is listed here explicitly, free ones
+ * included: an id missing from the map falls back to `default`, so a new emote cannot become
+ * free (or sell cheap) by omission. emotes.test.ts fails if an id has no entry.
+ */
+export const EMOTE_PRICE_CREDITS: Readonly<Record<number, number>> = {
+  0: 0,
+  1: 0,
+  2: 0,
+  3: 0,
+  4: 0,
+  5: 0,
+};
+export const EMOTE_PRICE_CREDITS_DEFAULT: number = 400;
+
+export const EMOTE_COUNT: number = 6;
+
 export const QUEST_REWARD_CREDITS: number = 10;
 
 export const REFERRAL_REWARD_CREDITS: number = 100;
@@ -333,7 +350,10 @@ export const SCHEDULE_MAX_MINUTES: number = 1440;
 
 // ── social ─────────────────────────────────────────────────────────────────────
 
-/** Log retention, chat, clan name and username length, clan size and push device caps. */
+/**
+ * Log retention, chat, clan name and username length, clan size, push device caps, and how
+ * long emotes last.
+ */
 
 export const MAX_LOGS_PER_PLAYER: number = 50;
 
@@ -344,6 +364,15 @@ export const MAX_CLAN_NAME_LENGTH: number = 20;
 export const MAX_USERNAME_LENGTH: number = 24;
 
 export const MAX_CLAN_MEMBERS: number = 10;
+
+export const EMOTE_LIFETIME_MINUTES: number = 5;
+
+/**
+ * Emotes one player may have showing at once. Replacing the emote on a body that already
+ * carries one does not count. Bounds the emote table, which every client subscribes to in
+ * full.
+ */
+export const EMOTE_MAX_ACTIVE_PER_PLAYER: number = 10;
 
 /**
  * Devices one account may have registered for push at once. Registering past this evicts the

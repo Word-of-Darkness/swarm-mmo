@@ -31,6 +31,8 @@ import {
 } from "./PanelUI";
 import { ANIMATIONS, getAnimation, skinPrice } from "./animations";
 import { PARTICLE_EFFECTS, particleEffectPrice, withParticleEffect } from "./particleEffects";
+import { EMOTES, emotePrice, emoteRowState, usableEmotes } from "./emotes";
+import { EMOTE_LIFETIME_MINUTES } from "./balance.generated";
 import { referralCounts, type ReferralRow } from "./referral";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
@@ -87,6 +89,10 @@ export default function CosmeticsPanel({
 
   const ownedSkins = new Set<number>([0]);
   const ownedEffects = new Set<number>([0]);
+  const ownedEmotes = usableEmotes(
+    [...conn.db.player_unlock.iter()].map((u) => ({ playerHex: hexOf(u.playerId), itemKind: u.itemKind, itemId: u.itemId })),
+    myIdentity,
+  );
   for (const u of conn.db.player_unlock.iter()) {
     if (hexOf(u.playerId) !== myIdentity) continue;
     if (u.itemKind === 0) ownedSkins.add(Number(u.itemId));
@@ -506,6 +512,47 @@ export default function CosmeticsPanel({
                     whiteSpace: "nowrap",
                   }}
                 >{t("skins.buyFor", price)}</button>
+              )}
+            </PanelBox>
+          );
+        })}
+      </div>
+
+      {/* Emotes: nothing to equip, every one owned is in the emote ring of your bodies. */}
+      <SectionLabel style={{ marginTop: 4, marginBottom: 0 }}>{t("skins.emotes")}</SectionLabel>
+      <div style={{ color: TEXT_DIM, fontSize: "0.7rem" }}>{t("skins.emotesNote", EMOTE_LIFETIME_MINUTES)}</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {EMOTES.map((emote) => {
+          const name = t(emote.labelKey);
+          const row = emoteRowState(emotePrice(emote.id), ownedEmotes.has(emote.id), verified, credits);
+          return (
+            <PanelBox
+              key={emote.id}
+              data-testid={`skins-emote-${emote.slug}`}
+              style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px" }}
+            >
+              <emote.icon size={18} color={TEXT_STRONG} aria-hidden />
+              <div style={{ flex: 1, color: TEXT_STRONG, fontSize: "0.82rem" }}>{name}</div>
+              {row.kind === "buy" ? (
+                <button
+                  onClick={() =>
+                    setPendingSpend({
+                      title: t("skins.buyNamed", name),
+                      detail: t("skins.spendDetail", row.price, credits, credits - row.price),
+                      run: () => conn.reducers.buyEmote({ itemId: emote.id }),
+                    })
+                  }
+                  disabled={!row.enabled}
+                  style={{
+                    ...panelButtonStyle({ tone: "gold", enabled: row.enabled, filled: row.enabled, size: "sm" }),
+                    padding: "4px 10px",
+                    whiteSpace: "nowrap",
+                  }}
+                >{t("skins.buyFor", row.price)}</button>
+              ) : (
+                <span style={{ color: TEXT_MUTED, fontSize: "0.75rem" }}>
+                  {row.kind === "free" ? t("skins.emoteFree") : t("skins.emoteOwned")}
+                </span>
               )}
             </PanelBox>
           );

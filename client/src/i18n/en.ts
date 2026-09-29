@@ -498,6 +498,10 @@ export const en = {
   "skins.applyColour": "Apply colour",
   "skins.skins": "Skins",
   "skins.particleEffects": "Particle effects",
+  "skins.emotes": "Emotes",
+  "skins.emoteFree": "Free",
+  "skins.emoteOwned": "Owned",
+  "skins.emotesNote": (f: Fmt, minutes: number) => `Choose Emote in the ring of any body you own. Everyone sees it for ${f.n(minutes)} minutes.`,
   "skins.equip": "Equip",
   "skins.equipped": "Equipped",
   "skins.copy": "Copy",
@@ -531,6 +535,13 @@ export const en = {
   /** Keyed `rim.` rather than `radial.` so LENGTH_LIMITS actually checks it: the budget
    *  is keyed on the prefix, and the older `radial.*` labels predate the check. */
   "rim.give": "Give",
+  "rim.emote": "Emote",
+  "rim.emoteShield": "Shield",
+  "rim.emoteSwords": "Swords",
+  "rim.emoteAngry": "Angry",
+  "rim.emoteLaughing": "Laugh",
+  "rim.emoteQuestion": "Unsure",
+  "rim.emoteExclamation": "Alert",
   // The two words the send dial's exact-send detent can carry: enough to capture the target,
   // or enough to buy a planet of your own its next level. The detent is labelled with one of
   // them and the readout names it again while the dial sits on it. Keep both short: they are
@@ -1008,6 +1019,7 @@ export const en = {
   "fail.clanKick": "Could not remove the player from the clan.",
   "fail.chatSend": "Message not sent.",
   "fail.cosmetic": "Could not apply the change.",
+  "fail.emote": "Emote refused.",
   "fail.purchase": "Purchase refused. No credits were spent.",
   "fail.checkout": "Could not open the checkout. Try again.",
   "fail.techUpgrade": "Upgrade refused. No energy was spent.",

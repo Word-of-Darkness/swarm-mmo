@@ -671,6 +671,21 @@ export const PLANET_RADIUS = 38;
  *  inside a grid cell, which is what the old `min()` guarded. */
 export const SUN_BODY_RADIUS_PX = 48;
 
+// ---- Emotes ------------------------------------------------------------------------------
+// How an emote is drawn above its body. Screen pixels and milliseconds, not gameplay: the
+// lifetime itself is EMOTE_LIFETIME_MINUTES in shared/balance.json.
+
+/** Diameter of the owner-coloured disc the glyph sits on, in screen px at every zoom. */
+export const EMOTE_DISC_PX = 30;
+/** Gap between the top of the body and the bottom of the disc, in screen px. */
+export const EMOTE_GAP_PX = 6;
+/** The glyph's size as a share of the disc. */
+export const EMOTE_GLYPH_SHARE = 0.62;
+/** Fade-in after an emote is set. */
+export const EMOTE_POP_MS = 200;
+/** Fade-out over the end of an emote's life, so it does not blink out. */
+export const EMOTE_FADE_MS = 30_000;
+
 // Probes produced per minute (base speed) for a planet of this level: level L
 // makes L probes/min. There is no capacity — counts grow without bound. Mirror of
 // server `production_per_tick`.

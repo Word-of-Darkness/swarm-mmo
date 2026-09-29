@@ -96,9 +96,12 @@ export function placeItemDetail(p: {
     }
   }
 
-  // Top half goes above, bottom half below; a side button that fell through keeps to
-  // whichever of the two has room, preferring below.
-  let dir: "above" | "below" = sin < -1e-9 ? "above" : "below";
+  // Top half goes above, bottom half below. A side button that fell through prefers the
+  // same, since the other way points back along the ring at its neighbour (the upper-right
+  // Upgrade of a five-item planet menu would cover Auto), and takes the other only when
+  // its own has no room. A button exactly at 3 or 9 o'clock counts as bottom half.
+  const topHalf = sin < -1e-9;
+  let dir: "above" | "below" = topHalf ? "above" : "below";
   // A 12 or 6 o'clock chip centres on its button. A side button's fallback chip instead
   // starts at the button's inner edge and runs outward: centred, it reaches back across
   // the ring and under the neighbouring button.
@@ -107,7 +110,8 @@ export function placeItemDetail(p: {
     if (Number.isFinite(p.viewportH)) {
       const fitsBelow = p.viewportH - (p.by + reach) >= p.height;
       const fitsAbove = p.by - reach >= p.height;
-      dir = !fitsBelow && fitsAbove ? "above" : "below";
+      if (topHalf) dir = !fitsAbove && fitsBelow ? "below" : "above";
+      else dir = !fitsBelow && fitsAbove ? "above" : "below";
     }
     x = cos > 0 ? p.bx - p.half + p.naturalWidth / 2 : p.bx + p.half - p.naturalWidth / 2;
   }

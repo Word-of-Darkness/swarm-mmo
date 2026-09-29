@@ -6175,3 +6175,54 @@
         assert_eq!(evicted.len(), 90);
         assert_eq!(*evicted.last().unwrap(), 90, "ids 91..=100 are the ten that survive");
     }
+
+    // ─── Emotes ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn every_emote_in_the_starter_set_is_free() {
+        for emote in 0..EMOTE_COUNT {
+            assert!(emote_is_free(emote), "emote {emote} should be free");
+            assert_eq!(emote_usable(emote, false), Ok(()));
+        }
+    }
+
+    #[test]
+    fn an_emote_missing_from_the_price_map_is_never_free() {
+        // The map's `default` is what keeps a new emote from going free by omission.
+        assert!(!emote_is_free(EMOTE_COUNT));
+        assert!(emote_price_credits(u8::MAX) > 0);
+    }
+
+    #[test]
+    fn an_unknown_emote_is_refused_even_when_owned() {
+        assert_eq!(emote_usable(EMOTE_COUNT, true), Err("Unknown emote"));
+        assert_eq!(emote_usable(u8::MAX, false), Err("Unknown emote"));
+    }
+
+    #[test]
+    fn the_emote_cap_counts_new_bodies_but_not_replacements() {
+        assert_eq!(emote_placement(0, false), Ok(()));
+        assert_eq!(emote_placement(EMOTE_MAX_ACTIVE_PER_PLAYER - 1, false), Ok(()));
+        assert!(emote_placement(EMOTE_MAX_ACTIVE_PER_PLAYER, false).is_err());
+        // Swapping the emote on a body that already carries one is a row for a row.
+        assert_eq!(emote_placement(EMOTE_MAX_ACTIVE_PER_PLAYER, true), Ok(()));
+    }
+
+    #[test]
+    fn an_emote_row_mirrors_its_target_into_the_indexed_columns() {
+        let owner = Identity::from_byte_array([3; 32]);
+        let cases = [
+            (EmoteTarget::Planet(11), EMOTE_KIND_PLANET),
+            (EmoteTarget::Sun(12), EMOTE_KIND_SUN),
+            (EmoteTarget::Meteorite(13), EMOTE_KIND_METEORITE),
+            (EmoteTarget::Base(14), EMOTE_KIND_BASE),
+            (EmoteTarget::BlackHole(15), EMOTE_KIND_BLACK_HOLE),
+        ];
+        let mut kinds = HashSet::new();
+        for (target, kind) in cases {
+            let row = emote_row(target, owner, 0, Timestamp::UNIX_EPOCH);
+            assert_eq!((row.target_kind, row.target_id), target.key());
+            assert_eq!(row.target_kind, kind);
+            assert!(kinds.insert(kind), "two target kinds share key {kind}");
+        }
+    }

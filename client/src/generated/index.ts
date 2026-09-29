@@ -38,9 +38,11 @@ import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
 import AgeGalaxyReducer from "./age_galaxy_reducer";
 import BuyBoostReducer from "./buy_boost_reducer";
 import BuyCommandCenterReducer from "./buy_command_center_reducer";
+import BuyEmoteReducer from "./buy_emote_reducer";
 import BuyParticleEffectReducer from "./buy_particle_effect_reducer";
 import BuySkinReducer from "./buy_skin_reducer";
 import ClearAttackAutomationReducer from "./clear_attack_automation_reducer";
+import ClearEmoteReducer from "./clear_emote_reducer";
 import ClearRelayBulkReducer from "./clear_relay_bulk_reducer";
 import ClearSunAttackAutomationReducer from "./clear_sun_attack_automation_reducer";
 import ClearUpgradeAutomationReducer from "./clear_upgrade_automation_reducer";
@@ -94,6 +96,7 @@ import SetAttestationEnforcementReducer from "./set_attestation_enforcement_redu
 import SetClanMemberRoleReducer from "./set_clan_member_role_reducer";
 import SetColorReducer from "./set_color_reducer";
 import SetEmailUnsubscribedReducer from "./set_email_unsubscribed_reducer";
+import SetEmoteReducer from "./set_emote_reducer";
 import SetLocaleReducer from "./set_locale_reducer";
 import SetLogPreferencesReducer from "./set_log_preferences_reducer";
 import SetParticleEffectReducer from "./set_particle_effect_reducer";
@@ -129,6 +132,7 @@ import ClanChatMessageRow from "./clan_chat_message_table";
 import ClanInvite2Row from "./clan_invite_2_table";
 import ClanMember2Row from "./clan_member_2_table";
 import CommandPresetRow from "./command_preset_table";
+import EmoteRow from "./emote_table";
 import FeatureSubscriptionRow from "./feature_subscription_table";
 import GalaxyRow from "./galaxy_table";
 import GameLog2Row from "./game_log_2_table";
@@ -311,6 +315,24 @@ const tablesSchema = __schema({
       { name: 'command_preset_preset_id_key', constraint: 'unique', columns: ['presetId'] },
     ],
   }, CommandPresetRow),
+  emote: __table({
+    name: 'emote',
+    indexes: [
+      { accessor: 'emote_row_id', name: 'emote_emote_row_id_idx_btree', algorithm: 'btree', columns: [
+        'emoteRowId',
+      ] },
+      { accessor: 'owner_id', name: 'emote_owner_id_idx_btree', algorithm: 'btree', columns: [
+        'ownerId',
+      ] },
+      { accessor: 'emote_by_target', name: 'emote_target_kind_target_id_idx_btree', algorithm: 'btree', columns: [
+        'targetKind',
+        'targetId',
+      ] },
+    ],
+    constraints: [
+      { name: 'emote_emote_row_id_key', constraint: 'unique', columns: ['emoteRowId'] },
+    ],
+  }, EmoteRow),
   featureSubscription: __table({
     name: 'feature_subscription',
     indexes: [
@@ -639,9 +661,11 @@ const reducersSchema = __reducers(
   __reducerSchema("age_galaxy", AgeGalaxyReducer),
   __reducerSchema("buy_boost", BuyBoostReducer),
   __reducerSchema("buy_command_center", BuyCommandCenterReducer),
+  __reducerSchema("buy_emote", BuyEmoteReducer),
   __reducerSchema("buy_particle_effect", BuyParticleEffectReducer),
   __reducerSchema("buy_skin", BuySkinReducer),
   __reducerSchema("clear_attack_automation", ClearAttackAutomationReducer),
+  __reducerSchema("clear_emote", ClearEmoteReducer),
   __reducerSchema("clear_relay_bulk", ClearRelayBulkReducer),
   __reducerSchema("clear_sun_attack_automation", ClearSunAttackAutomationReducer),
   __reducerSchema("clear_upgrade_automation", ClearUpgradeAutomationReducer),
@@ -695,6 +719,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_clan_member_role", SetClanMemberRoleReducer),
   __reducerSchema("set_color", SetColorReducer),
   __reducerSchema("set_email_unsubscribed", SetEmailUnsubscribedReducer),
+  __reducerSchema("set_emote", SetEmoteReducer),
   __reducerSchema("set_locale", SetLocaleReducer),
   __reducerSchema("set_log_preferences", SetLogPreferencesReducer),
   __reducerSchema("set_particle_effect", SetParticleEffectReducer),

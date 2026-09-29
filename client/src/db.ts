@@ -533,6 +533,10 @@ export function connect() {
               // neutral one is the most contested thing in the world; nobody should have to
               // pan onto it to find out it is there.
               "SELECT * FROM base",
+              // Emotes are short-lived and the server caps how many each player has
+              // showing, so the whole table is small. Held whole for the reason bases are:
+              // the body under an emote may be anywhere on the map.
+              "SELECT * FROM emote",
               // Two scalars naming the newest global message, which is all the unread dot
               // needs. The backlog itself streams only while the chat panel is open
               // (`setChatSubscription`).

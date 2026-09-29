@@ -414,16 +414,17 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>En el dial: botón Enviar</td><td>Lanza la cantidad apuntada, en el hueco bajo el anillo</td></tr>
 <tr><td>En el dial: botón Auto</td><td>Cambia el dial para fijar automatización de ataque; su botón de envío se convierte en <b>Fijar</b></td></tr>
 <tr><td>En el dial: botón Fijar</td><td>Aplica el umbral apuntado como automatización, incluido el umbral con el que se abrió el dial</td></tr>
-<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
-<tr><td>Clic en base propia</td><td>Menú de base (mejorar / seleccionar)</td></tr>
+<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / gesto / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
+<tr><td>Clic en base propia</td><td>Menú de base (mejorar / gesto / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
 <tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>
 <tr><td>Mayús + arrastrar marco</td><td>Sumar el marco a la selección en vez de sustituirla</td></tr>
 <tr><td>Ctrl / Cmd + arrastrar</td><td>Marco sin activar el modo</td></tr>
 <tr><td>Arrastrar sol</td><td>Lanzar enjambre de sol</td></tr>
 <tr><td>Arrastrar sol &rarr; agujero negro</td><td>Atacar agujero negro (${b.megaProbeCost} supersondas = 1 megasonda)</td></tr>
-<tr><td>Clic en sol propio</td><td>Menú de sol (seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
-<tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
+<tr><td>Clic en sol propio</td><td>Menú de sol (gesto / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
+<tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, gesto, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
+<tr><td>Clic en meteorito propio</td><td>Dial de gestos</td></tr>
 <tr><td>Escape</td><td>Cerrar el diálogo, panel o menú de arriba; después vaciar la selección; después apagar la selección por marco</td></tr>
 <tr><td>WASD / flechas</td><td>Mover la cámara</td></tr>
 <tr><td>Rueda / + / - / botones de zoom</td><td>Acercar / alejar</td></tr>
@@ -535,7 +536,11 @@ inicio desde el menú Compartir.</p>
 <p>Ganarlos funciona con una cuenta de invitado, y los que ganas como invitado te acompañan a la cuenta con la que entres. Gastarlos exige un correo verificado: en una cuenta de invitado, comprar, recolorear y reiniciar tecnología siguen desactivados, y el botón dice por qué.</p>
 <h2>Enlaces de invitación</h2>
 <p>El panel Personalizar también tiene tu enlace de invitación, <code>swarm-mmo.com/?ref=CODE</code>. Cuando alguien abre una cuenta nueva por él y alcanza <b>${b.referralQualifyEnergy} de energía total</b>, te llevas <b>${b.referralReward} créditos</b>. No hay límite de invitaciones por las que te pueden pagar.</p>
-<p>La energía sale de los soles a 1 por sol y minuto, así que ese listón son unas ${b.referralQualifyHours} horas manteniendo uno. La recompensa llega bastante después de que la persona se registre, y solo si se queda. En ese mismo panel ves a cuánta gente has invitado y cuántas invitaciones han pagado.</p>`,
+<p>La energía sale de los soles a 1 por sol y minuto, así que ese listón son unas ${b.referralQualifyHours} horas manteniendo uno. La recompensa llega bastante después de que la persona se registre, y solo si se queda. En ese mismo panel ves a cuánta gente has invitado y cuántas invitaciones han pagado.</p>
+<h2>Gestos</h2>
+<p>Un gesto es un pequeño símbolo que fijas en uno de tus propios cuerpos: un planeta, un sol, una base, un meteorito o un agujero negro. Todos en el mapa lo ven justo encima del cuerpo durante <b>${b.emoteLifetimeMinutes} minutos</b>, y después se desvanece y desaparece.</p>
+<p>Abre el dial de tu propio planeta, sol, base o agujero negro y elige <b>Gesto</b> para escoger uno de seis: escudo, espadas cruzadas, cara enfadada, cara riendo, signo de interrogación, signo de exclamación. Hacer clic en tu propio meteorito abre directamente el dial de gestos. Un cuerpo lleva como mucho un gesto a la vez; elegir otro lo sustituye y reinicia el tiempo, y <b>Limpiar</b> lo quita antes de tiempo. Puedes tener hasta <b>${b.emoteMaxActive}</b> gestos a la vez en el mapa, y un gesto desaparece si el cuerpo que lo lleva cambia de dueño o sale del mapa.</p>
+<p>Los seis son gratis, y aparecen bajo <b>Gestos</b> en el panel Personalizar.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

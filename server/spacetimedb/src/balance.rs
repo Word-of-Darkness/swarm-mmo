@@ -180,6 +180,21 @@ pub fn particle_effect_price_credits(key: u8) -> u64 {
     }
 }
 pub const PARTICLE_EFFECT_COUNT: u8 = 3;
+/// Keyed by emote id. 0 means free, and every emote is listed here explicitly, free ones
+/// included: an id missing from the map falls back to `default`, so a new emote cannot become
+/// free (or sell cheap) by omission. emotes.test.ts fails if an id has no entry.
+pub fn emote_price_credits(key: u8) -> u64 {
+    match key {
+        0 => 0,
+        1 => 0,
+        2 => 0,
+        3 => 0,
+        4 => 0,
+        5 => 0,
+        _ => 400,
+    }
+}
+pub const EMOTE_COUNT: u8 = 6;
 pub const QUEST_REWARD_CREDITS: u64 = 10;
 pub const REFERRAL_REWARD_CREDITS: u64 = 100;
 pub const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = 1000;
@@ -215,13 +230,19 @@ pub const COMMAND_SCHEDULE_MAX_MINUTES: u32 = 1440;
 
 // ── social ────────────────────────────────────────────────────────────────
 //
-// Log retention, chat, clan name and username length, clan size and push device caps.
+// Log retention, chat, clan name and username length, clan size, push device caps, and how
+// long emotes last.
 
 pub const MAX_LOGS_PER_PLAYER: usize = 50;
 pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
 pub const MAX_CLAN_NAME_LENGTH: usize = 20;
 pub const MAX_USERNAME_LENGTH: usize = 24;
 pub const MAX_CLAN_MEMBERS: usize = 10;
+pub const EMOTE_LIFETIME_MINUTES: u64 = 5;
+/// Emotes one player may have showing at once. Replacing the emote on a body that already
+/// carries one does not count. Bounds the emote table, which every client subscribes to in
+/// full.
+pub const EMOTE_MAX_ACTIVE_PER_PLAYER: u32 = 10;
 /// Devices one account may have registered for push at once. Registering past this evicts the
 /// account's oldest. Enforced in register_push_subscription, because the Express cache is
 /// rebuilt from the table and a cap held only there would be erased by the next refresh.

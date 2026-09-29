@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { useT, useFmt } from "./i18n";
-import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift, Send, Target } from "lucide-react";
+import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift, Send, Target, Smile, Eraser } from "lucide-react";
 import { DbConnection } from "./generated";
+import type { EmoteTarget } from "./generated/types";
+import { EMOTES, usableEmotes } from "./emotes";
 import RadialMenu from "./RadialMenu";
 import type { RadialMenuItem } from "./RadialMenu";
 import RadialSlider, { valueToT, type RadialCommitKey, type RadialSnap } from "./RadialSlider";
@@ -17,7 +19,7 @@ import { baseMenuControls, planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
 import { canGive } from "./gifting";
-import { hexOfOrNull } from "./identityHex";
+import { hexOf, hexOfOrNull } from "./identityHex";
 import { serverNow } from "./serverClock";
 import {
   buildBodyData,
@@ -357,6 +359,11 @@ export function AttackRadialMenu({
   );
 }
 
+/** The ring entry that swaps a body's ring for the emote ring. Every own-body ring has it. */
+function emoteItem(t: ReturnType<typeof useT>, onEmote: () => void): RadialMenuItem {
+  return { icon: <Smile size={18} />, label: t("rim.emote"), action: onEmote, testId: "radial-emote" };
+}
+
 export function PlanetRadialMenu({
   conn,
   planetId,
@@ -369,6 +376,7 @@ export function PlanetRadialMenu({
   onGive,
   onSelect,
   onReinforce,
+  onEmote,
   selectedPlanetIds,
 }: {
   conn: DbConnection;
@@ -385,6 +393,7 @@ export function PlanetRadialMenu({
    *  all of: on touch a tap on your own body edits the selection, so this ring (reached by
    *  long-press) is where the group reinforce lives. */
   onReinforce?: () => void;
+  onEmote: () => void;
   selectedPlanetIds: bigint[];
 }) {
   const t = useT();
@@ -461,6 +470,7 @@ export function PlanetRadialMenu({
     ...(onReinforce
       ? [{ icon: <Target size={18} />, label: t("radial.reinforce"), action: onReinforce, testId: "radial-reinforce" }]
       : []),
+    emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
       label: isSelected ? t("radial.selected") : t("radial.select"),
@@ -482,6 +492,7 @@ export function BlackHoleRadialMenu({
   onCollapse,
   onGive,
   onSelect,
+  onEmote,
   selectedBlackHoleIds,
 }: {
   conn: DbConnection;
@@ -493,6 +504,7 @@ export function BlackHoleRadialMenu({
   onCollapse: (galaxyId: bigint) => void;
   onGive: (galaxyIds: bigint[]) => void;
   onSelect: (galaxyId: bigint) => void;
+  onEmote: () => void;
   selectedBlackHoleIds: bigint[];
 }) {
   const t = useT();
@@ -592,6 +604,7 @@ export function BlackHoleRadialMenu({
           },
         ]
       : []),
+    emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
       label: isSelected ? t("radial.selected") : t("radial.select"),
@@ -623,6 +636,7 @@ export function BaseRadialMenu({
   onUpgrade,
   onGive,
   onSelect,
+  onEmote,
   selectedBaseIds,
 }: {
   conn: DbConnection;
@@ -634,6 +648,7 @@ export function BaseRadialMenu({
   onUpgrade: (baseId: bigint) => void;
   onGive: (baseIds: bigint[]) => void;
   onSelect: (baseId: bigint) => void;
+  onEmote: () => void;
   selectedBaseIds: bigint[];
 }) {
   const t = useT();
@@ -672,6 +687,7 @@ export function BaseRadialMenu({
           },
         ]
       : []),
+    emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
       label: isSelected ? t("radial.selected") : t("radial.select"),
@@ -693,6 +709,7 @@ export function SunRadialMenu({
   onGive,
   onSelect,
   onReinforce,
+  onEmote,
   selectedSunIds,
 }: {
   conn: DbConnection;
@@ -705,6 +722,7 @@ export function SunRadialMenu({
   onSelect: (sunId: bigint) => void;
   /** See `PlanetRadialMenu`. */
   onReinforce?: () => void;
+  onEmote: () => void;
   selectedSunIds: bigint[];
 }) {
   const t = useT();
@@ -731,6 +749,7 @@ export function SunRadialMenu({
     ...(onReinforce
       ? [{ icon: <Target size={18} />, label: t("radial.reinforce"), action: onReinforce, testId: "radial-reinforce" }]
       : []),
+    emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
       label: isSelected ? t("radial.selected") : t("radial.select"),
@@ -740,4 +759,62 @@ export function SunRadialMenu({
   ];
 
   return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
+}
+
+/**
+ * The emote ring: one button per emote this player may place, plus Clear while the body
+ * carries one. Reached from the Emote entry of any own-body ring, and directly by clicking
+ * your own comet, which has no other ring. Paid emotes appear once bought in the Customize
+ * panel.
+ */
+export function EmoteRadialMenu({
+  conn,
+  target,
+  screenX,
+  screenY,
+  myIdentity,
+  onPick,
+  onClear,
+  onClose,
+}: {
+  conn: DbConnection;
+  target: EmoteTarget;
+  screenX: number;
+  screenY: number;
+  myIdentity: string;
+  onPick: (emote: number) => void;
+  onClear: () => void;
+  onClose: () => void;
+}) {
+  const t = useT();
+  useDbChange([conn.db.emote, conn.db.player_unlock]);
+
+  const current = [...conn.db.emote.iter()].find(
+    (e) => e.target.tag === target.tag && e.target.value === target.value,
+  );
+  const usable = usableEmotes(
+    [...conn.db.player_unlock.iter()].map((u) => ({
+      playerHex: hexOf(u.playerId),
+      itemKind: u.itemKind,
+      itemId: u.itemId,
+    })),
+    myIdentity,
+  );
+
+  const items: RadialMenuItem[] = [
+    { icon: <X size={18} />, label: t("radial.close"), action: onClose },
+    ...EMOTES.filter((e) => usable.has(e.id)).map((e) => ({
+      icon: <e.icon size={18} />,
+      label: t(e.labelKey),
+      action: () => onPick(e.id),
+      active: current?.emote === e.id,
+      testId: `emote-${e.slug}`,
+    })),
+    ...(current
+      ? [{ icon: <Eraser size={18} />, label: t("rim.clear"), action: onClear, testId: "emote-clear" }]
+      : []),
+  ];
+
+  // Eight buttons do not fit the default radius without their rim labels touching.
+  return <RadialMenu items={items} x={screenX} y={screenY} radius={88} onClose={onClose} centerLabel={t("rim.emote")} />;
 }

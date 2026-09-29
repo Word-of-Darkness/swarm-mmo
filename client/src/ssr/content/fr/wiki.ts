@@ -417,16 +417,17 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Sur le cadran : bouton Envoyer</td><td>Lance la quantité visée, dans l'espace sous l'anneau</td></tr>
 <tr><td>Sur le cadran : bouton Auto</td><td>Bascule le cadran vers le réglage de l'automatisation d'attaque ; son bouton d'envoi devient <b>Définir</b></td></tr>
 <tr><td>Sur le cadran : bouton Définir</td><td>Applique le seuil visé comme automatisation, y compris le seuil sur lequel le cadran s'est ouvert</td></tr>
-<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
-<tr><td>Cliquer sur sa propre base</td><td>Menu de base (améliorer / sélectionner)</td></tr>
+<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / émote / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
+<tr><td>Cliquer sur sa propre base</td><td>Menu de base (améliorer / émote / sélectionner)</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète, le soleil ou le trou noir à la sélection</td></tr>
 <tr><td>Bouton Cadre, ou B</td><td>Mode sélection au cadre : glisser sur un espace vide pour sélectionner. B l'active et le désactive ; le bouton fait défiler désactivé, remplacer, ajouter</td></tr>
 <tr><td>Maj + glisser un cadre</td><td>Ajouter le cadre à la sélection au lieu de la remplacer</td></tr>
 <tr><td>Ctrl / Cmd + glisser</td><td>Sélection au cadre sans activer le mode</td></tr>
 <tr><td>Glisser un soleil</td><td>Lancer un essaim solaire</td></tr>
 <tr><td>Glisser soleil &rarr; trou noir</td><td>Attaquer un trou noir (${b.megaProbeCost} supersondes = 1 mégasonde)</td></tr>
-<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
-<tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
+<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (émote / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
+<tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, émote, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
+<tr><td>Cliquer sur son propre météorite</td><td>Cadran d'émotes</td></tr>
 <tr><td>Échap</td><td>Ferme ce qui est ouvert (dialogue, panneau ou menu) ; puis efface la sélection ; puis désactive la sélection au cadre</td></tr>
 <tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>
 <tr><td>Molette / + / - / boutons de zoom</td><td>Zoomer / dézoomer</td></tr>
@@ -539,7 +540,11 @@ depuis le menu Partager.</p>
 <p>Les gagner fonctionne avec un compte invité, et les crédits gagnés en tant qu'invité vous suivent dans le compte auquel vous vous connectez ensuite. Les dépenser demande un e-mail vérifié : sur un compte invité, acheter, recolorer et réinitialiser les améliorations restent désactivés, et le bouton en indique la raison.</p>
 <h2>Liens de parrainage</h2>
 <p>Le panneau Personnaliser contient aussi votre lien de parrainage, <code>swarm-mmo.com/?ref=CODE</code>. Quand quelqu'un crée un nouveau compte à travers ce lien et atteint <b>${b.referralQualifyEnergy} énergie totale</b>, vous recevez <b>${b.referralReward} crédits</b>. Il n'y a aucune limite au nombre de parrainages rémunérés.</p>
-<p>L'énergie vient des soleils possédés, à raison de 1 par soleil et par minute, donc ce seuil représente environ ${b.referralQualifyHours} heures à en tenir un. La récompense arrive longtemps après l'inscription du joueur, et seulement s'il reste actif. Le même panneau montre combien de personnes vous avez invitées et combien ont rapporté.</p>`,
+<p>L'énergie vient des soleils possédés, à raison de 1 par soleil et par minute, donc ce seuil représente environ ${b.referralQualifyHours} heures à en tenir un. La récompense arrive longtemps après l'inscription du joueur, et seulement s'il reste actif. Le même panneau montre combien de personnes vous avez invitées et combien ont rapporté.</p>
+<h2>Émotes</h2>
+<p>Une émote est un petit symbole que vous épinglez sur l'un de vos propres corps : une planète, un soleil, une base, un météorite ou un trou noir. Tout le monde sur la carte la voit juste au-dessus du corps pendant <b>${b.emoteLifetimeMinutes} minutes</b>, puis elle s'estompe et disparaît.</p>
+<p>Ouvrez le cadran de votre propre planète, soleil, base ou trou noir et choisissez <b>Émote</b> pour en choisir une parmi six : bouclier, épées croisées, visage fâché, visage riant, point d'interrogation, point d'exclamation. Cliquer sur votre propre météorite ouvre directement le cadran d'émotes. Un corps ne porte qu'une émote à la fois ; en choisir une autre la remplace et relance le minuteur, et <b>Effacer</b> la retire avant l'heure. Vous pouvez avoir jusqu'à <b>${b.emoteMaxActive}</b> émotes affichées sur la carte à la fois, et une émote disparaît si le corps qui la porte change de propriétaire ou quitte la carte.</p>
+<p>Les six sont gratuites, et listées sous <b>Émotes</b> dans le panneau Personnaliser.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {
