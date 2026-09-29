@@ -89,8 +89,8 @@ export {
   TECH_GATE_LEVELS,
   TECH_NAVIGATION_PER_LEVEL,
   TECH_SALVAGE_PER_LEVEL,
+  BASE_ENERGY_LEVEL_DIVISOR,
   BASE_ENERGY_PER_LEVEL,
-  BASE_NEUTRAL_GARRISON,
   BASE_RADIUS_PER_LEVEL,
   BASE_UPGRADE_COST_PER_LEVEL,
   TECH_TERRAFORMING_PER_LEVEL,
@@ -105,6 +105,7 @@ export {
 import {
   // Used by the helpers below, so imported as well as re-exported above: the block at the
   // top of this file is `export ... from`, which does not bind the names locally.
+  BASE_ENERGY_LEVEL_DIVISOR,
   BASE_ENERGY_PER_LEVEL,
   BASE_RADIUS_PER_LEVEL,
   BASE_UPGRADE_COST_PER_LEVEL,
@@ -678,15 +679,18 @@ export function productionPerTick(level: number): number {
 // below is in that unit; a base showing "450" is worth a hundred times a planet showing it.
 
 // Super-probes a base burns per production interval: its level. Mirror of server
-// `base_upkeep_per_tick`. Level buys throughput, not efficiency.
+// `base_upkeep_per_tick`.
 export function baseUpkeepPerTick(level: number): number {
   return Math.max(1, productionPerTick(level));
 }
 
-// Energy a base pays per interval at `level`. Paired with `baseUpkeepPerTick` so one
-// super-probe burned is one energy paid. Mirror of server `base_energy_per_tick`.
+// Energy a base pays per interval at `level`: level * (DIVISOR + level) / DIVISOR, floored,
+// so it grows faster than `baseUpkeepPerTick` (20 for 10 at level 10). Mirror of server
+// `base_energy_per_tick`, pinned by baseEconomy.parity.test.ts.
 export function baseEnergyPerTick(level: number): number {
-  return level * BASE_ENERGY_PER_LEVEL;
+  return Math.floor(
+    (level * BASE_ENERGY_PER_LEVEL * (BASE_ENERGY_LEVEL_DIVISOR + level)) / BASE_ENERGY_LEVEL_DIVISOR,
+  );
 }
 
 // Super-probes to take a base FROM `level` to the next: 100·L², in super-probes. Mirror of
@@ -707,10 +711,25 @@ export function baseUpgradeCost(level: number): number {
  * that reads this returns a boolean and not a count (see `nearFriendlySun` in
  * derivedData.ts).
  *
- * An unowned base projects nothing, the same way an unowned sun does.
+ * An unowned or dormant (empty) base projects nothing, the same way an unowned sun does;
+ * `baseProjects` is that rule.
  */
 export function baseRadius(level: number): number {
   return Math.min(level, MAX_LEVEL) * BASE_RADIUS_PER_LEVEL;
+}
+
+/**
+ * Whether a base opens its owner's tech gate at all: owned and holding super-probes. Mirror
+ * of server `base_projection`. An owned base at zero is dormant: it keeps its level but
+ * grants nothing until supplied, or a drained level-10 base would be a free radius of 10.
+ */
+export function baseProjects(base: { ownerId?: unknown; superprobes: number }): boolean {
+  return base.ownerId != null && base.superprobes > 0;
+}
+
+/** An owned base holding no super-probes. Mirror of server `base_is_dormant`. */
+export function baseIsDormant(base: { ownerId?: unknown; superprobes: number }): boolean {
+  return base.ownerId != null && base.superprobes === 0;
 }
 
 /**
@@ -718,8 +737,9 @@ export function baseRadius(level: number): number {
  * of the server's `base_drain`.
  *
  * A base that empties partway through ran only the ticks it could afford, which is what it
- * is owed energy for. Used for the live count between settles, so the number on the body
- * counts down without waiting for the 30 s sweep.
+ * is owed energy for. A garrison too small to buy even one tick is burned to zero once a
+ * tick has elapsed, exactly as the server does. Used for the live count between settles,
+ * so the number on the body counts down without waiting for the 30 s sweep.
  */
 export function baseDrain(
   superprobes: number,
@@ -729,6 +749,7 @@ export function baseDrain(
   const perTick = Math.max(1, upkeep);
   const elapsedTicks = Math.floor(elapsedMs / PRODUCTION_INTERVAL_MS);
   const affordable = Math.floor(superprobes / perTick);
+  if (elapsedTicks > 0 && affordable === 0) return { remaining: 0, ticksRun: 0 };
   const ticksRun = Math.max(0, Math.min(elapsedTicks, affordable));
   return { remaining: superprobes - ticksRun * perTick, ticksRun };
 }

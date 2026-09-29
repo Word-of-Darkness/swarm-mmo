@@ -695,8 +695,8 @@ export const zh: Catalog = {
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} 超级探针`,
   "canvas.raiseBaseTitle": "建立基地？",
-  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
-    `这会在该格子上放置一座拥有 ${f.n(garrison)} 个超级探针的中立基地。建立不花费任何资源，也不属于任何人。占领它是一次普通攻击，约需 ${f.n(probes)} 个探针：任何人都可以占领，包括并非建立者的玩家。`,
+  "canvas.raiseBaseDetail":
+    "这会在该格子上放置你的1级基地。建立不花费任何资源，不包含超级探针，在你补充它之前不会产生任何东西。当它为空时，任何敌方势力都可以占领它。",
   "canvas.raiseBaseConfirm": "建立",
   "flash.raiseNoModifiers": "建立基地不消耗探针。松开时请勿按住任何键。",
   "canvas.collapseBlackHole": "使黑洞坍缩",
@@ -745,10 +745,10 @@ export const zh: Catalog = {
   // ── 事件：标题 ─────────────────────────────────────────────────────────────────
   "log.title.attacked": "行星遭到攻击",
   "log.title.base_raised": "基地已建立",
-  "log.title.base_lost": "基地已失去",
+  "log.title.base_lost": "基地休眠",
   "logs.group.bases": "基地",
-  "log.baseRaised": (_f: Fmt, n: string) => `已建立无主基地，拥有 ${n} 个超级探针`,
-  "log.baseLost": "基地的超级探针已耗尽",
+  "log.baseRaised": "基地已建立",
+  "log.baseLost": "基地超级探针耗尽并进入休眠",
   "log.capturedBase": "已占领无主基地",
   "log.gaveBase": (f: Fmt, count: string, name: string) => `将 ${f.n(Number(count))} 座基地赠予 ${name}`,
   "log.receivedBase": (f: Fmt, count: string, name: string) => `从 ${name} 处获得 ${f.n(Number(count))} 座基地`,

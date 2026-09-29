@@ -707,8 +707,8 @@ export const es: Catalog = {
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} supersondas`,
   "canvas.raiseBaseTitle": "¿Levantar una base?",
-  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
-    `Esto coloca en esa celda una base neutral con ${f.n(garrison)} supersondas. No cuesta nada y no pertenece a nadie. Tomarla es un ataque normal y cuesta unas ${f.n(probes)} sondas: puede hacerlo cualquiera, incluso quien no la levantó.`,
+  "canvas.raiseBaseDetail":
+    "Esto coloca una base de nivel 1 tuya en esa celda. No cuesta nada, no contiene supersondas y no produce nada hasta que la proveas. Mientras esté vacía, cualquier carga enemiga puede tomarla.",
   "canvas.raiseBaseConfirm": "Levantar",
   "flash.raiseNoModifiers": "Levantar una base no consume sondas. Suelta sin mantener ninguna tecla.",
   "canvas.collapseBlackHole": "Colapsar el agujero negro",
@@ -762,10 +762,10 @@ export const es: Catalog = {
   // ── Eventos: títulos ───────────────────────────────────────────────────────────
   "log.title.attacked": "Planeta atacado",
   "log.title.base_raised": "Base levantada",
-  "log.title.base_lost": "Base perdida",
+  "log.title.base_lost": "Base inactiva",
   "logs.group.bases": "Bases",
-  "log.baseRaised": (_f: Fmt, n: string) => `Base neutral levantada, con ${n} supersondas`,
-  "log.baseLost": "La base se quedó sin supersondas",
+  "log.baseRaised": "Base levantada",
+  "log.baseLost": "La base perdió todas sus supersondas y se volvió inactiva",
   "log.capturedBase": "Base neutral tomada",
   "log.gaveBase": (f: Fmt, count: string, name: string) => `Diste ${f.n(Number(count))} base(s) a ${name}`,
   "log.receivedBase": (f: Fmt, count: string, name: string) => `Recibiste ${f.n(Number(count))} base(s) de ${name}`,

@@ -706,8 +706,8 @@ export const fr: Catalog = {
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} super-sondes`,
   "canvas.raiseBaseTitle": "Ériger une base ?",
-  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
-    `Cela place sur cette cellule une base neutre de ${f.n(garrison)} super-sondes. Cela ne coûte rien et n\u2019appartient à personne. La prendre est une attaque ordinaire, et coûte environ ${f.n(probes)} sondes : n\u2019importe qui peut le faire, y compris quelqu\u2019un qui ne l\u2019a pas érigée.`,
+  "canvas.raiseBaseDetail":
+    "Cela place une base de niveau 1 à vous sur cette cellule. Cela ne coûte rien, ne contient pas de super-sondes et ne rapporte rien jusqu’à ce que vous l’approvisionniez. Tant qu’elle est vide, n’importe quel assaut ennemi peut la prendre.",
   "canvas.raiseBaseConfirm": "Ériger",
   "flash.raiseNoModifiers": "Ériger une base ne consomme aucune sonde. Relâchez sans maintenir de touche.",
   "canvas.collapseBlackHole": "Effondrer le trou noir",
@@ -762,10 +762,10 @@ export const fr: Catalog = {
   // ── Journal d'événements : titres ───────────────────────────────────────────────
   "log.title.attacked": "Planète attaquée",
   "log.title.base_raised": "Base érigée",
-  "log.title.base_lost": "Base perdue",
+  "log.title.base_lost": "Base en sommeil",
   "logs.group.bases": "Bases",
-  "log.baseRaised": (_f: Fmt, n: string) => `Base neutre érigée, avec ${n} supersondes`,
-  "log.baseLost": "La base n\u2019a plus de supersondes",
+  "log.baseRaised": "Base érigée",
+  "log.baseLost": "La base n\u2019a plus de super-sondes et s\u2019est endormie",
   "log.capturedBase": "Base neutre prise",
   "log.gaveBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} base(s) données à ${name}`,
   "log.receivedBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} base(s) reçues de ${name}`,

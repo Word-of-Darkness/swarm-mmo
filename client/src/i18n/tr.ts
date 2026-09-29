@@ -710,8 +710,8 @@ export const tr: Catalog = {
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} süper sonda`,
   "canvas.raiseBaseTitle": "Üs kurulsun mu?",
-  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
-    `Bu, o hücreye ${f.n(garrison)} süper sondalık tarafsız bir üs koyar. Hiçbir şeye mal olmaz ve kimseye ait değildir. Onu ele geçirmek sıradan bir saldırıdır ve yaklaşık ${f.n(probes)} sonda tutar: kuran kişi dahil herkes yapabilir.`,
+  "canvas.raiseBaseDetail":
+    "Bu, o hücreye sizin 1. seviye bir üs koyar. Hiçbir şeye mal olmaz, süper sonda içermez ve siz onu tedarik edene kadar bir şey üretmez. Boş iken, herhangi bir düşman yükü onu ele geçirebilir.",
   "canvas.raiseBaseConfirm": "Kur",
   "flash.raiseNoModifiers": "Üs kurmak sonda harcamaz. Tuşa basmadan bırakın.",
   "canvas.collapseBlackHole": "Kara deliği çökert",
@@ -762,10 +762,10 @@ export const tr: Catalog = {
   // ── Olaylar: başlıklar ─────────────────────────────────────────────────────────
   "log.title.attacked": "Gezegene saldırıldı",
   "log.title.base_raised": "Üs kuruldu",
-  "log.title.base_lost": "Üs kaybedildi",
+  "log.title.base_lost": "Üs uykuda",
   "logs.group.bases": "Üsler",
-  "log.baseRaised": (_f: Fmt, n: string) => `${n} süper sondalık sahipsiz üs kuruldu`,
-  "log.baseLost": "Üsün süper sondaları tükendi",
+  "log.baseRaised": "Üs kuruldu",
+  "log.baseLost": "Üs süper sondalarını kaybetti ve uykuya geçti",
   "log.capturedBase": "Sahipsiz üs ele geçirildi",
   "log.gaveBase": (f: Fmt, count: string, name: string) => `${name} kişisine ${f.n(Number(count))} üs verildi`,
   "log.receivedBase": (f: Fmt, count: string, name: string) => `${name} kişisinden ${f.n(Number(count))} üs alındı`,

@@ -26,8 +26,8 @@ pub(crate) const SUBJECT_PLANET: u8 = balance::SUBJECT_PLANET;
 pub(crate) const SUBJECT_SUN: u8 = balance::SUBJECT_SUN;
 pub(crate) const SUBJECT_BLACK_HOLE: u8 = balance::SUBJECT_BLACK_HOLE;
 /// Every base in the world, not only the caller's, the way the black hole subject already
-/// works: an unclaimed base is a prize any player might want to find, so "show me one"
-/// is as much the point as "upgrade mine". `BodyFacts.owner_rel` is what tells the two
+/// works: an empty base someone else holds falls to any payload, so "show me one" is as
+/// much the point as "upgrade mine". `BodyFacts.owner_rel` is what tells the two
 /// apart per body.
 pub(crate) const SUBJECT_BASE: u8 = balance::SUBJECT_BASE;
 
@@ -550,11 +550,11 @@ pub(crate) fn action_outcome(req: &CommandRequest, b: &BodyFacts) -> u8 {
         }
         A_CLEAR_ATTACK_AUTO | A_CLEAR_RELAY => noop(b.has_attack_auto),
         // Unlike every other action, the base subject lists bodies the caller does not
-        // own: without the ownership term, a fat neutral base would report `OUTCOME_CHANGE`,
+        // own: without the ownership term, a fat enemy base would report `OUTCOME_CHANGE`,
         // `run_command_slice` would call `do_upgrade_base` on it, the reducer would refuse
         // on ownership, and that would land on the `refused > 0` branch there — a warning
         // meant for "the evaluator and the reducer disagree", logged on every single run
-        // over an unclaimed base instead.
+        // over somebody else's base instead.
         A_UPGRADE_BASE_ONCE | A_UPGRADE_BASE_MAX => {
             noop(b.owner_rel == OWNER_REL_MINE && b.level < MAX_LEVEL && b.probes >= b.upgrade_cost)
         }

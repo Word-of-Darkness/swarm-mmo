@@ -148,21 +148,27 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
       lead: "Une base est le seul corps que vous construisez plutôt que vous ne trouvez. Elle raffine des supersondes en énergie, projette un rayon technologique qui lui est propre, n'appartient à aucune galaxie, et reste debout quand la galaxie qui l'entoure est détruite.",
       body: `
 <h2>Ériger une base</h2>
-<p>Faites glisser depuis une de vos planètes jusqu'à une case vide. Cela érige une base <b>neutre</b> tenant ${b.baseNeutralGarrison} supersondes. Ériger une base ne coûte rien et n'envoie rien, et la base n'est pas à vous : elle n'appartient à personne tant que personne ne l'a prise.</p>
-<p>La prendre est une attaque ordinaire. Envoyez plus que sa garnison et le surplus devient votre garnison, ce qui, au taux de conversion habituel, représente environ <b>${b.baseCaptureProbes} sondes</b>. N'importe qui peut le faire, y compris un joueur qui ne l'a pas érigée, donc une base érigée à portée d'un ennemi est une base que vous risquez de lui offrir.</p>
-<p>Vous ne pouvez avoir qu'une seule base non revendiquée à la fois. Prenez celle que vous avez érigée, ou perdez-la au profit de quelqu'un d'autre, avant d'en ériger une autre.</p>
+<p>Faites glisser depuis une de vos planètes jusqu'à une case vide. Cela érige une base de niveau 1 qui est à vous dès le début, sans aucune supersonde en garnison. Ériger une base ne coûte rien et n'envoie rien.</p>
+<p>Une base vide est <b>en sommeil</b> : elle ne consomme rien, ne paie rien et n'accorde aucune technologie. Elle reste en sommeil tant que vous ne lui envoyez pas de supersondes. Tant qu'elle est vide, n'importe quel envoi ennemi qui l'atteint la prend, donc une base érigée à portée d'un ennemi vaut la peine d'être ravitaillée tout de suite.</p>
+<p>Vous ne pouvez avoir qu'une seule base en sommeil à la fois. Ravitaillez-la, ou perdez-la, avant d'en ériger une autre.</p>
 <p>Tant qu'elle tient, rien d'autre n'est jamais placé sur sa case : ni une planète ni un soleil générés par la galaxie, ni une météorite.</p>
 <h2>Entretien et énergie</h2>
-<p>Une base consomme <b>son niveau en supersondes chaque minute</b> et paie <b>le même nombre en énergie</b> : une supersonde qui entre, une énergie qui sort. Une base de niveau 1 en consomme 1 et en paie 1 ; une base de niveau ${b.maxPlanetLevel} en consomme ${b.maxPlanetLevel} et en paie ${b.maxPlanetLevel}.</p>
+<p>Une base ravitaillée consomme <b>son niveau en supersondes chaque minute</b> et paie de l'énergie en retour. Les niveaux plus élevés paient davantage par supersonde :</p>
+<table>
+<thead><tr><th>Niveau</th><th>Consommation par minute</th><th>Paiement par minute</th></tr></thead>
+<tbody>
+${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${row.pays}</td></tr>`).join("\n")}
+</tbody>
+</table>
 <p>Aucune technologie n'affecte une base. Aucune amélioration ne change ce qu'elle consomme, ce qu'elle paie, ce que coûte un niveau, ou comment elle combat.</p>
 <h2>Rayon technologique</h2>
-<p>Une base possédée accorde la technologie de la même manière qu'un soleil : une planète ou un essaim situé dans son rayon obtient chaque amélioration que son propriétaire ou un allié de clan a achetée, exactement comme à l'intérieur d'un soleil allié. Une base neutre n'accorde rien. Le rayon est le niveau propre de la base en unités de grille, donc il grandit avec l'amélioration : 1 au niveau 1, jusqu'à <b>${b.baseRadiusMax}</b> au niveau ${b.maxPlanetLevel}, un peu plus loin que celui d'un soleil ${b.sunRadius}.</p>
+<p>Une base ravitaillée accorde la technologie de la même manière qu'un soleil : une planète ou un essaim situé dans son rayon obtient chaque amélioration que son propriétaire ou un allié de clan a achetée, exactement comme à l'intérieur d'un soleil allié. Une base en sommeil n'accorde rien. Le rayon est le niveau propre de la base en unités de grille, donc il grandit avec l'amélioration : 1 au niveau 1, jusqu'à <b>${b.baseRadiusMax}</b> au niveau ${b.maxPlanetLevel}, un peu plus loin que celui d'un soleil ${b.sunRadius}.</p>
 <p>Le rayon d'une base peut chevaucher celui d'un soleil ou d'une autre base librement. Rester à l'intérieur de plusieurs rayons à la fois ne cumule jamais le bonus ; c'est exactement la même chose que de rester à l'intérieur d'un seul.</p>
 <h2>Améliorer</h2>
-<p>Un niveau coûte <b>100 &times; niveau&sup2; supersondes</b>, prélevées sur la propre garnison de la base : ${b.baseUpgradeFirstStep} pour le premier, ${b.baseUpgradeLastStep} pour le dernier, ${b.baseUpgradeTotal} pour toute la montée. C'est peu à côté des ${b.baseNeutralGarrison} qu'il coûte de la prendre en premier lieu, ce qui fait de monter une base au niveau ${b.maxPlanetLevel} l'énergie la moins chère qui soit : la partie difficile est déjà payée. C'est aussi ce qui achète le rayon technologique le plus large.</p>
-<p>Au total, une base achevée coûte environ <b>${b.baseFinishedProbes} sondes</b>.</p>
+<p>Un niveau coûte <b>100 &times; niveau&sup2; supersondes</b>, prélevées sur la propre garnison de la base : ${b.baseUpgradeFirstStep} pour le premier, ${b.baseUpgradeLastStep} pour le dernier, ${b.baseUpgradeTotal} pour toute la montée, soit environ <b>${b.baseFinishedProbes} sondes</b>. C'est là tout le prix d'une base. Il achète le meilleur taux, ${b.baseMaxEnergy} énergie pour ${b.baseMaxUpkeep} supersondes au niveau ${b.maxPlanetLevel}, et le rayon technologique le plus large.</p>
 <h2>S'épuiser</h2>
-<p>Une base se vide que quelqu'un la possède ou non. Quand ses supersondes tombent à zéro, elle disparaît et la case redevient libre, et <b>tout ravitaillement encore en vol vers elle est perdu avec elle</b>. Une base non revendiquée se vide aussi, si bien qu'un site que personne ne prend finit par se nettoyer de lui-même.</p>
+<p>Quand les supersondes d'une base s'épuisent, elle retombe en sommeil. Elle garde son niveau, et le ravitaillement déjà en vol vers elle arrive quand même. Une base vide se prend facilement, alors gardez-la ravitaillée.</p>
+<p>Si vous recommencez, vos bases sont libérées. Une base que personne ne possède se vide et disparaît une fois vide.</p>
 <h2>Nourrir une base</h2>
 <p>Envoyez-lui des sondes depuis une planète, comme vous renforceriez n'importe quoi d'autre ; elles se convertissent à ${b.superProbeCost} sondes par supersonde à l'arrivée. Une base ne dispose d'aucune automatisation propre, mais c'est une cible de relais valide : pointez le relais d'une planète vers elle et cette planète la maintient ravitaillée.</p>
 <p>Une base ne peut rien lancer. Sa garnison ne part jamais que par l'entretien ou en perdant un combat.</p>`,
@@ -274,9 +280,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <h2>Énergie</h2>
 <p>Les soleils sont la principale source d'énergie : chaque soleil que vous possédez ajoute <b>1 énergie par minute</b> à votre solde, affiché dans le panneau <b>Technologie</b>. Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie ne rapporte pas d'énergie directement, il augmente ce taux de façon permanente d'une unité par soleil (voir <a href="/fr/wiki/prestige">Prestige</a>). L'énergie n'est jamais partagée au sein d'un clan.</p>
-<p>Une <a href="/fr/wiki/bases">base</a> est l'autre source d'énergie : elle paie sur son propre entretien en supersondes, pas sur un taux de prestige. Aucune amélioration technologique n'affecte à une base elle-même : ce qu'elle consomme, ce qu'elle paie, ce qu'un niveau coûte et comment elle combat sont tous à l'écart de chaque amélioration ci-dessous.</p>
+<p>Une <a href="/fr/wiki/bases">base</a> est l'autre source d'énergie : elle paie pour les supersondes qu'elle consomme, pas sur un taux de prestige. Aucune amélioration technologique n'affecte à une base elle-même : ce qu'elle consomme, ce qu'elle paie, ce qu'un niveau coûte et comment elle combat sont tous à l'écart de chaque amélioration ci-dessous.</p>
 <h2>Améliorations technologiques</h2>
-<p>Neuf améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé. Une base possédée accorde le rayon de la même manière qu'un soleil, croissant avec son niveau jusqu'à ${b.baseRadiusMax} unités de grille au niveau ${b.maxPlanetLevel} (voir <a href="/fr/wiki/bases">Bases</a>). Rester à l'intérieur de plus d'un rayon à la fois ne cumule jamais le bonus.</p>
+<p>Neuf améliorations, chacune montant jusqu'au <b>niveau ${b.maxTechLevel}</b>. Elles n'aident que les planètes et essaims à l'intérieur du rayon d'un soleil détenu par vous ou un allié de clan ; hors de cette zone, rien n'est renforcé. Une base ravitaillée accorde le rayon de la même manière qu'un soleil, croissant avec son niveau jusqu'à ${b.baseRadiusMax} unités de grille au niveau ${b.maxPlanetLevel} (voir <a href="/fr/wiki/bases">Bases</a>). Rester à l'intérieur de plus d'un rayon à la fois ne cumule jamais le bonus.</p>
 <ul>
 <li><b>Vélocité (+${b.techVelocityPct}%/niv) :</b> les essaims voyagent plus vite lancés depuis près d'un soleil ou d'une base allié, que ce soit depuis une planète ou depuis le soleil lui-même.</li>
 <li><b>Construction (+${b.techConstructionPct}%/niv) :</b> les planètes renforcées produisent des sondes plus vite.</li>
@@ -399,7 +405,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Glisser une planète</td><td>Lancer un essaim</td></tr>
 <tr><td>Cadran d'envoi</td><td>Se cale sur 25%, 50%, 75%, 100%, et depuis une seule planète, sur l'envoi qui <a href="/fr/wiki/attacking">prend la cible</a>, ou sur une planète qui vous appartient, sur l'envoi pour son prochain niveau</td></tr>
 <tr><td>Glisser planète &rarr; soleil</td><td>Attaquer un soleil (${b.superProbeCost} sondes = 1 supersonde)</td></tr>
-<tr><td>Glisser planète &rarr; case vide</td><td>Ériger une <a href="/fr/wiki/bases">base neutre</a></td></tr>
+<tr><td>Glisser planète &rarr; case vide</td><td>Ériger une <a href="/fr/wiki/bases">base</a></td></tr>
 <tr><td>Maintenir 1-9 + glisser</td><td>Envoi rapide de 10% à 90%</td></tr>
 <tr><td>Maintenir 0 + glisser</td><td>Envoi rapide de 100%</td></tr>
 <tr><td>Maintenir C + glisser</td><td>Envoyer juste assez pour <a href="/fr/wiki/attacking">prendre la cible</a>, ou sur une planète qui vous appartient, juste assez pour son prochain niveau, sans ouvrir le cadran</td></tr>
@@ -461,7 +467,7 @@ geste, l'icône et la fenêtre contextuelle expliquent plutôt comment l'ajouter
 depuis le menu Partager.</p>
 
 <h2>Vision des couleurs</h2>
-<p>Le panneau <b>Compte</b> a un réglage <b>Vision des couleurs</b>, avec une palette pour le daltonisme rouge-vert ou bleu-jaune et un mode contraste élevé. Il couvre la carte stratégique, les couleurs des joueurs, la couleur d'avertissement des météorites, des bases sans propriétaire et des minuteries de comètes, le gris des corps neutres, et les couleurs bonne et mauvaise dans les panneaux et les journaux ; dans les modes daltonisme, les journaux sont désormais colorés uniquement selon mauvais, bon ou entrant, pas selon le type de corps.</p>`,
+<p>Le panneau <b>Compte</b> a un réglage <b>Vision des couleurs</b>, avec une palette pour le daltonisme rouge-vert ou bleu-jaune et un mode contraste élevé. Il couvre la carte stratégique, les couleurs des joueurs, la couleur d'avertissement des météorites, des bases abandonnées et des minuteries de comètes, le gris des corps neutres, et les couleurs bonne et mauvaise dans les panneaux et les journaux ; dans les modes daltonisme, les journaux sont désormais colorés uniquement selon mauvais, bon ou entrant, pas selon le type de corps.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
@@ -536,7 +542,7 @@ depuis le menu Partager.</p>
 <p>Le panneau s'ouvre sans payer. Sujets, filtres, actions et comptes de correspondance fonctionnent tous, donc vous pouvez construire une requête et lire ce qu'elle ferait avant tout paiement. Appliquer est la partie que débloque l'abonnement. L'automatisation mise en place à travers lui continue de tourner après expiration de l'abonnement.</p>
 
 <h2>Sélectionner</h2>
-<p>Un sujet à la fois : <b>planètes</b>, <b>soleils</b>, <b>trous noirs</b> ou <b>bases</b>. Planètes et soleils couvrent ceux que vous possédez. Trous noirs et bases couvrent tous ceux du monde, y compris les neutres et les hostiles, si bien que le panneau sert aussi à localiser une base non revendiquée ou un trou noir pas encore effondré.</p>
+<p>Un sujet à la fois : <b>planètes</b>, <b>soleils</b>, <b>trous noirs</b> ou <b>bases</b>. Planètes et soleils couvrent ceux que vous possédez. Trous noirs et bases couvrent tous ceux du monde, y compris les neutres et les hostiles, si bien que le panneau sert aussi à localiser la base vide d'un ennemi ou un trou noir pas encore effondré.</p>
 
 <h2>Filtrer</h2>
 <p>Les filtres se combinent avec ET. Chacun d'eux :</p>

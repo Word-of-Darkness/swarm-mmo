@@ -65,7 +65,8 @@ import {
   superProbeCostAtConversion,
   baseRadius,
   baseUpgradeCost,
-  BASE_NEUTRAL_GARRISON,
+  baseEnergyPerTick,
+  baseUpkeepPerTick,
   TIERED_THRESHOLD_MAX,
   TIERED_THRESHOLD_MIN,
   upgradeCost,
@@ -171,16 +172,21 @@ export function balance(locale: Locale) {
     maxTechLevel: n(MAX_UPGRADE_LEVEL),
 
     /** Bases. Every figure here is in super-probes unless it says probes. */
-    baseNeutralGarrison: n(BASE_NEUTRAL_GARRISON),
-    /** What taking a fresh base costs in PROBES, which is the unit a player is looking at
-     *  when they decide. Flat conversion: no tech applies at a base. */
-    baseCaptureProbes: n(BASE_NEUTRAL_GARRISON * SUPERPROBE_COST),
     /** Super-probes to climb the whole upgrade curve, and the same in probes. */
     baseUpgradeTotal: n(baseUpgradeLadderTotal()),
     baseUpgradeFirstStep: n(baseUpgradeCost(1)),
     baseUpgradeLastStep: n(baseUpgradeCost(MAX_LEVEL - 1)),
-    /** All-in cost of a finished base, the number that decides whether to build one. */
-    baseFinishedProbes: n((BASE_NEUTRAL_GARRISON + baseUpgradeLadderTotal()) * SUPERPROBE_COST),
+    /** All-in cost of a finished base in probes. Raising is free, so it is the ladder alone. */
+    baseFinishedProbes: n(baseUpgradeLadderTotal() * SUPERPROBE_COST),
+    /** What a base burns and pays per minute at every level, for the yield table. */
+    baseYield: Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((level) => ({
+      level: n(level),
+      burns: n(baseUpkeepPerTick(level)),
+      pays: n(baseEnergyPerTick(level)),
+    })),
+    /** Energy a finished base pays per minute, and the super-probes it burns for it. */
+    baseMaxEnergy: n(baseEnergyPerTick(MAX_LEVEL)),
+    baseMaxUpkeep: n(baseUpkeepPerTick(MAX_LEVEL)),
 
     /** Probes per super-probe, and super-probes per megaprobe. */
     superProbeCost: n(SUPERPROBE_COST),

@@ -145,21 +145,27 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       lead: "Eine Basis ist der einzige Körper, den du baust statt findest. Sie verarbeitet Supersonden zu Energie, projiziert einen eigenen Techraum, gehört zu keiner Galaxie und bleibt stehen, wenn die Galaxie um sie herum zerstört wird.",
       body: `
 <h2>Errichten</h2>
-<p>Zieh von einem deiner Planeten auf eine leere Zelle. Damit entsteht eine <b>neutrale</b> Basis mit ${b.baseNeutralGarrison} Supersonden. Das Errichten kostet nichts und schickt nichts, und die Basis gehört dir nicht: Sie gehört niemandem, bis sie jemand einnimmt.</p>
-<p>Sie einzunehmen ist ein gewöhnlicher Angriff. Schickst du mehr als ihre Garnison, wird der Rest deine Garnison, was bei der festen Umrechnung etwa <b>${b.baseCaptureProbes} Sonden</b> bedeutet. Das kann jede Person, auch wer sie nicht errichtet hat: Eine Basis, die in Reichweite eines Feindes errichtet wird, ist also eine, die du ihm möglicherweise überlässt.</p>
-<p>Du kannst immer nur eine herrenlose Basis gleichzeitig haben. Nimm die ein, die du errichtet hast, oder verlier sie an jemand anderen, bevor du eine weitere errichtest.</p>
+<p>Zieh von einem deiner Planeten auf eine leere Zelle. Damit entsteht eine Basis auf Stufe 1, die dir gehört und keine Supersonden hält. Das Errichten kostet nichts und schickt nichts.</p>
+<p>Eine leere Basis ist <b>ruhend</b>: Sie verzehrt nichts, zahlt nichts und gewährt keine Technologie. Sie bleibt ruhend, bis du ihr Supersonden schickst. Solange sie leer ist, nimmt sie jeder ankommende feindliche Angriff ein, eine Basis, die in Reichweite eines Feindes errichtet wird, solltest du also sofort versorgen.</p>
+<p>Du kannst immer nur eine ruhende Basis gleichzeitig haben. Versorge sie, oder verlier sie, bevor du eine weitere errichtest.</p>
 <p>Solange sie steht, wird nichts anderes je auf ihrer Zelle platziert: kein Planet und keine Sonne, die eine Galaxie erzeugt, und kein Meteorit.</p>
 <h2>Unterhalt und Energie</h2>
-<p>Eine Basis verzehrt <b>pro Minute so viele Supersonden, wie sie Stufen hat</b>, und zahlt <b>dieselbe Zahl in Energie</b>: eine Supersonde rein, eine Energie raus. Eine Basis auf Stufe 1 verbraucht 1 und zahlt 1, eine auf Stufe ${b.maxPlanetLevel} verbraucht ${b.maxPlanetLevel} und zahlt ${b.maxPlanetLevel}.</p>
+<p>Eine versorgte Basis verzehrt <b>pro Minute so viele Supersonden, wie sie Stufen hat</b>, und zahlt Energie dafür. Höhere Stufen zahlen mehr pro Supersonde:</p>
+<table>
+<thead><tr><th>Stufe</th><th>Verzehr pro Minute</th><th>Zahlung pro Minute</th></tr></thead>
+<tbody>
+${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${row.pays}</td></tr>`).join("\n")}
+</tbody>
+</table>
 <p>Keine Technologie gilt für eine Basis selbst. Kein Upgrade ändert, was sie verzehrt, was sie zahlt, was eine Stufe kostet, oder wie sie kämpft.</p>
 <h2>Techraum</h2>
-<p>Eine befreundete Basis gewährt Technologie genauso wie eine Sonne: ein Planet oder Schwarm in ihrem Radius bekommt jeden Ausbau, den ihr Besitzer oder ein Clan-Verbündeter gekauft hat, exakt wie in einem befreundeten Sonnenradius. Eine neutrale Basis gewährt nichts. Der Radius ist die Stufe der Basis selbst in Rastereinheiten, wächst also bei Aufwertungen: 1 auf Stufe 1, bis zu <b>${b.baseRadiusMax}</b> auf Stufe ${b.maxPlanetLevel}, etwas weiter als einer Sonne ihren ${b.sunRadius}.</p>
+<p>Eine versorgte Basis gewährt Technologie genauso wie eine Sonne: ein Planet oder Schwarm in ihrem Radius bekommt jeden Ausbau, den ihr Besitzer oder ein Clan-Verbündeter gekauft hat, exakt wie in einem befreundeten Sonnenradius. Eine ruhende Basis gewährt nichts. Der Radius ist die Stufe der Basis selbst in Rastereinheiten, wächst also bei Aufwertungen: 1 auf Stufe 1, bis zu <b>${b.baseRadiusMax}</b> auf Stufe ${b.maxPlanetLevel}, etwas weiter als einer Sonne ihren ${b.sunRadius}.</p>
 <p>Der Radius einer Basis kann den einer Sonne oder einer anderen Basis frei überlagern. Im Feld mehr als einen Radius zu stehen stellt sich nicht auf, es ist genau dasselbe wie in einem zu stehen.</p>
 <h2>Aufwerten</h2>
-<p>Eine Stufe kostet <b>100 &times; Stufe&sup2; Supersonden</b>, aus der eigenen Garnison der Basis: ${b.baseUpgradeFirstStep} für die erste, ${b.baseUpgradeLastStep} für die letzte, ${b.baseUpgradeTotal} für den ganzen Aufstieg. Das ist wenig neben den ${b.baseNeutralGarrison}, die es überhaupt erst kostet, eine einzunehmen, weshalb eine Basis auf Stufe ${b.maxPlanetLevel} zu bringen die günstigste Energie überhaupt ist: Der schwierige Teil ist schon bezahlt. Das kauft auch den breitesten Techraum.</p>
-<p>Insgesamt kostet eine fertige Basis etwa <b>${b.baseFinishedProbes} Sonden</b>.</p>
+<p>Eine Stufe kostet <b>100 &times; Stufe&sup2; Supersonden</b>, aus der eigenen Garnison der Basis: ${b.baseUpgradeFirstStep} für die erste, ${b.baseUpgradeLastStep} für die letzte, ${b.baseUpgradeTotal} für den ganzen Aufstieg, oder etwa <b>${b.baseFinishedProbes} Sonden</b>. Das ist der ganze Preis einer Basis. Er kauft die bessere Rate, ${b.baseMaxEnergy} Energie für ${b.baseMaxUpkeep} Supersonden auf Stufe ${b.maxPlanetLevel}, und den breitesten Techraum.</p>
 <h2>Ausgehen</h2>
-<p>Eine Basis leert sich, ob sie jemandem gehört oder nicht. Erreichen ihre Supersonden null, verschwindet sie und die Zelle wird wieder frei, und <b>jeder Nachschub, der noch zu ihr unterwegs ist, geht mit ihr verloren</b>. Auch eine herrenlose Basis leert sich, ein Feld, das niemand einnimmt, räumt sich also irgendwann von selbst.</p>
+<p>Gehen einer Basis die Supersonden aus, wird sie wieder ruhend. Sie behält ihre Stufe, und Nachschub, der schon unterwegs ist, kommt trotzdem an. Eine leere Basis ist leicht einzunehmen, halte sie also versorgt.</p>
+<p>Startest du neu, werden deine Basen freigegeben. Eine Basis, die niemandem gehört, leert sich und verschwindet, sobald sie leer ist.</p>
 <h2>Versorgen</h2>
 <p>Schick Sonden von einem Planeten auf sie, genauso wie du sonst auch verstärkst; sie werden bei der Ankunft im Verhältnis ${b.superProbeCost} Sonden pro Supersonde umgewandelt. Eine Basis hat keine eigene Automatik, ist aber ein gültiges Weiterleitungsziel: Richte die Weiterleitung eines Planeten auf sie, und dieser Planet versorgt sie weiter.</p>
 <p>Eine Basis kann nichts losschicken. Ihre Garnison verlässt sie nur durch den Unterhalt oder durch ein verlorenes Gefecht.</p>`,
@@ -271,9 +277,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <h2>Energie</h2>
 <p>Sonnen sind die wichtigste Energiequelle: jede Sonne in deinem Besitz bringt <b>1 Energie pro Minute</b> auf dein Guthaben, zu sehen im <b>Technik</b>-Panel. Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen zahlt keine Energie direkt, es erhöht stattdessen diese Rate dauerhaft um eins pro Sonne (siehe <a href="/de/wiki/prestige">Prestige</a>). Energie wird im Clan nie geteilt.</p>
-<p>Eine <a href="/de/wiki/bases">Basis</a> ist die andere Energiequelle: Sie zahlt aus ihrem eigenen Supersonden-Unterhalt statt aus einer Prestige-Rate. Keine Technologie gilt FÜR eine Basis selbst: was sie verzehrt, was sie zahlt, was eine Stufe kostet und wie sie kämpft, bleibt von jedem Upgrade oben unberührt.</p>
+<p>Eine <a href="/de/wiki/bases">Basis</a> ist die andere Energiequelle: Sie zahlt für die Supersonden, die sie verzehrt, statt aus einer Prestige-Rate. Keine Technologie gilt FÜR eine Basis selbst: was sie verzehrt, was sie zahlt, was eine Stufe kostet und wie sie kämpft, bleibt von jedem Upgrade oben unberührt.</p>
 <h2>Technologie-Upgrades</h2>
-<p>Neun Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne oder Basis, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt. Eine befreundete Basis gewährt den Radius genauso wie eine Sonne, mit ihrer Stufe wachsend bis auf ${b.baseRadiusMax} Rastereinheiten auf Stufe ${b.maxPlanetLevel} (siehe <a href="/de/wiki/bases">Basen</a>). Im Feld mehr als einen Radius zu stehen stellt sich nicht auf, es ist genau dasselbe wie in einem zu stehen.</p>
+<p>Neun Upgrades, jedes bis <b>Stufe ${b.maxTechLevel}</b>. Sie helfen nur Planeten und Schwärmen im Radius einer Sonne oder Basis, die dir oder einem Clan-Verbündeten gehört; ausserhalb wird nichts verstärkt. Eine versorgte Basis gewährt den Radius genauso wie eine Sonne, mit ihrer Stufe wachsend bis auf ${b.baseRadiusMax} Rastereinheiten auf Stufe ${b.maxPlanetLevel} (siehe <a href="/de/wiki/bases">Basen</a>). Im Feld mehr als einen Radius zu stehen stellt sich nicht auf, es ist genau dasselbe wie in einem zu stehen.</p>
 <ul>
 <li><b>Geschwindigkeit (+${b.techVelocityPct}%/Stufe):</b> Schwärme fliegen schneller, wenn sie nahe einer befreundeten Sonne oder Basis starten, egal ob von einem Planeten oder von der Sonne selbst.</li>
 <li><b>Konstruktion (+${b.techConstructionPct}%/Stufe):</b> verstärkte Planeten produzieren Sonden schneller.</li>
@@ -396,7 +402,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Planet ziehen</td><td>Schwarm starten</td></tr>
 <tr><td>Senderad</td><td>Rastet bei 25%, 50%, 75%, 100% ein, von einem einzelnen Planeten auch bei der Menge, die <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten bei der Menge für dessen nächste Stufe</td></tr>
 <tr><td>Planet &rarr; Sonne ziehen</td><td>Sonne angreifen (${b.superProbeCost} Sonden = 1 Supersonde)</td></tr>
-<tr><td>Planet &rarr; leere Zelle ziehen</td><td>Neutrale <a href="/de/wiki/bases">Basis</a> errichten</td></tr>
+<tr><td>Planet &rarr; leere Zelle ziehen</td><td><a href="/de/wiki/bases">Basis</a> errichten</td></tr>
 <tr><td>1-9 halten + ziehen</td><td>Schnellsenden 10%-90%</td></tr>
 <tr><td>0 halten + ziehen</td><td>Schnellsenden 100%</td></tr>
 <tr><td>C halten + ziehen</td><td>Genau so viel schicken, wie <a href="/de/wiki/attacking">das Ziel einnimmt</a>, oder bei einem eigenen Planeten genau so viel wie für dessen nächste Stufe, ohne das Rad zu öffnen</td></tr>
@@ -458,7 +464,7 @@ Antippen gibt, erklären sowohl das Symbol als auch das Popup stattdessen, wie m
 Teilen-Menü zum Startbildschirm hinzufügt.</p>
 
 <h2>Farbsehen</h2>
-<p>Das <b>Konto</b>-Panel hat eine Einstellung <b>Farbsehen</b>, mit einer Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit und einem Modus mit hohem Kontrast. Sie erfasst die Strategiekarte, die Spielerfarben, die Warnfarbe für Meteoriten, unbesetzte Basen und Kometen-Timer, das Grau der neutralen Körper sowie die Gut- und Schlecht-Farben in Panels und Logs; in den Farbenblind-Modi werden Logs nur noch nach schlecht, gut oder eingehend eingefärbt, nicht mehr nach Körperart.</p>`,
+<p>Das <b>Konto</b>-Panel hat eine Einstellung <b>Farbsehen</b>, mit einer Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit und einem Modus mit hohem Kontrast. Sie erfasst die Strategiekarte, die Spielerfarben, die Warnfarbe für Meteoriten, verlassene Basen und Kometen-Timer, das Grau der neutralen Körper sowie die Gut- und Schlecht-Farben in Panels und Logs; in den Farbenblind-Modi werden Logs nur noch nach schlecht, gut oder eingehend eingefärbt, nicht mehr nach Körperart.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
@@ -533,7 +539,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <p>Das Panel öffnet sich auch ohne Miete. Arten, Filter, Aktionen und die Trefferzahlen funktionieren alle, du kannst also zuerst eine Abfrage bauen und lesen, was sie täte. Anwenden ist der Teil, den die Miete freischaltet. Automatiken, die du damit eingerichtet hast, laufen nach Ablauf weiter.</p>
 
 <h2>Auswahl</h2>
-<p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b>, <b>Schwarze Löcher</b> oder <b>Basen</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher und Basen umfassen alle der Welt, auch neutrale und feindliche, das Panel dient also nebenbei dazu, eine herrenlose Basis oder ein nicht kollabiertes Schwarzes Loch zu finden.</p>
+<p>Eine Art auf einmal: <b>Planeten</b>, <b>Sonnen</b>, <b>Schwarze Löcher</b> oder <b>Basen</b>. Planeten und Sonnen umfassen die eigenen. Schwarze Löcher und Basen umfassen alle der Welt, auch neutrale und feindliche, das Panel dient also nebenbei dazu, die leere Basis eines Feindes oder ein nicht kollabiertes Schwarzes Loch zu finden.</p>
 
 <h2>Filter</h2>
 <p>Filter werden mit UND verknüpft. Alle davon:</p>

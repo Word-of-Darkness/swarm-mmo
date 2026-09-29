@@ -146,21 +146,27 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
       lead: "Üs, bulmak yerine inşa ettiğin tek gök cismidir. Süper sondaları enerjiye dönüştürür, kendi bir teknoloji yarıçapı projeler, hiçbir galaksiye ait değildir ve çevresindeki galaksi yok edildiğinde ayakta kalmaya devam eder.",
       body: `
 <h2>Kurmak</h2>
-<p>Gezegenlerinden birinden boş bir kareye sürükle. Bu, ${b.baseNeutralGarrison} süper sonda tutan <b>sahipsiz</b> bir üs kurar. Kurmak hiçbir şeye mal olmaz ve hiçbir şey yollamaz; üs de senin değildir, birisi onu alana kadar kimsenin değildir.</p>
-<p>Onu almak sıradan bir saldırıdır. Garnizonundan fazlasını yolla, kalanı senin garnizonun olur; bu da sabit dönüşüm oranında yaklaşık <b>${b.baseCaptureProbes} sonda</b> demektir. Bunu herkes yapabilir, kurmayan bir oyuncu dâhil, yani bir düşmanın erişimindeki bir yerde kurulan bir üs, ona teslim ediyor olabileceğin bir üstür.</p>
-<p>Aynı anda yalnızca bir sahipsiz üsün olabilir. Bir başkasını kurmadan önce kurduğunu al, ya da başkasına kaptır.</p>
+<p>Gezegenlerinden birinden boş bir kareye sürükle. Bu, baştan itibaren senin olan, hiç süper sonda tutmayan 1. seviye bir üs kurar. Kurmak hiçbir şeye mal olmaz ve hiçbir şey yollamaz.</p>
+<p>Boş bir üs <b>uykudadır</b>: hiçbir şey yakmaz, hiçbir şey ödemez ve hiçbir teknoloji vermez. Ona süper sonda yollayana kadar uykuda kalır. Boşken, ona ulaşan her düşman saldırısı onu ele geçirir, bu yüzden bir düşmanın erişimindeki bir yerde kurulan bir üsü hemen beslemek işine gelir.</p>
+<p>Aynı anda yalnızca bir uykudaki üsün olabilir. Bir başkasını kurmadan önce onu besle, ya da kaptır.</p>
 <p>O ayakta olduğu sürece, karesine başka hiçbir şey yerleştirilmez: galaksinin oluşturduğu bir gezegen ya da güneş de, bir göktaşı da.</p>
 <h2>Bakım ve enerji</h2>
-<p>Bir üs her dakika <b>seviyesi kadar süper sonda yakar</b> ve <b>aynı sayıda enerji öder</b>: bir süper sonda girer, bir enerji çıkar. 1. seviye bir üs 1 yer ve 1 öder; ${b.maxPlanetLevel}. seviye bir üs ${b.maxPlanetLevel} yer ve ${b.maxPlanetLevel} öder.</p>
+<p>Beslenen bir üs her dakika <b>seviyesi kadar süper sonda yakar</b> ve bunlar için enerji öder. Daha yüksek seviyeler süper sonda başına daha fazla öder:</p>
+<table>
+<thead><tr><th>Seviye</th><th>Dakikada yakılan</th><th>Dakikada ödenen</th></tr></thead>
+<tbody>
+${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${row.pays}</td></tr>`).join("\n")}
+</tbody>
+</table>
 <p>Hiçbir teknoloji bir üsü etkilemez. Hiçbir yükseltme onun ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ya da nasıl savaştığını değiştirmez.</p>
 <h2>Teknoloji yarıçapı</h2>
-<p>Sahip olunan bir üs, tıpkı bir güneş gibi teknoloji verir: yarıçapı içindeki bir gezegen ya da bir sürü sahibinin ya da klan müttefikinin satın aldığı her yükseltmeyi, tıpkı dostça bir güneşin içindeymiş gibi alır. Sahipsiz bir üs hiçbir şey vermez. Yarıçap, üsün seviyesinin ızgara birimindeki karşılığıdır, yani yükseltmeyle büyür: 1. seviyede 1, ${b.maxPlanetLevel}. seviyede <b>${b.baseRadiusMax}</b>, bir güneşin ${b.sunRadius}'ının biraz ötesinde.</p>
+<p>Beslenen bir üs, tıpkı bir güneş gibi teknoloji verir: yarıçapı içindeki bir gezegen ya da bir sürü sahibinin ya da klan müttefikinin satın aldığı her yükseltmeyi, tıpkı dostça bir güneşin içindeymiş gibi alır. Uykudaki bir üs hiçbir şey vermez. Yarıçap, üsün seviyesinin ızgara birimindeki karşılığıdır, yani yükseltmeyle büyür: 1. seviyede 1, ${b.maxPlanetLevel}. seviyede <b>${b.baseRadiusMax}</b>, bir güneşin ${b.sunRadius}'ının biraz ötesinde.</p>
 <p>Bir üsün yarıçapı bir güneşin ya da başka bir üsün yarıçapıyla özgürce örtüşebilir. Birden fazla yarıçapın içinde durmak bonusu asla istiflenmez; tam olarak birinin içinde durmakla aynıdır.</p>
 <h2>Yükseltme</h2>
-<p>Bir seviye <b>100 &times; seviye&sup2; süper sonda</b> tutar, üsün kendi garnizonundan alınır: ilki için ${b.baseUpgradeFirstStep}, sonuncusu için ${b.baseUpgradeLastStep}, tüm tırmanış için ${b.baseUpgradeTotal}. Bu, bir tanesini ele geçirmenin baştan mal olduğu ${b.baseNeutralGarrison}'ın yanında küçük kalır, bu yüzden bir üsü ${b.maxPlanetLevel}. seviyeye çıkarmak var olan en ucuz enerjidir: zor kısmı zaten ödenmiştir. Bu aynı zamanda en geniş teknoloji yarıçapını satın alandır.</p>
-<p>Toptan, tamamlanmış bir üs yaklaşık <b>${b.baseFinishedProbes} sondaya</b> mal olur.</p>
+<p>Bir seviye <b>100 &times; seviye&sup2; süper sonda</b> tutar, üsün kendi garnizonundan alınır: ilki için ${b.baseUpgradeFirstStep}, sonuncusu için ${b.baseUpgradeLastStep}, tüm tırmanış için ${b.baseUpgradeTotal}, toplamda yaklaşık <b>${b.baseFinishedProbes} sonda</b>. Bir üsün tüm bedeli budur. Bu bedel ${b.maxPlanetLevel}. seviyede süper sonda başına ${b.baseMaxEnergy} enerjilik ${b.baseMaxUpkeep} sondalık daha iyi oranı ve en geniş teknoloji yarıçapını satın alır.</p>
 <h2>Tükenme</h2>
-<p>Bir üs, kimsenin elinde olsun olmasın azalır. Süper sondaları sıfıra indiğinde yok olur ve kare yeniden boşalır, <b>yolda olan her takviye de onunla birlikte kaybolur</b>. Sahipsiz bir üs de azalır, yani kimsenin almadığı bir yer sonunda kendiliğinden temizlenir.</p>
+<p>Bir üsün süper sondaları tükendiğinde yeniden uykuya döner. Seviyesini korur ve ona doğru zaten yolda olan takviye yine de ulaşır. Boş bir üsü ele geçirmek kolaydır, o yüzden beslemeye devam et.</p>
+<p>Yeniden başlarsan üslerin serbest bırakılır. Kimsenin sahip olmadığı bir üs azalır ve boşaldığında yok olur.</p>
 <h2>Beslemek</h2>
 <p>Başka her şeyi takviye ettiğin gibi bir gezegenden sonda yolla; varışta her ${b.superProbeCost} sonda 1 süper sondaya dönüşür. Bir üs kendi otomasyonunu taşımaz, ama geçerli bir otomasyon hedefidir: bir gezegenin otomasyonunu ona yönelt, o gezegen onu beslemeye devam eder.</p>
 <p>Bir üs hiçbir şey fırlatamaz. Garnizonu yalnızca bakımla ya da bir savaşı kaybederek eksilir.</p>`,
@@ -272,9 +278,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <h2>Enerji</h2>
 <p>Enerjinin başlıca kaynağı güneşlerdir: sahip olduğun her güneş bakiyene <b>dakikada 1 enerji</b> ekler, bakiye <b>Teknoloji</b> panelinde görünür. Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek doğrudan enerji ödemez; bunun yerine o hızı güneş başına kalıcı olarak bir artırır (bkz. <a href="/tr/wiki/prestige">Prestij</a>). Enerji klan içinde hiç paylaşılmaz.</p>
-<p>Bir <a href="/tr/wiki/bases">üs</a> enerjinin diğer kaynağıdır: bir prestij oranından değil, kendi süper sonda bakımından öder. Hiçbir teknoloji bir üsü etkilemez: ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ve nasıl savaştığını yukarıdaki yükseltmelerin hiçbirinden etkilenmez.</p>
+<p>Bir <a href="/tr/wiki/bases">üs</a> enerjinin diğer kaynağıdır: bir prestij oranından değil, yaktığı süper sondalar için öder. Hiçbir teknoloji bir üsü etkilemez: ne yaktığını, ne ödediğini, bir seviyenin neye mal olduğunu ve nasıl savaştığını yukarıdaki yükseltmelerin hiçbirinden etkilenmez.</p>
 <h2>Teknoloji yükseltmeleri</h2>
-<p>Dokuz yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneş ya da üsün yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez. Sahip olunan bir üs bir güneş gibi yarıçap verir, seviyesiyle birlikte büyür, ${b.maxPlanetLevel}. seviyede ${b.baseRadiusMax} ızgara birimine (bkz. <a href="/tr/wiki/bases">Üsler</a>) kadar. Birden fazla yarıçapın içinde durmak bonusu asla istiflenmez.</p>
+<p>Dokuz yükseltme, her biri <b>${b.maxTechLevel}. seviyeye</b> kadar. Yalnızca sende ya da bir klan müttefikinde olan bir güneş ya da üsün yarıçapındaki gezegenlere ve sürülere yarar; dışarıda hiçbir şey güçlenmez. Beslenen bir üs bir güneş gibi yarıçap verir, seviyesiyle birlikte büyür, ${b.maxPlanetLevel}. seviyede ${b.baseRadiusMax} ızgara birimine (bkz. <a href="/tr/wiki/bases">Üsler</a>) kadar. Birden fazla yarıçapın içinde durmak bonusu asla istiflenmez.</p>
 <ul>
 <li><b>Hız (+%${b.techVelocityPct}/sv):</b> dost bir güneş ya da üsün yakınından fırlatılan sürüler, gezegenden veya güneşin kendisinden olsun, daha hızlı gider.</li>
 <li><b>İnşa (+%${b.techConstructionPct}/sv):</b> güçlendirilmiş gezegenler daha hızlı sonda üretir.</li>
@@ -397,7 +403,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Gezegeni sürükle</td><td>Sürü fırlat</td></tr>
 <tr><td>Yollama kadranı</td><td>%25, %50, %75, %100'de ve tek gezegenden <a href="/tr/wiki/attacking">hedefi alan</a> yollamada, ya da kendi gezegeninde bir sonraki seviyesi için gereken yollamada kilitlenir</td></tr>
 <tr><td>Gezegeni güneşe sürükle</td><td>Güneşe saldır (${b.superProbeCost} sonda = 1 süper sonda)</td></tr>
-<tr><td>Gezegeni boş bir kareye sürükle</td><td>Sahipsiz <a href="/tr/wiki/bases">üs</a> kur</td></tr>
+<tr><td>Gezegeni boş bir kareye sürükle</td><td><a href="/tr/wiki/bases">Üs</a> kur</td></tr>
 <tr><td>1-9 basılı + sürükle</td><td>%10-%90 hızlı yollama</td></tr>
 <tr><td>0 basılı + sürükle</td><td>%100 hızlı yollama</td></tr>
 <tr><td>C basılı + sürükle</td><td>Kadranı açmadan, <a href="/tr/wiki/attacking">hedefi almaya</a> tam yetecek kadar, ya da kendi gezegeninde bir sonraki seviyesine tam yetecek kadar yolla</td></tr>
@@ -457,7 +463,7 @@ dokunuşla kurulumun olmadığı iOS'ta, hem simge hem de açılır pencere bunu
 menüsünden Ana Ekrana eklemeyi anlatır.</p>
 
 <h2>Renk görme</h2>
-<p><b>Hesap</b> panelinde, kırmızı-yeşil ya da mavi-sarı renk körlüğü için bir palet ve yüksek kontrastlı bir mod içeren <b>Renk görme</b> ayarı vardır. Bu ayar stratejik haritayı, oyuncu renklerini, meteoritlerin, sahipsiz üslerin ve kuyrukluyıldız sayaçlarının uyarı rengini, nötr cisimlerin grisini ve panellerle günlüklerdeki iyi ile kötü renkleri kapsar; renk körlüğü modlarında günlükler artık yalnızca kötü, iyi ya da gelen olarak renklendirilir, cisim türüne göre değil.</p>`,
+<p><b>Hesap</b> panelinde, kırmızı-yeşil ya da mavi-sarı renk körlüğü için bir palet ve yüksek kontrastlı bir mod içeren <b>Renk görme</b> ayarı vardır. Bu ayar stratejik haritayı, oyuncu renklerini, meteoritlerin, terk edilmiş üslerin ve kuyrukluyıldız sayaçlarının uyarı rengini, nötr cisimlerin grisini ve panellerle günlüklerdeki iyi ile kötü renkleri kapsar; renk körlüğü modlarında günlükler artık yalnızca kötü, iyi ya da gelen olarak renklendirilir, cisim türüne göre değil.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
@@ -531,7 +537,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <p>Panel kira olmadan da açılır. Özneler, filtreler, eylemler ve eşleşme sayıları çalışır, yani bir şey ödemeden bir sorgu kurup ne yapacağını okuyabilirsin. Kiranın açtığı kısım Uygula'dır. Onun üzerinden kurduğun otomasyon abonelik bittikten sonra da çalışmayı sürdürür.</p>
 
 <h2>Seçim</h2>
-<p>Bir seferde tek özne: <b>gezegenler</b>, <b>güneşler</b>, <b>kara delikler</b> ya da <b>üsler</b>. Gezegenler ve güneşler senin sahip olduklarını kapsar. Kara delikler ve üsler, sahipsiz ve düşman olanlar dâhil dünyadaki her birini kapsar, yani panel aynı zamanda sahipsiz bir üs ya da çökertilmemiş bir kara delik bulmaya yarar.</p>
+<p>Bir seferde tek özne: <b>gezegenler</b>, <b>güneşler</b>, <b>kara delikler</b> ya da <b>üsler</b>. Gezegenler ve güneşler senin sahip olduklarını kapsar. Kara delikler ve üsler, sahipsiz ve düşman olanlar dâhil dünyadaki her birini kapsar, yani panel aynı zamanda bir düşmanın boş üssünü ya da çökertilmemiş bir kara delik bulmaya yarar.</p>
 
 <h2>Filtre</h2>
 <p>Filtreler VE ile birleşir. Hepsi şunlardır:</p>

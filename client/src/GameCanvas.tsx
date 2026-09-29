@@ -28,9 +28,7 @@ import {
   TEXT_COLOR,
   FONT_FAMILY,
   MAX_LEVEL,
-  BASE_NEUTRAL_GARRISON,
   PLANET_RADIUS,
-  SUPERPROBE_COST,
   SUN_BODY_RADIUS_PX,
   productionPerTick,
   constructionInterval,
@@ -56,6 +54,7 @@ import {
   type StrategicRelation,
   SUN_RADIUS,
   baseRadius,
+  baseIsDormant,
   withAlpha,
   GALAXY_ENTITY_MIN_PX,
   zoomedOutBodySize,
@@ -771,7 +770,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   const { phone } = useViewport();
   // The cell a drag-to-empty-space is asking to raise a base on. Raising is free and
   // instant, so there is nothing to choose: the confirmation exists to say what appears
-  // there, and that it belongs to nobody until somebody fights for it.
+  // there, and that an empty base pays nothing and falls to any payload.
   const [raisePrompt, setRaisePrompt] = useState<{ x: number; y: number } | null>(null);
   // Guard for the handlers below that follow a reducer call with a toast asserting it
   // worked: without a socket that toast would be a lie, since the SDK queues the call on
@@ -2548,6 +2547,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // same disc at the same weight. Its own radius per body, not a shared constant: a
         // level-1 base reaches one cell and a level-10 base reaches further than a sun does.
         for (const base of conn.db.base.iter()) {
+          // A dormant base grants nothing, so it draws no disc: the circle is the tech gate.
+          if (baseIsDormant(base)) continue;
           const rPx = baseRadius(base.level) * GRID_UNIT;
           const px = base.positionX * GRID_UNIT;
           const py = base.positionY * GRID_UNIT;
@@ -3079,11 +3080,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // planet at a glance; everything else about how it reads — the count at the centre,
       // the dim level number and the gauge ring under it — matches a planet on purpose, so
       // a base reads as a kind of body rather than a different kind of thing. Ownership
-      // still reads through the colour, but a neutral base is not just another grey body —
-      // it is 100'000 super-probes of unclaimed value, so it gets the amber treatment a
-      // meteorite gets and a dashed ring while nobody holds it. No text label spells that
-      // out; the dashed amber ring is the whole signal, exactly as a neutral planet or a
-      // neutral comet carries no "unclaimed" caption of its own.
+      // still reads through the colour. A neutral base (a released player's, running down)
+      // gets the amber treatment a meteorite gets; a dormant one keeps its owner's colour.
+      // Both get a dashed ring, which is the whole signal for "this base is not working":
+      // no text label, exactly as a neutral planet carries no caption of its own.
       {
         const br = PLANET_RADIUS;
         for (const base of conn.db.base.iter()) {
@@ -3095,6 +3095,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const ownerHex = isOwned ? hexOf(base.ownerId!) : "";
           const isMine = isOwned && ownerHex === myIdentity;
           const unclaimed = !isOwned;
+          const dormant = baseIsDormant(base);
           const ringColor = unclaimed
             ? pal.meteorite
             : isMine
@@ -3109,7 +3110,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.fill();
           ctx.strokeStyle = ringColor;
           ctx.lineWidth = 3;
-          if (unclaimed) ctx.setLineDash([8, 6]);
+          if (unclaimed || dormant) ctx.setLineDash([8, 6]);
           ctx.stroke();
           ctx.setLineDash([]);
 
@@ -3919,7 +3920,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         tracePolygon(ctx, px, py, regularPolygonPoints(size / 2, 6));
         ctx.strokeStyle = color;
         ctx.lineWidth = 2 / cam.zoom;
-        if (!isOwned) ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom]);
+        if (!isOwned || baseIsDormant(base)) ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom]);
         ctx.stroke();
         ctx.restore();
       }
@@ -5449,7 +5450,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           return;
         }
 
-        // Dropped on empty space: raise a neutral base on that cell. Free and instant, so
+        // Dropped on empty space: raise a dormant base of the player's own on that cell. Free and instant, so
         // there is nothing to slide — the confirmation is the whole interaction. The
         // modifier shortcuts have no meaning here and must not silently do something else.
         const cell = { x: Math.round(wx / GRID_UNIT), y: Math.round(wy / GRID_UNIT) };
@@ -6392,7 +6393,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         <ConfirmDialog
           open
           title={t("canvas.raiseBaseTitle")}
-          detail={t("canvas.raiseBaseDetail", BASE_NEUTRAL_GARRISON, BASE_NEUTRAL_GARRISON * SUPERPROBE_COST)}
+          detail={t("canvas.raiseBaseDetail")}
           confirmLabel={t("canvas.raiseBaseConfirm")}
           onConfirm={() => {
             if (!requireConnection()) return;

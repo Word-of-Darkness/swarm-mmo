@@ -144,21 +144,27 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
     lead: "A base is the one body you build rather than find. It refines super-probes into energy, projects a tech radius of its own, belongs to no galaxy, and keeps standing when the galaxy around it is destroyed.",
     body: `
 <h2>Raising one</h2>
-<p>Drag from one of your planets onto an empty cell. That raises a <b>neutral</b> base holding ${b.baseNeutralGarrison} super-probes. Raising costs nothing and sends nothing, and the base is not yours: it belongs to nobody until somebody takes it.</p>
-<p>Taking it is an ordinary attack. Send more than its garrison and the remainder becomes your garrison, which at the flat conversion means about <b>${b.baseCaptureProbes} probes</b>. Anyone can do this, including a player who did not raise it, so a base raised within reach of an enemy is a base you may be handing them.</p>
-<p>You can only have one unclaimed base at a time. Take the one you raised, or lose it to somebody else, before raising another.</p>
+<p>Drag from one of your planets onto an empty cell. That raises a level-1 base of your own, holding no super-probes. Raising costs nothing and sends nothing.</p>
+<p>An empty base is <b>dormant</b>: it burns nothing, pays nothing and grants no tech. It stays dormant until you send it super-probes. While it is empty, any enemy payload takes it, so a base raised within reach of an enemy is worth supplying straight away.</p>
+<p>You can only have one dormant base at a time. Supply it, or lose it, before raising another.</p>
 <p>While it stands, nothing else is ever placed on its cell: not a planet or sun the galaxy generates, and not a meteorite.</p>
 <h2>Upkeep and energy</h2>
-<p>A base burns <b>its level in super-probes every minute</b> and pays <b>the same number in energy</b>: one super-probe in, one energy out. A level-1 base eats 1 and pays 1; a level-${b.maxPlanetLevel} base eats ${b.maxPlanetLevel} and pays ${b.maxPlanetLevel}.</p>
+<p>A supplied base burns <b>its level in super-probes every minute</b> and pays energy for them. Higher levels pay more per super-probe:</p>
+<table>
+<thead><tr><th>Level</th><th>Burns per minute</th><th>Pays per minute</th></tr></thead>
+<tbody>
+${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${row.pays}</td></tr>`).join("\n")}
+</tbody>
+</table>
 <p>No tech applies to a base itself. No upgrade changes what it burns, what it pays, what a level costs, or how it fights.</p>
 <h2>Tech radius</h2>
-<p>An owned base grants tech the same way a sun does: a planet or launch inside its radius gets every upgrade its owner or a clan ally has bought, exactly as it would inside a friendly sun's. A neutral base grants nothing. The radius is the base's own level in grid units, so it grows as you upgrade: 1 at level 1, up to <b>${b.baseRadiusMax}</b> at level ${b.maxPlanetLevel}, a bit further than a sun's ${b.sunRadius}.</p>
+<p>A supplied base grants tech the same way a sun does: a planet or launch inside its radius gets every upgrade its owner or a clan ally has bought, exactly as it would inside a friendly sun's. A dormant base grants nothing. The radius is the base's own level in grid units, so it grows as you upgrade: 1 at level 1, up to <b>${b.baseRadiusMax}</b> at level ${b.maxPlanetLevel}, a bit further than a sun's ${b.sunRadius}.</p>
 <p>A base's radius can overlap a sun's or another base's freely. Standing in more than one never stacks the bonus; it is exactly the same as standing in just one.</p>
 <h2>Upgrading</h2>
-<p>A level costs <b>100 &times; level&sup2; super-probes</b>, taken from the base's own garrison: ${b.baseUpgradeFirstStep} for the first, ${b.baseUpgradeLastStep} for the last, ${b.baseUpgradeTotal} for the whole climb. That is small next to the ${b.baseNeutralGarrison} it costs to take one in the first place, which is why building a base to level ${b.maxPlanetLevel} is the cheapest energy there is: the hard part is already paid for. It is also what buys the widest tech radius.</p>
-<p>All in, a finished base costs about <b>${b.baseFinishedProbes} probes</b>.</p>
+<p>A level costs <b>100 &times; level&sup2; super-probes</b>, taken from the base's own garrison: ${b.baseUpgradeFirstStep} for the first, ${b.baseUpgradeLastStep} for the last, ${b.baseUpgradeTotal} for the whole climb, or about <b>${b.baseFinishedProbes} probes</b>. That is the whole price of a base. It buys the better rate, ${b.baseMaxEnergy} energy for ${b.baseMaxUpkeep} super-probes at level ${b.maxPlanetLevel}, and the widest tech radius.</p>
 <h2>Running out</h2>
-<p>A base drains whether or not anyone owns it. When its super-probes reach zero it despawns and the cell is free again, and <b>every resupply in flight to it is lost with it</b>. An unclaimed base runs down too, so a site nobody takes eventually clears itself.</p>
+<p>When a base's super-probes run out it goes dormant again. It keeps its level, and resupply already in flight still arrives. An empty base is easy to take, so keep it supplied.</p>
+<p>If you restart, your bases are released. A base nobody owns runs down and disappears once it is empty.</p>
 <h2>Feeding one</h2>
 <p>Send probes at it from a planet, the same way you reinforce anything else; they convert at ${b.superProbeCost} probes per super-probe on arrival. A base carries no automation of its own, but it is a valid relay target: point a planet's relay at it and that planet keeps it supplied.</p>
 <p>A base cannot launch anything. Its garrison only ever leaves through upkeep or through losing a fight.</p>`,
@@ -270,9 +276,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     body: `
 <h2>Energy</h2>
 <p>Suns are the main source of energy: every sun you own adds <b>1 energy per minute</b> to your balance, shown in the <b>Tech</b> panel. Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> pays no energy directly, it permanently raises that rate by one per sun instead (see <a href="/wiki/prestige">Prestige</a>). Energy is never shared inside a clan.</p>
-<p>A <a href="/wiki/bases">base</a> is the other source of energy, paying out from its own super-probe upkeep instead of a prestige rate. No tech upgrade applies TO a base itself: what it burns, what it pays, what a level costs and how it fights are all unaffected by every entry below.</p>
+<p>A <a href="/wiki/bases">base</a> is the other source of energy, paying for the super-probes it burns instead of a prestige rate. No tech upgrade applies TO a base itself: what it burns, what it pays, what a level costs and how it fights are all unaffected by every entry below.</p>
 <h2>Tech upgrades</h2>
-<p>Nine upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun or base owned by you or a clan ally; outside one, nothing is boosted. An owned base grants the radius the same way a sun does, growing with its level up to ${b.baseRadiusMax} grid units at level ${b.maxPlanetLevel} (see <a href="/wiki/bases">Bases</a>). Standing inside more than one radius at once never stacks the bonus.</p>
+<p>Nine upgrades, each running to <b>level ${b.maxTechLevel}</b>. They only help planets and swarms inside the radius of a sun or base owned by you or a clan ally; outside one, nothing is boosted. A supplied base grants the radius the same way a sun does, growing with its level up to ${b.baseRadiusMax} grid units at level ${b.maxPlanetLevel} (see <a href="/wiki/bases">Bases</a>). Standing inside more than one radius at once never stacks the bonus.</p>
 <ul>
 <li><b>Velocity (+${b.techVelocityPct}%/lvl):</b> swarms travel faster when launched from near a friendly sun or base, whether from a planet or the sun itself.</li>
 <li><b>Construction (+${b.techConstructionPct}%/lvl):</b> boosted planets produce probes faster.</li>
@@ -395,7 +401,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Drag planet</td><td>Launch swarm</td></tr>
 <tr><td>Send dial</td><td>Locks on at 25%, 50%, 75%, 100%, and from one planet at the send that <a href="/wiki/attacking">takes the target</a>, or on a planet of your own, the send for its next level</td></tr>
 <tr><td>Drag planet &rarr; sun</td><td>Attack sun (${b.superProbeCost} probes = 1 super-probe)</td></tr>
-<tr><td>Drag planet &rarr; empty cell</td><td>Raise a <a href="/wiki/bases">neutral base</a></td></tr>
+<tr><td>Drag planet &rarr; empty cell</td><td>Raise a <a href="/wiki/bases">base</a></td></tr>
 <tr><td>Hold 1-9 + drag</td><td>Quick-send 10%-90%</td></tr>
 <tr><td>Hold 0 + drag</td><td>Quick-send 100%</td></tr>
 <tr><td>Hold C + drag</td><td>Send exactly enough to <a href="/wiki/attacking">take the target</a>, or on a planet of your own, exactly enough for its next level, without opening the dial</td></tr>
@@ -451,7 +457,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>
 
 <h2>Colour vision</h2>
-<p>The <b>Account</b> panel has a <b>Colour vision</b> setting, with a red-green or blue-yellow colour-blind palette and a high-contrast mode. It covers the strategic map, player colours, the warning colour shared by meteorites, unclaimed bases and comet timers, the grey used for neutral bodies, and the good and bad colours in panels and logs; in the colour-blind modes, logs are coloured only by bad, good or incoming, not by body type.</p>`,
+<p>The <b>Account</b> panel has a <b>Colour vision</b> setting, with a red-green or blue-yellow colour-blind palette and a high-contrast mode. It covers the strategic map, player colours, the warning colour shared by meteorites, abandoned bases and comet timers, the grey used for neutral bodies, and the good and bad colours in panels and logs; in the colour-blind modes, logs are coloured only by bad, good or incoming, not by body type.</p>`,
     related: ["strategy", "automation", "getting-started", "notifications"],
   },
   {
@@ -526,7 +532,7 @@ opens with the percentage arc, a <b>takes it</b> mark and an <b>Auto</b> button.
 <p>The panel opens without paying. Subjects, filters, actions and the match counts all work, so you can build a query and read what it would do first. Apply is the part the rent turns on. Automation you set up through it keeps running after the subscription lapses.</p>
 
 <h2>Select</h2>
-<p>One subject at a time: <b>planets</b>, <b>suns</b>, <b>black holes</b>, or <b>bases</b>. Planets and suns cover the ones you own. Black holes and bases cover every one in the world, including neutral and hostile ones, so the panel doubles as a way to find an unclaimed base or an uncollapsed black hole.</p>
+<p>One subject at a time: <b>planets</b>, <b>suns</b>, <b>black holes</b>, or <b>bases</b>. Planets and suns cover the ones you own. Black holes and bases cover every one in the world, including neutral and hostile ones, so the panel doubles as a way to find an enemy's empty base or an uncollapsed black hole.</p>
 
 <h2>Filter</h2>
 <p>Filters combine with AND. Every one of them:</p>

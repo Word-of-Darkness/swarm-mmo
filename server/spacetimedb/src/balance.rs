@@ -99,20 +99,19 @@ pub const TECH_TERRAFORMING_PER_LEVEL: f64 = 0.005;
 /// costs half what it did. Never applies to a toll of UNREACHABLE_LOSS_PCT: that value means
 /// closed, not expensive.
 pub const TECH_NAVIGATION_PER_LEVEL: f64 = 0.005;
-/// Superprobes a freshly raised neutral base holds. Doing two jobs at once: it is the entry
-/// price of a base, since raising one is free and beating this garrison is the only cost, and
-/// it is what keeps the upgrade curve worth climbing. Below roughly 67000 the cheapest energy
-/// stops being a level-10 base and slides down the curve, leaving the top levels dead. Not a
-/// free difficulty dial.
-pub const BASE_NEUTRAL_GARRISON: u32 = 100000;
 /// Superprobes to upgrade a base are this times the level squared. A separate leaf from
 /// PLANET_UPGRADE_COST_PER_LEVEL: same number today, different currency, which is what makes it
-/// a hundred times the real cost.
+/// a hundred times the real cost. Raising a base is free, so this ladder is the whole price of
+/// a base's better yield.
 pub const BASE_UPGRADE_COST_PER_LEVEL: u32 = 100;
-/// Energy a base pays per minute per level. Upkeep is also the level, so at 1 this is one
-/// superprobe burned for one energy paid. The only dial on how much energy a base network can
-/// ever produce.
+/// Energy a base pays per minute per level, before the level bonus. Upkeep is the level, so on
+/// its own this is one superprobe burned for one energy paid; BASE_ENERGY_LEVEL_DIVISOR is what
+/// makes higher levels pay more per superprobe.
 pub const BASE_ENERGY_PER_LEVEL: u32 = 1;
+/// A base pays level * BASE_ENERGY_PER_LEVEL * (DIVISOR + level) / DIVISOR energy per minute,
+/// floored, against an upkeep of its level: at 10 a level-10 base pays 20 for the 10 it burns,
+/// and levels 1 to 3 still pay 1:1. Lower is a steeper reward for upgrading. Must be nonzero.
+pub const BASE_ENERGY_LEVEL_DIVISOR: u32 = 10;
 /// Grid units a base's tech gate reaches, per level: at 1 a level-10 base reaches 10, a quarter
 /// further than a sun's SUN_RADIUS of 8. Inside it a base does exactly what a sun does.
 /// MAX_BASE_RADIUS is this times MAX_LEVEL, and it is the width of the index band every

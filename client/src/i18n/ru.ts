@@ -852,8 +852,8 @@ export const ru: Catalog = {
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} суперзондов`,
   "canvas.raiseBaseTitle": "Возвести базу?",
-  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
-    `На этой клетке появится ничья база с гарнизоном ${f.n(garrison)} суперзондов. Это ничего не стоит и никому не принадлежит. Захватить её можно обычной атакой примерно за ${f.n(probes)} зондов: это может сделать кто угодно, включая того, кто её не возводил.`,
+  "canvas.raiseBaseDetail":
+    "На этой клетке появится база 1-го уровня. Это ничего не стоит, не содержит суперзондов и ничего не производит, пока ты её не укомплектуешь. Пока она пуста, любой враждебный отряд может её захватить.",
   "canvas.raiseBaseConfirm": "Возвести",
   "flash.raiseNoModifiers": "Возведение базы не требует груза. Отпустите, не удерживая клавишу.",
   "canvas.collapseBlackHole": "Обрушить чёрную дыру",
@@ -880,10 +880,10 @@ export const ru: Catalog = {
   // ── Журнал событий: заголовки ───────────────────────────────────────────────────
   "log.title.attacked": "Атака на планету",
   "log.title.base_raised": "База возведена",
-  "log.title.base_lost": "База потеряна",
+  "log.title.base_lost": "База уснула",
   "logs.group.bases": "Базы",
-  "log.baseRaised": (_f: Fmt, n: string) => `Возведена ничья база с гарнизоном ${n} суперзондов`,
-  "log.baseLost": "У базы закончились суперзонды",
+  "log.baseRaised": "База возведена",
+  "log.baseLost": "База потеряла суперзонды и уснула",
   "log.capturedBase": "Захвачена ничья база",
   "log.gaveBase": (f: Fmt, count: string, name: string) =>
     `Передано баз(ы): ${f.n(Number(count))}, игроку ${name}`,

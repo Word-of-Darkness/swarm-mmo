@@ -76,9 +76,9 @@
     fn a_garrison_too_small_for_one_tick_is_spent_not_stranded() {
         // The rule is "can no longer pay its upkeep", not "reaches exactly zero". A level-3
         // base left holding 2 after combat can never afford a tick; treating that as
-        // "nothing elapsed" froze it forever — never paying, never despawning, and holding
+        // "nothing elapsed" froze it forever — never paying and, for a neutral base, holding
         // its cell against galaxy generation. It is burned out instead, and `settle_base`
-        // removes anything that comes back with nothing left.
+        // turns anything that comes back with nothing left dormant, or removes it if neutral.
         let iv = PROBE_PRODUCTION_INTERVAL_MS;
         let (left, ticks, _) = base_drain(2, 3, 100 * iv, iv);
         assert_eq!((left, ticks), (0, 0), "a base that cannot buy a tick must not survive");
@@ -101,15 +101,50 @@
     }
 
     #[test]
-    fn a_maxed_base_pays_what_it_burns() {
-        // The anchor the rest of the economy is priced against: one super-probe in, one
-        // energy out, at every level.
-        for level in 1..=MAX_LEVEL {
-            assert_eq!(
-                base_energy_per_tick(level),
-                base_upkeep_per_tick(level) as u64 * balance::BASE_ENERGY_PER_LEVEL as u64,
-            );
+    fn base_yield_per_superprobe_never_falls_as_level_rises() {
+        // The reason to climb the upgrade ladder now that raising is free: each level pays
+        // at least as much energy per super-probe burned as the one below it, and never
+        // less than one. Cross-multiplied so the comparison stays in integers.
+        for level in 1..MAX_LEVEL {
+            let (e, u) = (base_energy_per_tick(level), base_upkeep_per_tick(level) as u64);
+            let (e2, u2) = (base_energy_per_tick(level + 1), base_upkeep_per_tick(level + 1) as u64);
+            assert!(e >= u, "level {level} pays {e} for {u} burned");
+            assert!(e2 * u >= e * u2, "level {} pays less per super-probe than {}", level + 1, level);
         }
+    }
+
+    #[test]
+    fn base_yield_is_the_level_bonus_curve() {
+        // The rows the wiki's yield table and the patch notes quote, at the defaults. If
+        // BASE_ENERGY_LEVEL_DIVISOR or BASE_ENERGY_PER_LEVEL is retuned, this is the list
+        // to re-read: levels 1-3 pay 1:1 because the bonus floors away below level 4.
+        let pays: Vec<u64> = (1..=MAX_LEVEL).map(base_energy_per_tick).collect();
+        assert_eq!(pays, vec![1, 2, 3, 5, 7, 9, 11, 14, 17, 20]);
+        assert_eq!(base_energy_per_tick(MAX_LEVEL), 2 * base_upkeep_per_tick(MAX_LEVEL) as u64);
+    }
+
+    #[test]
+    fn only_an_owned_empty_base_is_dormant_and_it_projects_nothing() {
+        let owner = Identity::from_byte_array([7; 32]);
+        let base = |owner_id: Option<Identity>, superprobes: u32| Base {
+            base_id: 1,
+            owner_id,
+            position_x: 0,
+            position_y: 0,
+            superprobes,
+            level: MAX_LEVEL,
+            last_update_tick: Timestamp::UNIX_EPOCH,
+            raised_by: owner,
+            raised_at: Timestamp::UNIX_EPOCH,
+            owner_key: owner,
+        };
+        assert!(base_is_dormant(&base(Some(owner), 0)));
+        assert!(!base_is_dormant(&base(Some(owner), 1)));
+        assert!(!base_is_dormant(&base(None, 0)), "a neutral base at zero is removed, not dormant");
+        // A drained level-10 base must not keep a free radius of 10.
+        assert_eq!(base_projection(&base(Some(owner), 0)), None);
+        assert_eq!(base_projection(&base(Some(owner), 1)), Some((owner, base_radius(MAX_LEVEL))));
+        assert_eq!(base_projection(&base(None, 5)), None);
     }
 
     #[test]
@@ -120,23 +155,6 @@
             assert!(base_upgrade_cost(level) > 0, "level {} upgrade is free", level);
         }
         assert_eq!(base_upgrade_cost(1), balance::BASE_UPGRADE_COST_PER_LEVEL);
-    }
-
-    #[test]
-    fn maxing_a_base_is_the_cheapest_energy() {
-        // The design rests on this: energy and upkeep both scale with level, so on their own
-        // the level would be free to choose and the `L³` upgrade curve would push players to
-        // build wide and cheap. What pins the optimum at MAX_LEVEL is the neutral garrison
-        // being large enough to dominate that curve. If BASE_NEUTRAL_GARRISON is ever
-        // lowered far enough, this fails rather than the top levels quietly going dead.
-        let cost_per_energy = |level: u32| -> f64 {
-            let upgrades: u32 = (1..level).map(base_upgrade_cost).sum();
-            (balance::BASE_NEUTRAL_GARRISON + upgrades) as f64 / base_energy_per_tick(level) as f64
-        };
-        let best = (1..=MAX_LEVEL)
-            .min_by(|a, b| cost_per_energy(*a).partial_cmp(&cost_per_energy(*b)).unwrap())
-            .unwrap();
-        assert_eq!(best, MAX_LEVEL, "cheapest energy is at level {}, not the top", best);
     }
 
     #[test]
@@ -480,6 +498,54 @@
             })
             .collect();
         check_fixture("tech-tree.json", format!("[\n{}\n]\n", rows.join(",\n")));
+    }
+
+    #[test]
+    fn base_economy_fixture_is_current() {
+        // `base_energy_per_tick` and `base_drain` are formulas, so they exist on both sides;
+        // the client's copies are `baseEnergyPerTick` and `baseDrain` in constants.ts. The
+        // drain cases cover the one branch the two once disagreed on: dregs too small to buy
+        // a tick are burned, not kept.
+        let levels: Vec<String> = (1..=MAX_LEVEL)
+            .map(|l| {
+                format!(
+                    "    {{\"level\":{},\"upkeep\":{},\"energy\":{},\"upgradeCost\":{},\"radius\":{}}}",
+                    l,
+                    base_upkeep_per_tick(l),
+                    base_energy_per_tick(l),
+                    if l < MAX_LEVEL { base_upgrade_cost(l) } else { 0 },
+                    base_radius(l),
+                )
+            })
+            .collect();
+        let iv = PROBE_PRODUCTION_INTERVAL_MS;
+        let cases: [(u32, u32, u64); 7] = [
+            (1000, 10, 0),
+            (1000, 10, iv),
+            (1000, 10, iv * 3 + iv / 2),
+            (5, 1, iv * 100),
+            (2, 3, iv * 100),
+            (2, 3, iv / 2),
+            (0, 1, iv * 5),
+        ];
+        let drains: Vec<String> = cases
+            .iter()
+            .map(|&(sp, upkeep, elapsed)| {
+                let (left, ticks, consumed) = base_drain(sp, upkeep, elapsed, iv);
+                format!(
+                    "    {{\"superprobes\":{},\"upkeep\":{},\"elapsedMs\":{},\"intervalMs\":{},\"remaining\":{},\"ticksRun\":{},\"consumedMs\":{}}}",
+                    sp, upkeep, elapsed, iv, left, ticks, consumed,
+                )
+            })
+            .collect();
+        check_fixture(
+            "base-economy.json",
+            format!(
+                "{{\n  \"levels\": [\n{}\n  ],\n  \"drains\": [\n{}\n  ]\n}}\n",
+                levels.join(",\n"),
+                drains.join(",\n"),
+            ),
+        );
     }
 
     // ─── tech tree tests ──────────────────────────────────────────────────

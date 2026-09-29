@@ -145,21 +145,27 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       lead: "Una base es el único cuerpo que se construye en vez de encontrarse. Convierte supersondas en energía, proyecta su propio radio de tecnología, no pertenece a ninguna galaxia y sigue en pie cuando la galaxia que la rodea es destruida.",
       body: `
 <h2>Alzar una</h2>
-<p>Arrastra desde uno de tus planetas hasta una casilla vacía. Eso alza una base <b>neutral</b> con ${b.baseNeutralGarrison} supersondas de guarnición. Alzarla no cuesta nada y no envía nada, y la base no es tuya: no pertenece a nadie hasta que alguien la toma.</p>
-<p>Tomarla es un ataque normal. Envía más que su guarnición y lo que sobre se convierte en tu guarnición, que con la conversión fija son unas <b>${b.baseCaptureProbes} sondas</b>. Cualquiera puede hacerlo, incluido un jugador que no la alzó, así que una base alzada al alcance de un enemigo es una base que quizás le estés regalando.</p>
-<p>Solo puedes tener una base sin reclamar a la vez. Toma la que alzaste, o piérdela ante otro, antes de alzar otra.</p>
+<p>Arrastra desde uno de tus planetas hasta una casilla vacía. Eso alza una base de nivel 1 que es tuya desde el principio, sin ninguna supersonda de guarnición. Alzarla no cuesta nada y no envía nada.</p>
+<p>Una base vacía está <b>inactiva</b>: no consume nada, no paga nada y no otorga tecnología. Sigue inactiva hasta que le envíes supersondas. Mientras esté vacía, cualquier ataque enemigo que llegue la toma, así que una base alzada al alcance de un enemigo conviene abastecerla enseguida.</p>
+<p>Solo puedes tener una base inactiva a la vez. Abastécela, o piérdela, antes de alzar otra.</p>
 <p>Mientras siga en pie, nada más se coloca jamás en su casilla: ni un planeta ni un sol que genere la galaxia, ni un meteorito.</p>
 <h2>Mantenimiento y energía</h2>
-<p>Una base consume <b>tantas supersondas por minuto como su nivel</b> y paga <b>la misma cantidad en energía</b>: una supersonda entra, una energía sale. Una base de nivel 1 gasta 1 y paga 1; una de nivel ${b.maxPlanetLevel} gasta ${b.maxPlanetLevel} y paga ${b.maxPlanetLevel}.</p>
+<p>Una base abastecida consume <b>tantas supersondas por minuto como su nivel</b> y paga energía por ellas. Los niveles más altos pagan más por supersonda:</p>
+<table>
+<thead><tr><th>Nivel</th><th>Consumo por minuto</th><th>Pago por minuto</th></tr></thead>
+<tbody>
+${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${row.pays}</td></tr>`).join("\n")}
+</tbody>
+</table>
 <p>La tecnología no se aplica a la propia base. Ninguna mejora cambia lo que consume, lo que paga, lo que cuesta un nivel, ni cómo pelea.</p>
 <h2>Radio de tecnología</h2>
-<p>Una base que tenga dueño otorga tecnología como lo hace un sol: un planeta o un enjambre dentro de su radio consigue todas las mejoras que su dueño o un aliado de clan haya comprado, igual que dentro de un sol amistoso. Una base neutral no otorga nada. El radio es el nivel propio de la base en unidades de rejilla, así que crece cuando la mejoras: 1 en el nivel 1, hasta <b>${b.baseRadiusMax}</b> en el nivel ${b.maxPlanetLevel}, un poco más lejos que los ${b.sunRadius} de un sol.</p>
+<p>Una base abastecida otorga tecnología como lo hace un sol: un planeta o un enjambre dentro de su radio consigue todas las mejoras que su dueño o un aliado de clan haya comprado, igual que dentro de un sol amistoso. Una base inactiva no otorga nada. El radio es el nivel propio de la base en unidades de rejilla, así que crece cuando la mejoras: 1 en el nivel 1, hasta <b>${b.baseRadiusMax}</b> en el nivel ${b.maxPlanetLevel}, un poco más lejos que los ${b.sunRadius} de un sol.</p>
 <p>El radio de una base puede traslapar el de un sol u otra base sin problema. Estar en más de uno nunca suma el bono; es exactamente lo mismo que estar en solo uno.</p>
 <h2>Mejorar</h2>
-<p>Un nivel cuesta <b>100 &times; nivel&sup2; supersondas</b>, sacadas de la guarnición propia de la base: ${b.baseUpgradeFirstStep} para el primero, ${b.baseUpgradeLastStep} para el último, ${b.baseUpgradeTotal} para toda la subida. Eso es poco comparado con las ${b.baseNeutralGarrison} que cuesta tomarla en primer lugar, por lo que llevar una base al nivel ${b.maxPlanetLevel} es la energía más barata que hay: la parte difícil ya está pagada. Es también lo que compra el radio de tecnología más ancho.</p>
-<p>En total, una base terminada cuesta unas <b>${b.baseFinishedProbes} sondas</b>.</p>
+<p>Un nivel cuesta <b>100 &times; nivel&sup2; supersondas</b>, sacadas de la guarnición propia de la base: ${b.baseUpgradeFirstStep} para el primero, ${b.baseUpgradeLastStep} para el último, ${b.baseUpgradeTotal} para toda la subida, o unas <b>${b.baseFinishedProbes} sondas</b> en total. Ese es todo el precio de una base. Con él compras la mejor tasa, ${b.baseMaxEnergy} de energía por ${b.baseMaxUpkeep} supersondas en el nivel ${b.maxPlanetLevel}, y el radio de tecnología más ancho.</p>
 <h2>Agotarse</h2>
-<p>Una base se vacía tenga dueño o no. Cuando sus supersondas llegan a cero, desaparece y la casilla vuelve a quedar libre, y <b>todo refuerzo que vaya de camino hacia ella se pierde con ella</b>. Una base sin reclamar también se agota, así que un sitio que nadie toma acaba despejándose solo.</p>
+<p>Cuando a una base se le acaban las supersondas, vuelve a quedar inactiva. Conserva su nivel, y el refuerzo que ya iba de camino hacia ella igual llega. Una base vacía se toma con facilidad, así que mantenla abastecida.</p>
+<p>Si reinicias, tus bases quedan liberadas. Una base que no pertenece a nadie se agota y desaparece en cuanto queda vacía.</p>
 <h2>Alimentar una</h2>
 <p>Envíale sondas desde un planeta, igual que refuerzas cualquier otra cosa; se convierten a ${b.superProbeCost} sondas por supersonda al llegar. Una base no lleva automatización propia, pero es un objetivo válido para la automatización de sondas: apunta hacia ella la automatización de sondas de un planeta y ese planeta la mantendrá abastecida.</p>
 <p>Una base no puede lanzar nada. Su guarnición solo sale por el mantenimiento o al perder una pelea.</p>`,
@@ -271,9 +277,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <h2>Energía</h2>
 <p>Los soles son la principal fuente de energía: cada sol tuyo suma <b>1 de energía por minuto</b> a tu saldo, que se ve en el panel de <b>Tecnología</b>. Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia no paga energía directamente; lo que hace es subir ese ritmo de forma permanente en uno por sol (véase <a href="/es/wiki/prestige">Prestigio</a>). La energía nunca se comparte dentro de un clan.</p>
-<p>Una <a href="/es/wiki/bases">base</a> es la otra fuente de energía: paga desde su propio mantenimiento en supersondas, no desde una tasa de prestigio. Ninguna tecnología se aplica A la base misma: lo que consume, lo que paga, lo que cuesta un nivel y cómo pelea quedan al margen de todas las mejoras de arriba.</p>
+<p>Una <a href="/es/wiki/bases">base</a> es la otra fuente de energía: paga por las supersondas que consume, no desde una tasa de prestigio. Ninguna tecnología se aplica A la base misma: lo que consume, lo que paga, lo que cuesta un nivel y cómo pelea quedan al margen de todas las mejoras de arriba.</p>
 <h2>Mejoras tecnológicas</h2>
-<p>Nueve mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol o una base tuya o de un aliado de clan; fuera de ahí no hay bono. Una base que tenga dueño otorga el radio de la misma forma que un sol, creciendo con su nivel hasta ${b.baseRadiusMax} unidades de rejilla en el nivel ${b.maxPlanetLevel} (véase <a href="/es/wiki/bases">Bases</a>). Estar dentro de más de un radio a la vez nunca suma el bono.</p>
+<p>Nueve mejoras, cada una hasta el <b>nivel ${b.maxTechLevel}</b>. Solo ayudan a planetas y enjambres dentro del radio de un sol o una base tuya o de un aliado de clan; fuera de ahí no hay bono. Una base abastecida otorga el radio de la misma forma que un sol, creciendo con su nivel hasta ${b.baseRadiusMax} unidades de rejilla en el nivel ${b.maxPlanetLevel} (véase <a href="/es/wiki/bases">Bases</a>). Estar dentro de más de un radio a la vez nunca suma el bono.</p>
 <ul>
 <li><b>Velocidad (+${b.techVelocityPct}%/nivel):</b> los enjambres van más rápido cuando salen cerca de un sol o una base aliada, ya sea desde un planeta o desde el propio sol.</li>
 <li><b>Construcción (+${b.techConstructionPct}%/nivel):</b> los planetas reforzados producen sondas más deprisa.</li>
@@ -396,7 +402,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Arrastrar planeta</td><td>Lanzar enjambre</td></tr>
 <tr><td>Dial de envío</td><td>Se engancha al 25%, 50%, 75%, 100%, y desde un solo planeta también en el envío que <a href="/es/wiki/attacking">conquista el objetivo</a>, o en un planeta propio, en el envío para su próximo nivel</td></tr>
 <tr><td>Arrastrar planeta &rarr; sol</td><td>Atacar sol (${b.superProbeCost} sondas = 1 supersonda)</td></tr>
-<tr><td>Arrastrar planeta &rarr; casilla vacía</td><td>Alzar una <a href="/es/wiki/bases">base neutral</a></td></tr>
+<tr><td>Arrastrar planeta &rarr; casilla vacía</td><td>Alzar una <a href="/es/wiki/bases">base</a></td></tr>
 <tr><td>Mantener 1-9 + arrastrar</td><td>Envío rápido del 10%-90%</td></tr>
 <tr><td>Mantener 0 + arrastrar</td><td>Envío rápido del 100%</td></tr>
 <tr><td>Mantener C + arrastrar</td><td>Enviar justo lo necesario para <a href="/es/wiki/attacking">tomar el objetivo</a>, o en un planeta propio, justo lo necesario para su próximo nivel, sin abrir el dial</td></tr>
@@ -457,7 +463,7 @@ tanto el icono como la ventana emergente explican en su lugar cómo añadirlo a 
 inicio desde el menú Compartir.</p>
 
 <h2>Visión del color</h2>
-<p>El panel <b>Cuenta</b> tiene un ajuste <b>Visión del color</b>, con una paleta para daltonismo rojo-verde o azul-amarillo y un modo de alto contraste. Cubre el mapa táctico, los colores de los jugadores, el color de advertencia de los meteoritos, las bases sin dueño y los temporizadores de cometas, el gris de los cuerpos neutrales, y los colores de bien y mal en los paneles y registros; en los modos para daltonismo, los registros ahora se colorean solo por malo, bueno o entrante, no por tipo de cuerpo.</p>`,
+<p>El panel <b>Cuenta</b> tiene un ajuste <b>Visión del color</b>, con una paleta para daltonismo rojo-verde o azul-amarillo y un modo de alto contraste. Cubre el mapa táctico, los colores de los jugadores, el color de advertencia de los meteoritos, las bases abandonadas y los temporizadores de cometas, el gris de los cuerpos neutrales, y los colores de bien y mal en los paneles y registros; en los modos para daltonismo, los registros ahora se colorean solo por malo, bueno o entrante, no por tipo de cuerpo.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {
@@ -532,7 +538,7 @@ inicio desde el menú Compartir.</p>
 <p>El panel se abre sin alquilarlo. Los tipos, los filtros, las acciones y los recuentos funcionan todos, así que puedes montar una consulta y leer lo que haría antes de pagar nada. Aplicar es la parte que activa el alquiler. Las automatizaciones que hayas montado con él siguen funcionando cuando caduca la suscripción.</p>
 
 <h2>Selección</h2>
-<p>Un tipo cada vez: <b>planetas</b>, <b>soles</b>, <b>agujeros negros</b> o <b>bases</b>. Planetas y soles cubren los tuyos. Agujeros negros y bases cubren todos los del mundo, incluidos los sin dueño y los hostiles, así que el panel sirve además para encontrar una base sin reclamar o un agujero negro sin colapsar.</p>
+<p>Un tipo cada vez: <b>planetas</b>, <b>soles</b>, <b>agujeros negros</b> o <b>bases</b>. Planetas y soles cubren los tuyos. Agujeros negros y bases cubren todos los del mundo, incluidos los sin dueño y los hostiles, así que el panel sirve además para encontrar la base vacía de un enemigo o un agujero negro sin colapsar.</p>
 
 <h2>Filtro</h2>
 <p>Los filtros se combinan con Y. Todos ellos:</p>

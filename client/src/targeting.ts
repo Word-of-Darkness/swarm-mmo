@@ -50,7 +50,7 @@ export interface DropVerdict {
   /** Whether releasing here launches (or opens the attack menu). */
   ok: boolean;
   /** What releasing here does, when it does something. "launch" opens the send dial;
-   *  "raise" opens the confirmation that puts a neutral base on an empty cell. */
+   *  "raise" opens the confirmation that puts a dormant base on an empty cell. */
   action?: "launch" | "raise";
   /** Why nothing happens, for the notice drawn at the release point. Empty when the
    *  drop is fine, and empty for a release over empty space or back onto the source:
@@ -67,7 +67,7 @@ const RAISE: DropVerdict = { ok: true, reason: "", action: "raise" };
  * `isSource` marks a release back on the body the drag started from.
  *
  * `emptyCell` says the release landed on a grid cell holding nothing. A planet drag that
- * ends there raises a neutral base, which is the one drop that does something without a
+ * ends there raises a dormant base, which is the one drop that does something without a
  * target. Passing `false` (the default) keeps the old behaviour of treating empty space as
  * a cancel, which is still what a sun drag does.
  */

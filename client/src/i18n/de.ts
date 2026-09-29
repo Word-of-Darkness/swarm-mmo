@@ -757,8 +757,8 @@ export const de: Catalog = {
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} Supersonden`,
   "canvas.raiseBaseTitle": "Basis errichten?",
-  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
-    `Damit entsteht auf dieser Zelle eine neutrale Basis mit ${f.n(garrison)} Supersonden. Das kostet nichts und gehört niemandem. Sie einzunehmen ist ein gewöhnlicher Angriff und kostet rund ${f.n(probes)} Sonden: das kann jede Person, auch wer sie nicht errichtet hat.`,
+  "canvas.raiseBaseDetail":
+    "Das errichtet eine Basis der Stufe 1 auf dieser Zelle. Das kostet nichts, enthält keine Supersonden und bringt nichts, bis du sie versorgst. Während sie leer ist, kann jede gegnerische Fracht sie erobern.",
   "canvas.raiseBaseConfirm": "Errichten",
   "flash.raiseNoModifiers": "Eine Basis zu errichten verbraucht keine Sonden. Ohne Taste loslassen.",
   "canvas.collapseBlackHole": "Schwarzes Loch kollabieren lassen",
@@ -784,10 +784,10 @@ export const de: Catalog = {
   // ── Ereignisse: Titel ──────────────────────────────────────────────────────────
   "log.title.attacked": "Planet angegriffen",
   "log.title.base_raised": "Basis errichtet",
-  "log.title.base_lost": "Basis verloren",
+  "log.title.base_lost": "Basis ruhend",
   "logs.group.bases": "Basen",
-  "log.baseRaised": (_f: Fmt, n: string) => `Herrenlose Basis errichtet, mit ${n} Supersonden`,
-  "log.baseLost": "Der Basis sind die Supersonden ausgegangen",
+  "log.baseRaised": "Basis errichtet",
+  "log.baseLost": "Basis den Supersonden ausgegangen und ruhend",
   "log.capturedBase": "Herrenlose Basis eingenommen",
   "log.gaveBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} Basis/Basen an ${name} übergeben`,
   "log.receivedBase": (f: Fmt, count: string, name: string) => `${f.n(Number(count))} Basis/Basen von ${name} erhalten`,

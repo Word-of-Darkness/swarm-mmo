@@ -842,8 +842,8 @@ export const en = {
   "radial.baseUpgradeCost": (f: Fmt, held: number, cost: number) =>
     `${f.n(held)} / ${f.n(cost)} super-probes`,
   "canvas.raiseBaseTitle": "Raise a base?",
-  "canvas.raiseBaseDetail": (f: Fmt, garrison: number, probes: number) =>
-    `This puts a neutral base of ${f.n(garrison)} super-probes on that cell. It costs nothing and belongs to nobody. Taking it is an ordinary attack, and about ${f.n(probes)} probes: anyone can do it, including a player who did not raise it.`,
+  "canvas.raiseBaseDetail":
+    "This puts a level-1 base of yours on that cell. It costs nothing, holds no super-probes and pays nothing until you supply it. While it is empty, any enemy payload takes it.",
   "canvas.raiseBaseConfirm": "Raise",
   "flash.raiseNoModifiers": "Raising a base takes no payload. Release without holding a key.",
   "canvas.collapseBlackHole": "Collapse black hole",
@@ -872,10 +872,10 @@ export const en = {
   // is how the two stopped being separate hand-maintained lists that had drifted apart.
   "log.title.attacked": "Planet Attacked",
   "log.title.base_raised": "Base Raised",
-  "log.title.base_lost": "Base Lost",
+  "log.title.base_lost": "Base Dormant",
   "logs.group.bases": "Bases",
-  "log.baseRaised": (_f: Fmt, n: string) => `Neutral base raised, holding ${n} super-probes`,
-  "log.baseLost": "Base ran out of super-probes",
+  "log.baseRaised": "Base raised",
+  "log.baseLost": "Base ran out of super-probes and went dormant",
   "log.capturedBase": "Captured neutral base",
   "log.gaveBase": (f: Fmt, count: string, name: string) => `Gave ${f.n(Number(count))} base(s) to ${name}`,
   "log.receivedBase": (f: Fmt, count: string, name: string) => `Received ${f.n(Number(count))} base(s) from ${name}`,
