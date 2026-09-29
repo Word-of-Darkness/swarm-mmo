@@ -516,6 +516,7 @@ your finger, the dial locking onto a mark, and a send.</p>
 <li><b>Colour:</b> recolor your empire (${b.setColourCredits} credits per change). The slider shows colours as they will look in your current Colour vision mode. Under a Colour vision mode other than Default, your colour is shown lighter by an amount that depends on its hue, on your own screen only.</li>
 <li><b>Reset upgrades:</b> refund all energy spent on tech and reset it to level 0, from the Tech panel (${b.upgradeResetCredits} credits).</li>
 <li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns, black holes and bases by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days, or ${b.commandCentreDayCredits} for a single day).</li>
+<li><b>CPU regen boost:</b> x${b.cpuBoostMultiplier} Command Center CPU regen for ${b.cpuBoostHours} hours (${b.cpuBoostCredits} credits), while the Command Center is rented.</li>
 </ul>
 <h2>Where they come from</h2>
 <p>You can buy them in the Customize panel (the palette icon), or earn them three ways:</p>
@@ -576,6 +577,7 @@ your finger, the dial locking onto a mark, and a send.</p>
 
 <h2>CPU</h2>
 <p>Applying a command spends CPU. The pool holds <b>${b.cpuMax}</b> and refills at <b>${b.cpuRegenPerMin} per minute</b>, so an empty pool is full again in ${b.cpuFullMinutes} minutes. The bar above Apply shows what is left and what the command in front of you would cost.</p>
+<p>A regen boost is available while the Command Center is rented. It costs ${b.cpuBoostCredits} credits and for the next ${b.cpuBoostHours} hours multiplies the refill rate by ${b.cpuBoostMultiplier}, to ${b.cpuBoostRegenPerMin} per minute, so an empty pool is full in ${b.cpuBoostFullMinutes} minutes instead of ${b.cpuFullMinutes}. The pool size does not change, and buying the boost again while it runs adds another ${b.cpuBoostHours} hours instead of stacking.</p>
 <p>The price is per body the action actually changes:</p>
 <ul>
 <li><b>${b.cpuCostFlag} CPU:</b> setting or unsetting auto-upgrade, removing an automation, upgrading one level on a planet or a base.</li>

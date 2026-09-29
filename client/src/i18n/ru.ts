@@ -278,6 +278,14 @@ export const ru: Catalog = {
     `Выполнится для ${f.n(fit)} из ${f.n(total)}: нужно ${f.n(needed)} CPU, доступно ${f.n(have)}.`,
   "cc.allowPartial": "Разрешить частичное выполнение",
   "cc.rentToApply": "Арендуйте Командный центр, чтобы применить команду.",
+  "cc.boost.active": (f: Fmt, mult: number, ms: number) => `Восстановление x${f.n(mult)}, осталось ${f.duration(ms)}`,
+  "cc.boost.buy": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `Восстановление x${f.n(mult)} на ${f.n(hours)} ч · ${f.n(credits)} кредитов`,
+  "cc.boost.extend": (f: Fmt, hours: number, credits: number) => `Продлить на ${f.n(hours)} ч · ${f.n(credits)} кредитов`,
+  "cc.boost.buyDetail": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(credits)} кредитов за ${f.n(hours)} ${ruHours(f, hours)} восстановления CPU с множителем x${f.n(mult)}. Размер пула не меняется.`,
+  "cc.boost.extendDetail": (f: Fmt, hours: number, credits: number) =>
+    `${f.n(credits)} кредитов добавляют ${f.n(hours)} ${ruHours(f, hours)} к действующему ускорению.`,
 
   // Сохранённые запросы.
   "cc.preset.section": "Шаблоны",
@@ -1063,6 +1071,7 @@ export const ru: Catalog = {
   "fail.collapse": "Коллапс отклонён. Ничего не уничтожено.",
   "fail.give": "Передача отклонена. Владелец не изменился.",
   "fail.rent": "Покупка командного центра отклонена. Кредиты не списаны.",
+  "fail.boost": "Покупка ускорения отклонена. Кредиты не списаны.",
   "fail.presetDelete": (_f: Fmt, name: string) => `Не удалось удалить «${name}».`,
   "confirm.disbandTitle": "Распустить клан",
   "confirm.disbandDetail": (_f: Fmt, name: string) => `Клан ${name} удаляется вместе с приглашениями, все участники выходят из него. Солнца, которые вы держали вместе, пересчитываются и могут сменить владельца.`,
@@ -1134,6 +1143,12 @@ export const ru: Catalog = {
 };
 
 /** The noun the Command Center summary counts, for the subject it ran against. */
+/** "час" agreeing with the count, for the boost's duration. */
+function ruHours(f: Fmt, hours: number): string {
+  const cat = f.pluralCat(hours);
+  return cat === "one" ? "час" : cat === "few" ? "часа" : "часов";
+}
+
 function subjectNoun(f: Fmt, subject: string, count: number): string {
   if (subject === "sun") return ru["noun.sun"](f, count);
   if (subject === "blackhole") return ru["noun.blackhole"](f, count);

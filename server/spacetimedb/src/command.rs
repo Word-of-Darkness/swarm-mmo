@@ -2333,8 +2333,9 @@ pub(crate) fn start_command(
 
 /// CPU the caller can spend right now, without materializing it.
 pub(crate) fn player_cpu(ctx: &ReducerContext, sender: Identity) -> u32 {
+    let boost = boost_expires_ms(ctx, sender, BOOST_CPU_REGEN);
     match effective_private(ctx, sender) {
-        Some(pp) => cpu_available(pp.cpu, pp.cpu_tick_ms, timestamp_ms(ctx.timestamp)),
+        Some(pp) => cpu_available(pp.cpu, pp.cpu_tick_ms, timestamp_ms(ctx.timestamp), boost),
         None => 0,
     }
 }
@@ -2346,9 +2347,21 @@ pub(crate) fn spend_cpu(ctx: &ReducerContext, sender: Identity, cost: u32) {
     if cost == 0 {
         return;
     }
+    write_cpu(ctx, sender, cost);
+}
+
+/// Write the caller's pool as of now without spending any of it. Called before the regen
+/// rate changes (buying the boost), so the time before the change is priced at the rate
+/// that applied to it.
+pub(crate) fn materialize_cpu(ctx: &ReducerContext, sender: Identity) {
+    write_cpu(ctx, sender, 0);
+}
+
+fn write_cpu(ctx: &ReducerContext, sender: Identity, cost: u32) {
     let now_ms = timestamp_ms(ctx.timestamp);
+    let boost = boost_expires_ms(ctx, sender, BOOST_CPU_REGEN);
     update_private(ctx, sender, |pp| {
-        let (pool, tick) = apply_cpu_regen(pp.cpu, pp.cpu_tick_ms, now_ms);
+        let (pool, tick) = apply_cpu_regen(pp.cpu, pp.cpu_tick_ms, now_ms, boost);
         pp.cpu = pool.saturating_sub(cost);
         pp.cpu_tick_ms = tick;
     });

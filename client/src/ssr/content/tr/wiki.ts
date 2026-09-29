@@ -522,6 +522,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına ${b.setColourCredits} kredi). Kaydırıcı renkleri, geçerli <b>Renk görme</b> modunda görünecekleri gibi gösterir. Varsayılan dışında bir <b>Renk görme</b> modunda, rengin tonuna bağlı bir miktarda daha açık gösterilir, yalnızca kendi ekranında.</li>
 <li><b>Yükseltmeleri sıfırla:</b> Teknoloji panelinden, teknolojiye harcanan bütün enerjiyi iade al ve hepsini 0. seviyeye döndür (${b.upgradeResetCredits} kredi).</li>
 <li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri, kara delikleri ve üsleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi, ya da tek bir gün için ${b.commandCentreDayCredits} kredi).</li>
+<li><b>CPU yenilenme takviyesi:</b> Komuta Merkezi kiralıyken ${b.cpuBoostHours} saat boyunca x${b.cpuBoostMultiplier} CPU yenilenmesi (${b.cpuBoostCredits} kredi).</li>
 </ul>
 <h2>Nereden gelir</h2>
 <p>Kişiselleştir panelinden (palet simgesi) satın alınır ya da üç yolla kazanılır:</p>
@@ -581,6 +582,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 
 <h2>CPU</h2>
 <p>Bir komutu uygulamak CPU harcar. Havuz <b>${b.cpuMax}</b> tutar ve <b>dakikada ${b.cpuRegenPerMin}</b> dolar, yani boş bir havuz ${b.cpuFullMinutes} dakikada yine dolar. Uygula'nın üzerindeki çubuk ne kaldığını ve önündeki komutun ne tutacağını gösterir.</p>
+<p>CPU yenilenme takviyesi, Komuta Merkezi kiralıyken kullanılabilir. ${b.cpuBoostCredits} kredi tutar ve sonraki ${b.cpuBoostHours} saat boyunca dolum hızını ${b.cpuBoostMultiplier} katına çıkarıp dakikada ${b.cpuBoostRegenPerMin} yapar, yani boş bir havuz ${b.cpuFullMinutes} yerine ${b.cpuBoostFullMinutes} dakikada dolar. Havuzun boyutu değişmez; takviye çalışırken tekrar satın alınırsa üst üste binmek yerine ${b.cpuBoostHours} saat daha eklenir.</p>
 <p>Fiyat, eylemin gerçekten değiştirdiği cisim başınadır:</p>
 <ul>
 <li><b>${b.cpuCostFlag} CPU:</b> otomatik yükseltmeyi açmak ya da kapatmak, bir otomasyonu kaldırmak, bir gezegeni ya da üsü bir seviye yükseltmek.</li>

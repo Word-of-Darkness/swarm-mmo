@@ -412,6 +412,14 @@ export const PlayerActionMeter = __t.object("PlayerActionMeter", {
 });
 export type PlayerActionMeter = __Infer<typeof PlayerActionMeter>;
 
+export const PlayerBoost = __t.object("PlayerBoost", {
+  boostId: __t.u64(),
+  playerId: __t.identity(),
+  kind: __t.u8(),
+  expiresMs: __t.u64(),
+});
+export type PlayerBoost = __Infer<typeof PlayerBoost>;
+
 export const PlayerEmail = __t.object("PlayerEmail", {
   identity: __t.identity(),
   email: __t.string(),

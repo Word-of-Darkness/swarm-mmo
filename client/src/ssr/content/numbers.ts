@@ -76,9 +76,11 @@ import {
 } from "../../constants.js";
 import {
   ACTION_CPU_COST,
+  BOOST_CPU_REGEN,
   CPU_MAX,
   CPU_REGEN_PER_MIN,
   MAX_PRESETS,
+  boostSpec,
   SCHEDULE_MAX_MINUTES,
   SCHEDULE_MIN_MINUTES,
 } from "../../commandCenter.js";
@@ -105,6 +107,8 @@ function baseUpgradeLadderTotal(): number {
 
 export function balance(locale: Locale) {
   const n = (value: number) => value.toLocaleString(bcp47(locale));
+  const cpuBoost = boostSpec(BOOST_CPU_REGEN);
+  if (!cpuBoost) throw new Error("the CPU regen boost is missing from the catalogue");
   return {
     /** Megaprobes that have to sit on a black hole before it can be collapsed. */
     collapseThreshold: n(BLACK_HOLE_COLLAPSE_THRESHOLD),
@@ -304,6 +308,13 @@ export function balance(locale: Locale) {
     /** Minutes from an empty pool to a full one. Floored: the pool does not divide
      *  evenly by the regen rate for every balance value. */
     cpuFullMinutes: n(Math.floor(CPU_MAX / CPU_REGEN_PER_MIN)),
+    /** The CPU regen boost: its price, how long it lasts, and what it does to the regen. */
+    cpuBoostCredits: n(cpuBoost.priceCredits),
+    cpuBoostHours: n(cpuBoost.periodMs / 3_600_000),
+    cpuBoostMultiplier: n(cpuBoost.multiplierPct / 100),
+    cpuBoostRegenPerMin: n((CPU_REGEN_PER_MIN * cpuBoost.multiplierPct) / 100),
+    /** Minutes from an empty pool to a full one while boosted. Floored, as above. */
+    cpuBoostFullMinutes: n(Math.floor(CPU_MAX / ((CPU_REGEN_PER_MIN * cpuBoost.multiplierPct) / 100))),
     cpuCostFlag: n(ACTION_CPU_COST.set_upgrade_auto),
     cpuCostRelay: n(ACTION_CPU_COST.relay_nearest_sun),
     cpuCostSend: n(ACTION_CPU_COST.send_nearest_sun),

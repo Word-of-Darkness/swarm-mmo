@@ -41,7 +41,6 @@ import { hexOf } from "./identityHex";
 import { serverNow } from "./serverClock";
 import {
   CPU_MAX,
-  CPU_REGEN_PER_MIN,
   MAX_PRESETS,
   MAX_PRESET_NAME,
   SUBJECTS,
@@ -51,6 +50,10 @@ import {
   commandCpuCost,
   computeCpu,
   partialFit,
+  BOOST_CPU_REGEN,
+  boostActive,
+  boostSpec,
+  cpuRegenPerMin,
   cpuWaitMs,
   decode,
   emptyQuery,
@@ -225,6 +228,7 @@ export default function CommandCenterPanel({
     conn.db.attack_automation,
     conn.db.sun_attack_automation,
     conn.db.feature_subscription,
+    conn.db.player_boost,
     conn.db.command_preset,
     conn.db.player,
     conn.db.player_private,
@@ -285,7 +289,14 @@ export default function CommandCenterPanel({
   // The pool a command spends. Read off the owner-only row and extrapolated the same way
   // the server materializes it, so the number beside Apply is the number `run_command`
   // will charge against.
-  const cpu = computeCpu(priv?.cpu ?? 0, Number(priv?.cpuTickMs ?? 0n), cpuNow);
+  let boostRow;
+  for (const b of conn.db.player_boost.iter()) {
+    if (hexOf(b.playerId) === myIdentity && b.kind === BOOST_CPU_REGEN) { boostRow = b; break; }
+  }
+  // Zero when there has never been a boost; a past value is one that has ended.
+  const boostExpiresMs = boostRow ? Number(boostRow.expiresMs) : 0;
+  const cpuBoost = boostSpec(BOOST_CPU_REGEN);
+  const cpu = computeCpu(priv?.cpu ?? 0, Number(priv?.cpuTickMs ?? 0n), cpuNow, boostExpiresMs);
 
   // Hold the owner-scoped subscription while the panel is open, rented or not. The panel
   // is explorable without the rent, and a locked player reading "0 matched" for their whole
@@ -731,7 +742,7 @@ export default function CommandCenterPanel({
   const fit = action ? partialFit(action.id, tally.changed, cpu) : 0;
   const runsPartially = !affordable && allowPartial && fit > 0;
   const runCount = runsPartially ? fit : tally.changed;
-  const waitMs = cpuWaitMs(cpu, cost);
+  const waitMs = cpuWaitMs(cpu, cost, cpuNow, boostExpiresMs);
   // Past a full pool, waiting never helps: the command has to be narrowed instead.
   const unaffordableForever = cost > CPU_MAX;
 
@@ -1313,9 +1324,58 @@ export default function CommandCenterPanel({
             <span style={{ color: TEXT_DIM }}>{t("cc.cpu.label")}</span>
             <span data-testid="cc-cpu-pool">{t("cc.cpu.pool", cpu, CPU_MAX)}</span>
             {cpu < CPU_MAX && (
-              <span style={{ color: TEXT_GHOST }}>{t("cc.cpu.rate", CPU_REGEN_PER_MIN)}</span>
+              <span style={{ color: TEXT_GHOST }} data-testid="cc-cpu-rate">
+                {t("cc.cpu.rate", cpuRegenPerMin(boostExpiresMs, cpuNow))}
+              </span>
             )}
           </div>
+          {/* The boost is sold only with the rent: without it the pool has nothing to
+              spend on, and the server refuses the purchase the same way. */}
+          {active && cpuBoost && (
+            <div
+              style={{
+                alignItems: "center",
+                color: TEXT_FAINT,
+                display: "flex",
+                flexWrap: "wrap",
+                fontSize: "0.7rem",
+                gap: 6,
+                marginTop: 4,
+              }}
+            >
+              {boostActive(boostExpiresMs, cpuNow) && (
+                <span data-testid="cc-cpu-boost" style={{ color: TONE_INFO }}>
+                  {t("cc.boost.active", cpuBoost.multiplierPct / 100, boostExpiresMs - cpuNow)}
+                </span>
+              )}
+              <button
+                data-testid="cc-buy-boost"
+                style={panelButtonStyle({ enabled: credits >= cpuBoost.priceCredits, tone: "neutral" })}
+                disabled={credits < cpuBoost.priceCredits}
+                onClick={() => {
+                  const hours = cpuBoost.periodMs / 3_600_000;
+                  const extending = boostActive(boostExpiresMs, serverNow());
+                  setPending({
+                    title: extending
+                      ? t("cc.boost.extend", hours, cpuBoost.priceCredits)
+                      : t("cc.boost.buy", cpuBoost.multiplierPct / 100, hours, cpuBoost.priceCredits),
+                    detail: extending
+                      ? t("cc.boost.extendDetail", hours, cpuBoost.priceCredits)
+                      : t("cc.boost.buyDetail", cpuBoost.multiplierPct / 100, hours, cpuBoost.priceCredits),
+                    run: () =>
+                      void reportOutcome(conn.reducers.buyBoost({ kind: BOOST_CPU_REGEN }), {
+                        fail: t("fail.boost"),
+                      }),
+                  });
+                }}
+              >
+                {boostActive(boostExpiresMs, cpuNow)
+                  ? t("cc.boost.extend", cpuBoost.periodMs / 3_600_000, cpuBoost.priceCredits)
+                  : t("cc.boost.buy", cpuBoost.multiplierPct / 100, cpuBoost.periodMs / 3_600_000, cpuBoost.priceCredits)}
+              </button>
+              {credits < cpuBoost.priceCredits && <span>{t("cc.haveCredits", credits)}</span>}
+            </div>
+          )}
           {/* The price only means something once there is something to price. A
               client-only action never reaches the server and so has no cost line. */}
           {unitCost > 0 && tally.changed > 0 && (

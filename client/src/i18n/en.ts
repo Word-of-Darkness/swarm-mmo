@@ -260,6 +260,14 @@ export const en = {
     `Runs on ${f.n(fit)} of ${f.n(total)} ${noun}: ${f.n(needed)} CPU needed, ${f.n(have)} available.`,
   "cc.allowPartial": "Allow partial execution",
   "cc.rentToApply": "Rent the Command Center to apply a command.",
+  "cc.boost.active": (f: Fmt, mult: number, ms: number) => `Regen x${f.n(mult)}, ${f.duration(ms)} left`,
+  "cc.boost.buy": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `Regen x${f.n(mult)} for ${f.n(hours)} h · ${f.n(credits)} credits`,
+  "cc.boost.extend": (f: Fmt, hours: number, credits: number) => `Extend ${f.n(hours)} h · ${f.n(credits)} credits`,
+  "cc.boost.buyDetail": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(credits)} credits for ${f.n(hours)} hours of CPU regen at x${f.n(mult)}. The pool size stays the same.`,
+  "cc.boost.extendDetail": (f: Fmt, hours: number, credits: number) =>
+    `${f.n(credits)} credits adds ${f.n(hours)} hours to the running boost.`,
 
   // Saved queries.
   "cc.preset.section": "Presets",
@@ -1009,6 +1017,7 @@ export const en = {
   "fail.collapse": "Collapse refused. Nothing was destroyed.",
   "fail.give": "Handover refused. Nothing changed hands.",
   "fail.rent": "Command Center purchase refused. No credits were spent.",
+  "fail.boost": "Boost purchase refused. No credits were spent.",
   "fail.presetDelete": (_f: Fmt, name: string) => `Could not delete "${name}".`,
   "confirm.disbandTitle": "Disband the clan",
   "confirm.disbandDetail": (_f: Fmt, name: string) => `${name} is deleted with its pending invites, and every member leaves it. Suns held together with former clanmates are rechecked and may change hands.`,

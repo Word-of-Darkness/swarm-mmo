@@ -527,6 +527,7 @@ depuis le menu Partager.</p>
 <li><b>Couleur :</b> recolorez votre empire (${b.setColourCredits} crédits par changement). Le curseur affiche les couleurs telles qu'elles apparaîtront dans votre mode de <b>Vision des couleurs</b> actuel. Avec un mode de <b>Vision des couleurs</b> autre que Par défaut, votre couleur s'affiche plus claire, plus ou moins selon sa teinte, uniquement sur votre propre écran.</li>
 <li><b>Réinitialiser les améliorations :</b> depuis le panneau Technologie, remboursez toute l'énergie dépensée en technologie et repassez au niveau 0 (${b.upgradeResetCredits} crédits).</li>
 <li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils, trous noirs et bases selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours, ou ${b.commandCentreDayCredits} pour un seul jour).</li>
+<li><b>Boost de régénération du CPU :</b> régénération du CPU du Centre de commandement x${b.cpuBoostMultiplier} pendant ${b.cpuBoostHours} heures (${b.cpuBoostCredits} crédits), tant que le Centre de commandement est loué.</li>
 </ul>
 <h2>D'où ils viennent</h2>
 <p>Vous pouvez les acheter dans le panneau Personnaliser (l'icône de palette), ou les gagner de trois façons :</p>
@@ -587,6 +588,7 @@ depuis le menu Partager.</p>
 
 <h2>CPU</h2>
 <p>Appliquer une commande dépense du CPU. La réserve contient <b>${b.cpuMax}</b> et se régénère à <b>${b.cpuRegenPerMin} par minute</b>, donc une réserve vide redevient pleine en ${b.cpuFullMinutes} minutes. La barre au-dessus d'Appliquer montre ce qu'il reste et ce que coûterait la commande en cours.</p>
+<p>Un boost de régénération est disponible tant que le Centre de commandement est loué. Il coûte ${b.cpuBoostCredits} crédits et, pendant les ${b.cpuBoostHours} heures qui suivent, la réserve se régénère ${b.cpuBoostMultiplier} fois plus vite, à ${b.cpuBoostRegenPerMin} par minute, donc une réserve vide redevient pleine en ${b.cpuBoostFullMinutes} minutes au lieu de ${b.cpuFullMinutes}. La taille de la réserve ne change pas, et l'acheter à nouveau pendant qu'il tourne ajoute ${b.cpuBoostHours} heures de plus au lieu de s'additionner.</p>
 <p>Le prix est calculé par corps que l'action modifie réellement :</p>
 <ul>
 <li><b>${b.cpuCostFlag} CPU :</b> activer ou désactiver l'auto-amélioration, retirer une automatisation, monter d'un niveau sur une planète ou une base.</li>

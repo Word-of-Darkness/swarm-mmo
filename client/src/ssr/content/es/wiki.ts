@@ -523,6 +523,7 @@ inicio desde el menú Compartir.</p>
 <li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio). El control deslizante muestra los colores tal como se verán en tu modo de <b>Visión del color</b> actual. Con un modo de <b>Visión del color</b> distinto de Predeterminado, tu color se muestra más claro, en mayor o menor medida según su tono, solo en tu propia pantalla.</li>
 <li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (${b.upgradeResetCredits} créditos).</li>
 <li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles, agujeros negros y bases por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>
+<li><b>Impulso de regeneración de CPU:</b> regeneración de CPU del Centro de mando x${b.cpuBoostMultiplier} durante ${b.cpuBoostHours} horas (${b.cpuBoostCredits} créditos), mientras el Centro de mando esté alquilado.</li>
 </ul>
 <h2>De dónde salen</h2>
 <p>Se compran en el panel Personalizar (el icono de la paleta) o se ganan de tres formas:</p>
@@ -583,6 +584,7 @@ inicio desde el menú Compartir.</p>
 
 <h2>CPU</h2>
 <p>Aplicar un comando gasta CPU. La reserva llega a <b>${b.cpuMax}</b> y se rellena a <b>${b.cpuRegenPerMin} por minuto</b>, así que una reserva vacía vuelve a estar llena en ${b.cpuFullMinutes} minutos. La barra encima de Aplicar muestra lo que queda y lo que costaría el comando que tienes delante.</p>
+<p>Un impulso de regeneración está disponible mientras el Centro de mando esté alquilado. Cuesta ${b.cpuBoostCredits} créditos y durante las próximas ${b.cpuBoostHours} horas la reserva se rellena ${b.cpuBoostMultiplier} veces más rápido, a ${b.cpuBoostRegenPerMin} por minuto, así que una reserva vacía queda llena en ${b.cpuBoostFullMinutes} minutos en vez de ${b.cpuFullMinutes}. El tamaño de la reserva no cambia, y comprarlo de nuevo mientras está activo añade otras ${b.cpuBoostHours} horas en lugar de acumularse.</p>
 <p>El precio es por cuerpo que la acción cambia de verdad:</p>
 <ul>
 <li><b>${b.cpuCostFlag} CPU:</b> poner o quitar la automejora, quitar una automatización, subir un nivel en un planeta o una base.</li>

@@ -523,6 +523,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung). Der Regler zeigt Farben so, wie sie im aktuellen <b>Farbsehen</b>-Modus aussehen werden. Unter einer <b>Farbsehen</b>-Einstellung ausser Standard wird deine Farbe je nach Farbton unterschiedlich stark aufgehellt dargestellt, nur auf deinem eigenen Bildschirm.</li>
 <li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (${b.upgradeResetCredits} Credits).</li>
 <li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen, Schwarze Löcher und Basen nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>
+<li><b>Boost für die CPU-Regeneration:</b> x${b.cpuBoostMultiplier} CPU-Regeneration der Kommandozentrale für ${b.cpuBoostHours} Stunden (${b.cpuBoostCredits} Credits), solange die Kommandozentrale gemietet ist.</li>
 </ul>
 <h2>Woher sie kommen</h2>
 <p>Du kaufst sie im Anpassen-Panel (das Palettensymbol) oder verdienst sie auf drei Arten:</p>
@@ -583,6 +584,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 
 <h2>CPU</h2>
 <p>Einen Befehl anzuwenden kostet CPU. Der Vorrat fasst <b>${b.cpuMax}</b> und füllt sich mit <b>${b.cpuRegenPerMin} pro Minute</b>, ein leerer Vorrat ist also nach ${b.cpuFullMinutes} Minuten wieder voll. Der Balken über Anwenden zeigt, was übrig ist und was der Befehl vor dir kosten würde.</p>
+<p>Ein Regenerations-Boost ist verfügbar, solange die Miete läuft. Er kostet ${b.cpuBoostCredits} Credits und vervielfacht die Auffüllrate für die nächsten ${b.cpuBoostHours} Stunden um das ${b.cpuBoostMultiplier}-Fache auf ${b.cpuBoostRegenPerMin} pro Minute, ein leerer Vorrat ist dann also schon nach ${b.cpuBoostFullMinutes} statt ${b.cpuFullMinutes} Minuten wieder voll. Der Vorrat selbst wird dadurch nicht grösser, und wird der Boost erneut gekauft, während er noch läuft, verlängert das ihn um weitere ${b.cpuBoostHours} Stunden, statt sich zu stapeln.</p>
 <p>Bezahlt wird pro Körper, den die Aktion tatsächlich ändert:</p>
 <ul>
 <li><b>${b.cpuCostFlag} CPU:</b> Auto-Upgrade setzen oder entfernen, eine Automatik entfernen, einen Planeten oder eine Basis eine Stufe aufwerten.</li>

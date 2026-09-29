@@ -515,6 +515,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li><b>颜色：</b>给你的帝国改色（每次 ${b.setColourCredits} 点数）。滑块会按你当前的<b>色觉</b>模式显示颜色实际呈现的样子。在默认以外的<b>色觉</b>模式下，你的颜色会按色相不同程度地显示得更浅，只在你自己的屏幕上如此。</li>
 <li><b>重置升级：</b>在科技面板里退回花在科技升级上的全部能量，并把它们重置到 0 级（${b.upgradeResetCredits} 点数）。</li>
 <li><b><a href="/zh/wiki/command-center">指挥中心：</a></b>按条件选出行星、恒星、黑洞和基地，对全部匹配项施加同一个操作（${b.commandCentreCredits} 点数管 ${b.commandCentreDays} 天，或 ${b.commandCentreDayCredits} 点数管 1 天）。</li>
+<li><b>CPU 恢复加速：</b>租用指挥中心期间，${b.cpuBoostHours} 小时内指挥中心 CPU 恢复速度 x${b.cpuBoostMultiplier}（${b.cpuBoostCredits} 点数）。</li>
 </ul>
 <h2>点数从哪来</h2>
 <p>可以在个性化面板（调色板图标）里购买，也可以靠三种方式赚到：</p>
@@ -574,6 +575,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 
 <h2>CPU</h2>
 <p>施加一条命令要花 CPU。池子容量是 <b>${b.cpuMax}</b>，按<b>每分钟 ${b.cpuRegenPerMin}</b> 回复，所以空池 ${b.cpuFullMinutes} 分钟后重新满。"应用"上方的进度条显示还剩多少，以及眼前这条命令要花多少。</p>
+<p>CPU 回复加速只在租金生效时才能买，也只在这时才会出现。花 ${b.cpuBoostCredits} 点数即可买下，接下来 ${b.cpuBoostHours} 小时里回复速度变成 ${b.cpuBoostMultiplier} 倍，达到每分钟 ${b.cpuBoostRegenPerMin}，空池因此只要 ${b.cpuBoostFullMinutes} 分钟就能重新满，而不是平时的 ${b.cpuFullMinutes} 分钟。池子容量本身不变；加速生效期间再买一次，只会再加 ${b.cpuBoostHours} 小时，不会叠加倍率。</p>
 <p>价格按操作真正改变的天体数计算：</p>
 <ul>
 <li><b>${b.cpuCostFlag} CPU：</b>开启或关闭自动升级、清除某个自动化、给一颗行星或一个基地升一级。</li>

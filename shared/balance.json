@@ -308,6 +308,20 @@
   },
 
   "enums": {
+    "boost": {
+      "doc": "Temporary boosts bought with credits. One row per (player, kind) in `player_boost`; buying again while one is active extends it by another period and never raises the multiplier. A new kind is one more member here plus the code that applies its multiplier and states its prerequisite in `buy_boost`. Wire format: never renumber, only append.",
+      "type": "u8",
+      "prefix": "BOOST_",
+      "members": {
+        "cpu_regen": {
+          "value": 0,
+          "price_credits": 20,
+          "hours": 24,
+          "multiplier_pct": 200,
+          "note": "Command Center CPU regen. The pool size does not change. multiplier_pct must divide 100 * CPU_REGEN_INTERVAL_MS evenly, so the boosted interval is a whole number of milliseconds."
+        }
+      }
+    },
     "scheduleStatus": {
       "doc": "What the last fire of a scheduled Command Center preset did. Written by the server onto the preset row and read back by the panel. Wire format: never renumber, only append.",
       "type": "u8",

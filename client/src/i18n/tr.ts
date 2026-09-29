@@ -238,6 +238,14 @@ export const tr: Catalog = {
     `${f.n(total)} ${noun} içinden ${f.n(fit)} tanesine uygulanır: ${f.n(needed)} CPU gerekli, ${f.n(have)} mevcut.`,
   "cc.allowPartial": "Kısmi çalıştırmaya izin ver",
   "cc.rentToApply": "Komut uygulamak için Komuta Merkezi'ni kirala.",
+  "cc.boost.active": (f: Fmt, mult: number, ms: number) => `Yenilenme x${f.n(mult)}, ${f.duration(ms)} kaldı`,
+  "cc.boost.buy": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(hours)} saat yenilenme x${f.n(mult)} · ${f.n(credits)} kredi`,
+  "cc.boost.extend": (f: Fmt, hours: number, credits: number) => `${f.n(hours)} saat uzat · ${f.n(credits)} kredi`,
+  "cc.boost.buyDetail": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(credits)} kredi karşılığında ${f.n(hours)} saat boyunca x${f.n(mult)} CPU yenilenmesi. Havuzun boyutu değişmez.`,
+  "cc.boost.extendDetail": (f: Fmt, hours: number, credits: number) =>
+    `${f.n(credits)} kredi, süren takviyeye ${f.n(hours)} saat ekler.`,
 
   // Kaydedilmiş sorgular.
   "cc.preset.section": "Hazır ayarlar",
@@ -888,6 +896,7 @@ export const tr: Catalog = {
   "fail.collapse": "Çöküş reddedildi. Hiçbir şey yok edilmedi.",
   "fail.give": "Devir reddedildi. Hiçbir şey el değiştirmedi.",
   "fail.rent": "Komuta Merkezi satın alımı reddedildi. Kredi harcanmadı.",
+  "fail.boost": "Takviye satın alımı reddedildi. Kredi harcanmadı.",
   "fail.presetDelete": (_f: Fmt, name: string) => `"${name}" silinemedi.`,
   "confirm.disbandTitle": "Klanı dağıt",
   "confirm.disbandDetail": (_f: Fmt, name: string) => `${name}, bekleyen davetleriyle birlikte silinir ve tüm üyeler klandan ayrılır. Eski klan üyeleriyle birlikte tutulan güneşler yeniden hesaplanır ve el değiştirebilir.`,

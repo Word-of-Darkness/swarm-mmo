@@ -235,6 +235,14 @@ export const fr: Catalog = {
     `S'applique à ${f.n(fit)} sur ${f.n(total)} ${noun} : ${f.n(needed)} CPU requis, ${f.n(have)} disponible.`,
   "cc.allowPartial": "Autoriser l'exécution partielle",
   "cc.rentToApply": "Louez le Centre de commandement pour appliquer une commande.",
+  "cc.boost.active": (f: Fmt, mult: number, ms: number) => `Régénération x${f.n(mult)}, encore ${f.duration(ms)}`,
+  "cc.boost.buy": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `Régénération x${f.n(mult)} pendant ${f.n(hours)} h · ${f.n(credits)} crédits`,
+  "cc.boost.extend": (f: Fmt, hours: number, credits: number) => `Prolonger de ${f.n(hours)} h · ${f.n(credits)} crédits`,
+  "cc.boost.buyDetail": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(credits)} crédits pour ${f.n(hours)} heures de régénération du CPU à x${f.n(mult)}. La taille de la réserve ne change pas.`,
+  "cc.boost.extendDetail": (f: Fmt, hours: number, credits: number) =>
+    `${f.n(credits)} crédits ajoutent ${f.n(hours)} heures au boost en cours.`,
 
   // Requêtes sauvegardées.
   "cc.preset.section": "Préréglages",
@@ -888,6 +896,7 @@ export const fr: Catalog = {
   "fail.collapse": "Effondrement refusé. Rien n'a été détruit.",
   "fail.give": "Transfert refusé. Rien n'a changé de mains.",
   "fail.rent": "Achat du Centre de commandement refusé. Aucun crédit n'a été dépensé.",
+  "fail.boost": "Achat du boost refusé. Aucun crédit n'a été dépensé.",
   "fail.presetDelete": (_f: Fmt, name: string) => `Impossible de supprimer « ${name} ».`,
   "confirm.disbandTitle": "Dissoudre le clan",
   "confirm.disbandDetail": (_f: Fmt, name: string) => `${name} est supprimé avec ses invitations en attente, et tous les membres le quittent. Les soleils tenus avec d'anciens membres sont réévalués et peuvent changer de mains.`,

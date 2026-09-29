@@ -383,6 +383,8 @@ const PARTICLE_EFFECT_COUNT: u8 = balance::PARTICLE_EFFECT_COUNT;
 // month and a single day, both extending the same `FeatureSubscription` row.
 /// `FeatureSubscription.feature_id` for the Command Center panel.
 const FEATURE_COMMAND_CENTER: u32 = balance::FEATURE_COMMAND_CENTER;
+/// The Command Center CPU regen boost, the one `boost` kind so far.
+const BOOST_CPU_REGEN: u8 = balance::BOOST_CPU_REGEN;
 /// Credits charged for the month plan. Mirrored client-side as
 /// `COMMAND_CENTER_COST_CREDITS` in client/src/constants.ts.
 const COMMAND_CENTER_COST_CREDITS: u64 = balance::COMMAND_CENTER_COST_CREDITS;
@@ -1498,6 +1500,30 @@ pub struct FeatureSubscription {
     pub feature_id: u32,
     /// Access lasts while this is strictly in the future. There is no expiry job.
     pub expires_at: Timestamp,
+}
+
+/// A temporary boost bought with credits. One row per (player, kind), the invariant
+/// `buy_boost` maintains; buying again while it runs extends `expires_at` rather than
+/// adding a second row, so a boost never stacks. The kinds and what each costs and does
+/// are the `boost` catalogue in shared/balance.json (`BOOSTS`).
+///
+/// Public and scoped to its owner by `rls.rs`, like `feature_subscription`: the panel
+/// reads it to show the boost and to mirror the boosted regen. Advisory there; the server
+/// reads the row itself wherever the boost applies.
+#[table(accessor = player_boost, public)]
+pub struct PlayerBoost {
+    #[primary_key]
+    #[auto_inc]
+    pub boost_id: u64,
+    #[index(btree)]
+    pub player_id: Identity,
+    /// One of the `BOOST_*` kinds.
+    pub kind: u8,
+    /// Millis since the epoch; active while this is strictly in the future. There is no
+    /// expiry job: an expired row stays until the next purchase overwrites it. Millis
+    /// rather than a `Timestamp`, like `cpu_tick_ms` and the preset timer columns, since
+    /// the regen arithmetic that reads it works in millis.
+    pub expires_ms: u64,
 }
 
 /// One row per ACCOUNT recording the last passed Cloudflare Turnstile check.
@@ -2942,26 +2968,53 @@ fn compute_production_with_interval(
 /// Pure: no DB, no Timestamp. `cpu_tick_ms == 0` means "never stamped", which elapses to
 /// all of time and clamps to `CPU_MAX` — the column default and `empty_player_private`
 /// both lean on that to hand out a full pool without a migration.
-fn apply_cpu_regen(cpu: u32, cpu_tick_ms: u64, now_ms: u64) -> (u32, u64) {
+///
+/// `boost_expires_ms` is when the player's CPU regen boost ends, zero for none. The boost
+/// changes the rate at most once, so the walk is at most two segments: boosted up to
+/// `min(now, expiry)`, then base from the expiry on. The part of a boosted interval left
+/// over at the boundary is dropped rather than converted, which the client mirrors
+/// (`computeCpu`); it is under one boosted interval of regen. The pool cap is `CPU_MAX`
+/// with or without a boost.
+fn apply_cpu_regen(cpu: u32, cpu_tick_ms: u64, now_ms: u64, boost_expires_ms: u64) -> (u32, u64) {
     if cpu >= CPU_MAX {
         return (CPU_MAX, now_ms);
     }
-    let elapsed_ms = now_ms.saturating_sub(cpu_tick_ms);
-    let gained = (elapsed_ms / CPU_REGEN_INTERVAL_MS).min(CPU_MAX as u64) as u32;
-    if gained == 0 {
-        return (cpu, cpu_tick_ms);
+    let (mut pool, mut tick) = (cpu, cpu_tick_ms);
+    if boost_expires_ms > tick {
+        let segment_end = now_ms.min(boost_expires_ms);
+        (pool, tick) = cpu_regen_segment(pool, tick, segment_end, cpu_boost_interval_ms());
+        if pool >= CPU_MAX {
+            return (CPU_MAX, now_ms);
+        }
+        if now_ms <= boost_expires_ms {
+            return (pool, tick);
+        }
+        tick = tick.max(boost_expires_ms);
     }
-    let pool = cpu.saturating_add(gained);
+    let (pool, tick) = cpu_regen_segment(pool, tick, now_ms, CPU_REGEN_INTERVAL_MS);
     if pool >= CPU_MAX {
         return (CPU_MAX, now_ms);
     }
-    (pool, cpu_tick_ms + gained as u64 * CPU_REGEN_INTERVAL_MS)
+    (pool, tick)
+}
+
+/// Whole points regained between `tick` and `end` at one point per `interval_ms`, and the
+/// tick advanced by exactly the points consumed. May exceed `CPU_MAX`; the caller clamps.
+fn cpu_regen_segment(pool: u32, tick: u64, end: u64, interval_ms: u64) -> (u32, u64) {
+    let gained = (end.saturating_sub(tick) / interval_ms).min(CPU_MAX as u64) as u32;
+    (pool.saturating_add(gained), tick + gained as u64 * interval_ms)
+}
+
+/// Milliseconds per regained point while the CPU regen boost is active.
+fn cpu_boost_interval_ms() -> u64 {
+    let spec = boost_spec(BOOST_CPU_REGEN).expect("the CPU regen boost is in the catalogue");
+    CPU_REGEN_INTERVAL_MS * 100 / spec.multiplier_pct as u64
 }
 
 /// CPU spendable now. The read-only half of `apply_cpu_regen`, for the gate and for
 /// anything that must not write.
-fn cpu_available(cpu: u32, cpu_tick_ms: u64, now_ms: u64) -> u32 {
-    apply_cpu_regen(cpu, cpu_tick_ms, now_ms).0
+fn cpu_available(cpu: u32, cpu_tick_ms: u64, now_ms: u64, boost_expires_ms: u64) -> u32 {
+    apply_cpu_regen(cpu, cpu_tick_ms, now_ms, boost_expires_ms).0
 }
 
 /// Burst-rate tokens regained by `now_ms`, and the tick that value is stamped at.
@@ -9739,6 +9792,84 @@ fn timestamp_ms(t: Timestamp) -> u64 {
 /// so a player never burns paid days by topping up before they run out.
 fn extended_expiry_ms(now_ms: u64, current_expiry_ms: u64, period_days: u64) -> u64 {
     now_ms.max(current_expiry_ms) + period_days * SUBSCRIPTION_PERIOD_MS_PER_DAY
+}
+
+/// Same as `extended_expiry_ms`, for a period given in milliseconds.
+fn extended_expiry_by_ms(now_ms: u64, current_expiry_ms: u64, period_ms: u64) -> u64 {
+    now_ms.max(current_expiry_ms) + period_ms
+}
+
+/// One boost kind as the catalogue prices it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BoostSpec {
+    pub(crate) price_credits: u64,
+    pub(crate) period_ms: u64,
+    /// Percent of the unboosted rate; 200 is twice as fast.
+    pub(crate) multiplier_pct: u32,
+}
+
+/// The catalogue row for `kind`, or `None` for a kind that is not for sale, so an unknown
+/// id is refused rather than falling through to some other price.
+pub(crate) fn boost_spec(kind: u8) -> Option<BoostSpec> {
+    balance::BOOSTS.iter().find(|(k, ..)| *k == kind).map(|(_, price, hours, pct)| BoostSpec {
+        price_credits: *price,
+        period_ms: hours * 60 * 60 * 1000,
+        multiplier_pct: *pct,
+    })
+}
+
+fn find_boost(ctx: &ReducerContext, id: Identity, kind: u8) -> Option<PlayerBoost> {
+    ctx.db.player_boost().player_id().filter(&id).find(|b| b.kind == kind)
+}
+
+/// When `id`'s boost of `kind` ends, in millis since the epoch; zero when there has never
+/// been one. A past value is an expired boost, which every reader treats as none.
+pub(crate) fn boost_expires_ms(ctx: &ReducerContext, id: Identity, kind: u8) -> u64 {
+    find_boost(ctx, id, kind).map_or(0, |b| b.expires_ms)
+}
+
+/// Buy a boost, or extend the one of that kind already running by another period. The
+/// multiplier never grows: a second purchase only adds time.
+#[reducer]
+pub fn buy_boost(ctx: &ReducerContext, kind: u8) -> Result<(), String> {
+    let sender = acting_identity(ctx);
+    if !allow_action(ctx, sender) { return Ok(()); }
+    // Bought with credits, like a rental, so the same verified-only rule.
+    require_verified_player(ctx, sender)?;
+    let spec = boost_spec(kind).ok_or("Unknown boost")?;
+    // What each kind needs before it can do anything. A new kind must add its own arm.
+    match kind {
+        BOOST_CPU_REGEN => require_feature(ctx, sender, FEATURE_COMMAND_CENTER)?,
+        _ => return Err("Unknown boost".to_string()),
+    }
+
+    let pp = effective_private(ctx, sender).ok_or("Player not found")?;
+    if pp.credits < spec.price_credits {
+        return Err("Not enough credits".to_string());
+    }
+
+    // Price the time before this purchase at the rate that applied to it. Without this a
+    // lapsed boost bought again would be applied to the gap since it lapsed.
+    if kind == BOOST_CPU_REGEN {
+        materialize_cpu(ctx, sender);
+    }
+
+    let now_ms = timestamp_ms(ctx.timestamp);
+    let existing = find_boost(ctx, sender, kind);
+    let current_ms = existing.as_ref().map_or(0, |b| b.expires_ms);
+    let expires_ms = extended_expiry_by_ms(now_ms, current_ms, spec.period_ms);
+
+    update_private(ctx, sender, |p| p.credits -= spec.price_credits);
+    match existing {
+        Some(b) => {
+            ctx.db.player_boost().boost_id().update(PlayerBoost { expires_ms, ..b });
+        }
+        None => {
+            ctx.db.player_boost().insert(PlayerBoost { boost_id: 0, player_id: sender, kind, expires_ms });
+        }
+    }
+    touch_active(ctx, sender);
+    Ok(())
 }
 
 /// Credits and days for a Command Center rental plan. 0 is the month, 1 is the

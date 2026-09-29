@@ -231,6 +231,21 @@ pub const MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER: usize = 10;
 /// observed, and a hundredth of the 100 kB JSON body limit.
 pub const MAX_PUSH_ENDPOINT_LENGTH: usize = 1024;
 
+// ── boost ─────────────────────────────────────────────────────────────────
+//
+// Temporary boosts bought with credits. One row per (player, kind) in `player_boost`; buying
+// again while one is active extends it by another period and never raises the multiplier. A
+// new kind is one more member here plus the code that applies its multiplier and states its
+// prerequisite in `buy_boost`. Wire format: never renumber, only append.
+
+pub const BOOST_CPU_REGEN: u8 = 0;
+
+/// Every boost kind for sale: (kind, price in credits, hours, multiplier in percent).
+/// `boost_spec` in lib.rs reads it, and the client's `BOOSTS` is generated from the same rows.
+pub const BOOSTS: [(u8, u64, u64, u32); 1] = [
+    (0, 20, 24, 200),
+];
+
 // ── scheduleStatus ────────────────────────────────────────────────────────
 //
 // What the last fire of a scheduled Command Center preset did. Written by the server onto the

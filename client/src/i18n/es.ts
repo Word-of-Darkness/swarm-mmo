@@ -236,6 +236,14 @@ export const es: Catalog = {
     `Se aplica a ${f.n(fit)} de ${f.n(total)} ${noun}: hacen falta ${f.n(needed)} CPU, tienes ${f.n(have)}.`,
   "cc.allowPartial": "Permitir ejecución parcial",
   "cc.rentToApply": "Alquila el Centro de mando para aplicar un comando.",
+  "cc.boost.active": (f: Fmt, mult: number, ms: number) => `Regeneración x${f.n(mult)}, quedan ${f.duration(ms)}`,
+  "cc.boost.buy": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `Regeneración x${f.n(mult)} durante ${f.n(hours)} h · ${f.n(credits)} créditos`,
+  "cc.boost.extend": (f: Fmt, hours: number, credits: number) => `Ampliar ${f.n(hours)} h · ${f.n(credits)} créditos`,
+  "cc.boost.buyDetail": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(credits)} créditos por ${f.n(hours)} horas de regeneración de CPU a x${f.n(mult)}. El tamaño de la reserva no cambia.`,
+  "cc.boost.extendDetail": (f: Fmt, hours: number, credits: number) =>
+    `${f.n(credits)} créditos añaden ${f.n(hours)} horas al impulso activo.`,
 
   // Consultas guardadas.
   "cc.preset.section": "Preajustes",
@@ -888,6 +896,7 @@ export const es: Catalog = {
   "fail.collapse": "Colapso rechazado. No se destruyó nada.",
   "fail.give": "Entrega rechazada. Nada cambió de manos.",
   "fail.rent": "Compra del Centro de mando rechazada. No se gastaron créditos.",
+  "fail.boost": "Compra del impulso rechazada. No se gastaron créditos.",
   "fail.presetDelete": (_f: Fmt, name: string) => `No se pudo eliminar "${name}".`,
   "confirm.disbandTitle": "Disolver el clan",
   "confirm.disbandDetail": (_f: Fmt, name: string) => `${name} se elimina junto con sus invitaciones pendientes y todos los miembros lo abandonan. Los soles controlados junto con antiguos compañeros se recalculan y pueden cambiar de manos.`,

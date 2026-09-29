@@ -937,10 +937,108 @@
 
     // ─── Command Center: CPU ──────────────────────────────────────────────
 
+    /// Regen cases the client's `computeCpu` must reproduce, boosted and not. Named, and
+    /// written to shared/fixtures/cpu-regen.json for `cpuRegen.parity.test.ts`.
+    fn cpu_regen_cases() -> Vec<(&'static str, u32, u64, u64, u64)> {
+        const T: u64 = 1_700_000_000_000;
+        vec![
+            ("no-boost", 0, T, T + 10_000, 0),
+            ("boosted-mid-window", 0, T, T + 10_000, T + 3_600_000),
+            ("boosted-fills-to-max", CPU_MAX - 10, T, T + 10_000, T + 3_600_000),
+            ("crosses-expiry", 0, T, T + 10_000, T + 4_000),
+            ("crosses-expiry-mid-interval", 0, T, T + 10_000, T + 4_300),
+            ("expired-before-tick", 0, T, T + 10_000, T - 1),
+            ("zero-tick-with-boost", 0, 0, T, T + 1_000),
+            ("future-tick-with-boost", 50, T + 5_000, T, T + 60_000),
+        ]
+    }
+
+    #[test]
+    fn cpu_regen_fixture_is_current() {
+        let rows: Vec<String> = cpu_regen_cases()
+            .into_iter()
+            .map(|(name, cpu, tick, now, boost)| {
+                let (pool, new_tick) = apply_cpu_regen(cpu, tick, now, boost);
+                format!(
+                    "    {{\"name\":\"{name}\",\"cpu\":{cpu},\"tickMs\":{tick},\"nowMs\":{now},\
+                     \"boostExpiresMs\":{boost},\"pool\":{pool},\"newTickMs\":{new_tick}}}"
+                )
+            })
+            .collect();
+        check_fixture(
+            "cpu-regen.json",
+            format!(
+                "{{\n  \"cpuBoostIntervalMs\": {},\n  \"cases\": [\n{}\n  ]\n}}\n",
+                cpu_boost_interval_ms(),
+                rows.join(",\n"),
+            ),
+        );
+    }
+
+    #[test]
+    fn a_boost_doubles_regen_until_it_ends() {
+        let r = |name: &str| {
+            let (_, cpu, tick, now, boost) =
+                cpu_regen_cases().into_iter().find(|c| c.0 == name).unwrap();
+            apply_cpu_regen(cpu, tick, now, boost).0
+        };
+        assert_eq!(cpu_boost_interval_ms(), 500);
+        assert_eq!(r("no-boost"), 10);
+        assert_eq!(r("boosted-mid-window"), 20);
+        // The pool cap does not move with the boost.
+        assert_eq!(r("boosted-fills-to-max"), CPU_MAX);
+        // Four seconds boosted, six at the base rate.
+        assert_eq!(r("crosses-expiry"), 8 + 6);
+        // 300 ms of a boosted interval at the boundary is dropped, not converted.
+        assert_eq!(r("crosses-expiry-mid-interval"), 8 + 5);
+        assert_eq!(r("expired-before-tick"), 10);
+        assert_eq!(r("zero-tick-with-boost"), CPU_MAX);
+        assert_eq!(r("future-tick-with-boost"), 50);
+    }
+
+    #[test]
+    fn a_boost_never_moves_the_tick_backwards() {
+        // Crossing the expiry resumes base regen from the expiry, never from before the
+        // point the boosted segment reached.
+        let (_, tick) = apply_cpu_regen(0, 1_000, 1_000 + 10_000, 1_000 + 4_300);
+        assert_eq!(tick, 1_000 + 4_300 + 5 * CPU_REGEN_INTERVAL_MS);
+    }
+
+    #[test]
+    fn every_boost_in_the_catalogue_is_sellable_and_exact() {
+        let mut kinds = std::collections::HashSet::new();
+        for (kind, price, hours, pct) in balance::BOOSTS {
+            assert!(kinds.insert(kind), "boost kind {kind} listed twice");
+            assert!(price > 0 && hours > 0, "boost {kind} must cost something and last");
+            assert!(pct > 100, "boost {kind} must make things faster");
+        }
+        let cpu = boost_spec(BOOST_CPU_REGEN).expect("CPU boost for sale");
+        assert_eq!(
+            (CPU_REGEN_INTERVAL_MS * 100) % cpu.multiplier_pct as u64,
+            0,
+            "the boosted interval must be whole milliseconds"
+        );
+        assert_eq!(cpu.period_ms, 24 * 60 * 60 * 1000);
+    }
+
+    #[test]
+    fn an_unknown_boost_kind_has_no_price() {
+        assert_eq!(boost_spec(200), None);
+    }
+
+    #[test]
+    fn buying_a_boost_again_adds_a_period_to_whichever_is_later() {
+        let hour = 60 * 60 * 1000;
+        assert_eq!(extended_expiry_by_ms(10 * hour, 0, 24 * hour), 34 * hour);
+        assert_eq!(extended_expiry_by_ms(10 * hour, 20 * hour, 24 * hour), 44 * hour);
+        assert_eq!(extended_expiry_by_ms(10 * hour, 5 * hour, 24 * hour), 34 * hour);
+    }
+
+
     #[test]
     fn cpu_regen_fills_at_one_point_per_interval() {
         // Ten intervals from empty is ten points, and the tick advances by exactly those.
-        let (pool, tick) = apply_cpu_regen(0, 1_000, 1_000 + 10 * CPU_REGEN_INTERVAL_MS);
+        let (pool, tick) = apply_cpu_regen(0, 1_000, 1_000 + 10 * CPU_REGEN_INTERVAL_MS, 0);
         assert_eq!(pool, 10);
         assert_eq!(tick, 1_000 + 10 * CPU_REGEN_INTERVAL_MS);
     }
@@ -950,32 +1048,32 @@
         // Half an interval is not a point yet, and must not be rounded away: a player
         // spending every few seconds would otherwise never regenerate at all.
         let half = CPU_REGEN_INTERVAL_MS / 2;
-        let (pool, tick) = apply_cpu_regen(100, 1_000, 1_000 + half);
+        let (pool, tick) = apply_cpu_regen(100, 1_000, 1_000 + half, 0);
         assert_eq!(pool, 100);
         assert_eq!(tick, 1_000, "the tick must not move on a partial interval");
 
         // Two of those halves do make a point, because the remainder carried.
-        let (pool, _) = apply_cpu_regen(100, 1_000, 1_000 + 2 * half);
+        let (pool, _) = apply_cpu_regen(100, 1_000, 1_000 + 2 * half, 0);
         assert_eq!(pool, 101);
     }
 
     #[test]
     fn cpu_regen_clamps_at_max_and_zero_tick_reads_as_full() {
-        assert_eq!(cpu_available(CPU_MAX - 1, 0, u64::MAX / 2), CPU_MAX);
-        assert_eq!(cpu_available(CPU_MAX, 5_000, 5_000), CPU_MAX);
+        assert_eq!(cpu_available(CPU_MAX - 1, 0, u64::MAX / 2, 0), CPU_MAX);
+        assert_eq!(cpu_available(CPU_MAX, 5_000, 5_000, 0), CPU_MAX);
         // A never-stamped row: the column default and `empty_player_private` both rely on
         // this handing out a full pool with no migration.
-        assert_eq!(cpu_available(0, 0, 1_700_000_000_000), CPU_MAX);
+        assert_eq!(cpu_available(0, 0, 1_700_000_000_000, 0), CPU_MAX);
         // Once full, the tick snaps to now rather than trailing however long they were away.
-        let (_, tick) = apply_cpu_regen(0, 0, 1_700_000_000_000);
+        let (_, tick) = apply_cpu_regen(0, 0, 1_700_000_000_000, 0);
         assert_eq!(tick, 1_700_000_000_000);
     }
 
     #[test]
     fn cpu_regen_never_goes_backwards() {
         // A tick in the future (a clock the caller did not choose) must not underflow.
-        assert_eq!(cpu_available(50, 10_000, 5_000), 50);
-        assert_eq!(cpu_available(0, 0, 0), 0);
+        assert_eq!(cpu_available(50, 10_000, 5_000, 0), 50);
+        assert_eq!(cpu_available(0, 0, 0, 0), 0);
     }
 
     // ── Burst-rate meter ──────────────────────────────────────────────────────

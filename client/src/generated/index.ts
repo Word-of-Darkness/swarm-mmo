@@ -36,6 +36,7 @@ import {
 // Import all reducer arg schemas
 import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
 import AgeGalaxyReducer from "./age_galaxy_reducer";
+import BuyBoostReducer from "./buy_boost_reducer";
 import BuyCommandCenterReducer from "./buy_command_center_reducer";
 import BuyParticleEffectReducer from "./buy_particle_effect_reducer";
 import BuySkinReducer from "./buy_skin_reducer";
@@ -137,6 +138,7 @@ import Meteorite2Row from "./meteorite_2_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerActionMeterRow from "./player_action_meter_table";
+import PlayerBoostRow from "./player_boost_table";
 import PlayerPrivateRow from "./player_private_table";
 import PlayerQuest2Row from "./player_quest_2_table";
 import PlayerScoreRow from "./player_score_table";
@@ -446,6 +448,20 @@ const tablesSchema = __schema({
       { name: 'player_action_meter_identity_key', constraint: 'unique', columns: ['identity'] },
     ],
   }, PlayerActionMeterRow),
+  playerBoost: __table({
+    name: 'player_boost',
+    indexes: [
+      { accessor: 'boost_id', name: 'player_boost_boost_id_idx_btree', algorithm: 'btree', columns: [
+        'boostId',
+      ] },
+      { accessor: 'player_id', name: 'player_boost_player_id_idx_btree', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'player_boost_boost_id_key', constraint: 'unique', columns: ['boostId'] },
+    ],
+  }, PlayerBoostRow),
   playerPrivate: __table({
     name: 'player_private',
     indexes: [
@@ -621,6 +637,7 @@ const tablesSchema = __schema({
 const reducersSchema = __reducers(
   __reducerSchema("accept_clan_invite", AcceptClanInviteReducer),
   __reducerSchema("age_galaxy", AgeGalaxyReducer),
+  __reducerSchema("buy_boost", BuyBoostReducer),
   __reducerSchema("buy_command_center", BuyCommandCenterReducer),
   __reducerSchema("buy_particle_effect", BuyParticleEffectReducer),
   __reducerSchema("buy_skin", BuySkinReducer),
@@ -733,6 +750,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "log_preference": Omit<typeof tablesSchema.schemaType.tables["logPreference"], "accessorName"> & { readonly accessorName: "log_preference" };
     /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
     readonly "player_action_meter": Omit<typeof tablesSchema.schemaType.tables["playerActionMeter"], "accessorName"> & { readonly accessorName: "player_action_meter" };
+    /** @deprecated Use `playerBoost` instead. This alias will be removed in the next major version. */
+    readonly "player_boost": Omit<typeof tablesSchema.schemaType.tables["playerBoost"], "accessorName"> & { readonly accessorName: "player_boost" };
     /** @deprecated Use `playerPrivate` instead. This alias will be removed in the next major version. */
     readonly "player_private": Omit<typeof tablesSchema.schemaType.tables["playerPrivate"], "accessorName"> & { readonly accessorName: "player_private" };
     /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
@@ -780,6 +799,7 @@ const tableAccessorAliases = {
   "identity_link": "identityLink",
   "log_preference": "logPreference",
   "player_action_meter": "playerActionMeter",
+  "player_boost": "playerBoost",
   "player_private": "playerPrivate",
   "player_quest2": "playerQuest2",
   "player_score": "playerScore",
@@ -834,6 +854,8 @@ export type DbView = __DbViewBase & {
   readonly "log_preference": __DbViewBase["logPreference"];
   /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
   readonly "player_action_meter": __DbViewBase["playerActionMeter"];
+  /** @deprecated Use `playerBoost` instead. This alias will be removed in the next major version. */
+  readonly "player_boost": __DbViewBase["playerBoost"];
   /** @deprecated Use `playerPrivate` instead. This alias will be removed in the next major version. */
   readonly "player_private": __DbViewBase["playerPrivate"];
   /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
@@ -880,6 +902,8 @@ export type Tables = __TablesBase & {
   readonly "log_preference": __TablesBase["logPreference"];
   /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
   readonly "player_action_meter": __TablesBase["playerActionMeter"];
+  /** @deprecated Use `playerBoost` instead. This alias will be removed in the next major version. */
+  readonly "player_boost": __TablesBase["playerBoost"];
   /** @deprecated Use `playerPrivate` instead. This alias will be removed in the next major version. */
   readonly "player_private": __TablesBase["playerPrivate"];
   /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */

@@ -235,6 +235,14 @@ export const zh: Catalog = {
     `将对 ${f.n(total)} 个${noun}中的 ${f.n(fit)} 个执行：需要 ${f.n(needed)} CPU，可用 ${f.n(have)}。`,
   "cc.allowPartial": "允许部分执行",
   "cc.rentToApply": "租用指挥中心后才能应用指令。",
+  "cc.boost.active": (f: Fmt, mult: number, ms: number) => `恢复 x${f.n(mult)}，剩余 ${f.duration(ms)}`,
+  "cc.boost.buy": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(hours)} 小时恢复 x${f.n(mult)} · ${f.n(credits)} 点数`,
+  "cc.boost.extend": (f: Fmt, hours: number, credits: number) => `延长 ${f.n(hours)} 小时 · ${f.n(credits)} 点数`,
+  "cc.boost.buyDetail": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(credits)} 点数换取 ${f.n(hours)} 小时 x${f.n(mult)} 的 CPU 恢复速度。池的大小不变。`,
+  "cc.boost.extendDetail": (f: Fmt, hours: number, credits: number) =>
+    `${f.n(credits)} 点数为当前加速增加 ${f.n(hours)} 小时。`,
 
   // 已保存的查询。
   "cc.preset.section": "预设",
@@ -869,6 +877,7 @@ export const zh: Catalog = {
   "fail.collapse": "坍缩被拒绝，未摧毁任何东西。",
   "fail.give": "转交被拒绝，所有权未变更。",
   "fail.rent": "指挥中心购买被拒绝，未花费点数。",
+  "fail.boost": "加速购买被拒绝，未花费点数。",
   "fail.presetDelete": (_f: Fmt, name: string) => `无法删除"${name}"。`,
   "confirm.disbandTitle": "解散氏族",
   "confirm.disbandDetail": (_f: Fmt, name: string) => `${name} 及其待处理邀请将被删除，所有成员都会离开。与前氏族成员共同控制的太阳会重新计算，可能易主。`,

@@ -511,6 +511,9 @@ export function connect() {
               // Rented features. One tiny row, but it gates panel UI and shows the
               // days remaining, so it is worth having before any panel is opened.
               `SELECT * FROM feature_subscription WHERE player_id = x'${primaryHex}'`,
+              // Bought boosts, one row per kind. The panel mirrors the boosted CPU regen
+              // from it, so it has to be here before the panel is opened, like the rent.
+              `SELECT * FROM player_boost WHERE player_id = x'${primaryHex}'`,
               // Saved Command Center queries. At most ten tiny rows, and holding them here
               // rather than in the panel's own slot means the preset list is already there
               // the first time the panel opens.

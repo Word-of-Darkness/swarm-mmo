@@ -359,6 +359,25 @@ export const MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER: number = 10;
  */
 export const MAX_PUSH_ENDPOINT_LENGTH: number = 1024;
 
+// ── boost ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Temporary boosts bought with credits. One row per (player, kind) in `player_boost`; buying
+ * again while one is active extends it by another period and never raises the multiplier. A
+ * new kind is one more member here plus the code that applies its multiplier and states its
+ * prerequisite in `buy_boost`. Wire format: never renumber, only append.
+ */
+
+export const BOOST_CPU_REGEN: number = 0;
+
+/**
+ * Every boost kind for sale, mirroring `BOOSTS` in balance.rs. `multiplierPct` is in percent
+ * of the unboosted rate.
+ */
+export const BOOSTS: ReadonlyArray<{ kind: number; priceCredits: number; hours: number; multiplierPct: number }> = [
+  { kind: 0, priceCredits: 20, hours: 24, multiplierPct: 200 },
+];
+
 // ── scheduleStatus ─────────────────────────────────────────────────────────────────────
 
 /**

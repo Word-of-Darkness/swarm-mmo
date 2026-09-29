@@ -239,6 +239,14 @@ export const de: Catalog = {
     `Läuft auf ${f.n(fit)} von ${f.n(total)} ${noun}: ${f.n(needed)} CPU nötig, ${f.n(have)} verfügbar.`,
   "cc.allowPartial": "Teilausführung erlauben",
   "cc.rentToApply": "Kommandozentrale mieten, um einen Befehl anzuwenden.",
+  "cc.boost.active": (f: Fmt, mult: number, ms: number) => `Regeneration x${f.n(mult)}, noch ${f.duration(ms)}`,
+  "cc.boost.buy": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `Regeneration x${f.n(mult)} für ${f.n(hours)} h · ${f.n(credits)} Credits`,
+  "cc.boost.extend": (f: Fmt, hours: number, credits: number) => `${f.n(hours)} h verlängern · ${f.n(credits)} Credits`,
+  "cc.boost.buyDetail": (f: Fmt, mult: number, hours: number, credits: number) =>
+    `${f.n(credits)} Credits für ${f.n(hours)} Stunden CPU-Regeneration mit x${f.n(mult)}. Die Grösse des Vorrats bleibt gleich.`,
+  "cc.boost.extendDetail": (f: Fmt, hours: number, credits: number) =>
+    `${f.n(credits)} Credits verlängern den laufenden Boost um ${f.n(hours)} Stunden.`,
 
   // Gespeicherte Abfragen.
   "cc.preset.section": "Vorlagen",
@@ -912,6 +920,7 @@ export const de: Catalog = {
   "fail.collapse": "Kollaps abgelehnt. Es wurde nichts zerstört.",
   "fail.give": "Übergabe abgelehnt. Nichts hat den Besitzer gewechselt.",
   "fail.rent": "Kauf der Kommandozentrale abgelehnt. Es wurden keine Credits ausgegeben.",
+  "fail.boost": "Kauf des Boosts abgelehnt. Es wurden keine Credits ausgegeben.",
   "fail.presetDelete": (_f: Fmt, name: string) => `"${name}" konnte nicht gelöscht werden.`,
   "confirm.disbandTitle": "Clan auflösen",
   "confirm.disbandDetail": (_f: Fmt, name: string) => `${name} wird mit allen offenen Einladungen gelöscht, und alle Mitglieder verlassen den Clan. Sonnen, die ihr gemeinsam gehalten habt, werden neu geprüft und können den Besitzer wechseln.`,
