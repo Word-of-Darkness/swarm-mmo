@@ -561,6 +561,9 @@ export const ru: Catalog = {
   "rim.emoteLaughing": "Смех",
   "rim.emoteQuestion": "Вопрос",
   "rim.emoteExclamation": "Тревога",
+  "rim.emoteSkull": "Череп",
+  "rim.emoteBrain": "Мозг",
+  "rim.emoteBomb": "Бомба",
   // Два слова, которые может нести точная метка на кольце отправки: захват цели или
   // покупка следующего уровня своей планеты. Держим оба короткими: рисуются у кольца.
   "radial.takesIt": "захватит",

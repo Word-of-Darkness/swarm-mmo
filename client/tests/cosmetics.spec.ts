@@ -28,6 +28,7 @@ import { col, querySqlAsOwner } from "./helpers/db";
 import { SKIN_PRICE_CREDITS, PARTICLE_EFFECT_PRICE_CREDITS } from "../src/balance.generated";
 import { ANIMATIONS, skinPrice } from "../src/animations";
 import { PARTICLE_EFFECTS, particleEffectPrice } from "../src/particleEffects";
+import { EMOTES, ITEM_KIND_EMOTE, emotePrice } from "../src/emotes";
 
 const EXPRESS = "http://127.0.0.1:8081";
 // Firefly. Cheap enough that a 500-credit grant covers it twice over, which is what the
@@ -370,5 +371,48 @@ test.describe("The verification gate", () => {
     const sent = bodies[0] as { pack?: number; token?: string };
     expect(sent.pack, "the button asked for a different pack than it shows").toBe(200);
     expect(sent.token, "the checkout went out unauthenticated").toBeTruthy();
+  });
+});
+
+test.describe("Emotes", () => {
+  const SKULL = EMOTES.find((e) => e.slug === "skull")!;
+
+  async function unlockedEmotes(identity: string): Promise<number[]> {
+    const rows = await querySqlAsOwner(
+      `SELECT item_id FROM player_unlock WHERE player_id = x'${identity}' AND item_kind = ${ITEM_KIND_EMOTE}`,
+    );
+    return rows.map((r) => Number(col(r, "item_id", 0))).sort();
+  }
+
+  test("buying an emote spends the credits and puts it in the emote ring", async ({ page }) => {
+    const price = emotePrice(SKULL.id);
+    expect(price, "the skull emote is free").toBeGreaterThan(0);
+    const identity = await enterVerified(page, "emotes@test.swarm.game");
+    await grantCredits(identity, 100, "cs_emote_buy");
+
+    await openCosmetics(page);
+    const row = page.getByTestId(`skins-emote-${SKULL.slug}`);
+    const before = await creditsOf(identity);
+    await row.getByRole("button", { name: `Buy · ${price}` }).click({ timeout: 10000 });
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect.poll(() => unlockedEmotes(identity), { timeout: 15000 }).toEqual([SKULL.id]);
+    expect(await creditsOf(identity), "the emote was not paid for").toBe(before - price);
+    await expect(row).toContainText("Owned", { timeout: 10000 });
+    await page.locator(".side-panel button[aria-label='Close']").click();
+
+    // The bought emote is now in the ring of the player's own home planet, which
+    // `enterGame` left at the centre of the screen.
+    const box = (await page.locator("canvas").first().boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.getByTestId("radial-emote").click({ timeout: 10000 });
+    await page.getByTestId(`emote-${SKULL.slug}`).click({ timeout: 10000 });
+
+    const planets = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${identity}'`);
+    const home = Number(col(planets[0], "planet_id", 0));
+    await expect
+      .poll(async () => (await querySql(`SELECT emote FROM emote WHERE target_kind = 0 AND target_id = ${home}`))
+        .map((r) => Number(col(r, "emote", 0))), { timeout: 10000 })
+      .toEqual([SKULL.id]);
   });
 });

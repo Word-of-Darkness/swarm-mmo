@@ -506,7 +506,7 @@ your finger, the dial locking onto a mark, and a send.</p>
     nav: "Credits & Cosmetics",
     title: "Credits & Cosmetics" + SUFFIX,
     description:
-      "Credits are Swarm MMO's optional premium currency for skins and recolors. Buy them, win them from meteorites and quests, or earn them by inviting players.",
+      "Credits are Swarm MMO's optional premium currency for skins, emotes and recolors. Buy them, win them from meteorites and quests, or earn them by inviting players.",
     heading: "Credits & Cosmetics",
     body: `
 <p>Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production or combat strength.</p>
@@ -514,6 +514,7 @@ your finger, the dial locking onto a mark, and a send.</p>
 <ul>
 <li><b>Skins:</b> animated looks for your planets, suns and swarms that everyone can see. Preview them live before buying.</li>
 <li><b>Particle effects:</b> a modifier layered on top of any skin, changing how its individual particles look: glow or trail.</li>
+<li><b>Emotes:</b> skull, brain and bomb, on top of the six free ones described below.</li>
 <li><b>Colour:</b> recolor your empire (${b.setColourCredits} credits per change). The slider shows colours as they will look in your current Colour vision mode. Under a Colour vision mode other than Default, your colour is shown lighter by an amount that depends on its hue, on your own screen only.</li>
 <li><b>Reset upgrades:</b> refund all energy spent on tech and reset it to level 0, from the Tech panel (${b.upgradeResetCredits} credits).</li>
 <li><b><a href="/wiki/command-center">Command Center:</a></b> select planets, suns, black holes and bases by condition and apply one action to all of them (${b.commandCentreCredits} credits for ${b.commandCentreDays} days, or ${b.commandCentreDayCredits} for a single day).</li>
@@ -532,8 +533,8 @@ your finger, the dial locking onto a mark, and a send.</p>
 <p>Energy comes from owned suns at 1 per sun per minute, so that bar is around ${b.referralQualifyHours} hours of holding one. The reward arrives long after the player signs up, and only if they stay. The same panel shows how many people you have invited and how many have paid out.</p>
 <h2>Emotes</h2>
 <p>An emote is a small glyph you pin on one of your own bodies: a planet, sun, base, meteorite or black hole. Everyone on the map sees it just above the body for <b>${b.emoteLifetimeMinutes} minutes</b>, then it fades out and disappears.</p>
-<p>Open the ring of your own planet, sun, base or black hole and choose <b>Emote</b> to pick one of six: shield, crossed swords, angry face, laughing face, question mark, exclamation mark. Clicking your own meteorite opens the emote ring directly. A body carries at most one emote at a time; choosing another replaces it and restarts the timer, and <b>Clear</b> takes it off early. You can have up to <b>${b.emoteMaxActive}</b> emotes showing across the map at once, and an emote disappears if the body it is on changes owner or leaves the map.</p>
-<p>All six are free, and listed under <b>Emotes</b> in the Customize panel.</p>`,
+<p>Open the ring of your own planet, sun, base or black hole and choose <b>Emote</b> to pick one. Clicking your own meteorite opens the emote ring directly. The ring offers six free emotes (shield, crossed swords, angry face, laughing face, question mark, exclamation mark) plus any you have bought. A body carries at most one emote at a time; choosing another replaces it and restarts the timer, and <b>Clear</b> takes it off early. You can have up to <b>${b.emoteMaxActive}</b> emotes showing across the map at once, and an emote disappears if the body it is on changes owner or leaves the map.</p>
+<p>Three more, skull, brain and bomb, are sold for credits under <b>Emotes</b> in the Customize panel and join the ring once bought.</p>`,
     related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
   },
   {

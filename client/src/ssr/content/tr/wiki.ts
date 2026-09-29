@@ -512,7 +512,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
       nav: "Krediler & Kozmetikler",
       title: "Krediler & Kozmetikler" + SUFFIX,
       description:
-        "Krediler Swarm MMO'nun kaplamalar ve renkler için isteğe bağlı parasıdır. Satın al, göktaşlarından ve görevlerden kazan ya da oyuncu davet ederek elde et.",
+        "Krediler Swarm MMO'nun kaplamalar, ifadeler ve renkler için isteğe bağlı parasıdır. Satın al, göktaşlarından ve görevlerden kazan ya da oyuncu davet ederek elde et.",
       heading: "Krediler & Kozmetikler",
       body: `
 <p>Krediler kozmetikleri ve hâlihazırda sahip olduğun bir imparatorluğu yönetme araçlarını alır. Asla sonda, üretim ya da savaş gücü vermez.</p>
@@ -520,6 +520,7 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <ul>
 <li><b>Kaplamalar:</b> gezegenlerin, güneşlerin ve sürülerin için herkesin görebildiği hareketli kaplamalar. Satın almadan önce canlı önizle.</li>
 <li><b>Parçacık efektleri:</b> herhangi bir kaplamanın üzerine eklenen, tek tek parçacıkların görünümünü değiştiren bir katman: parlama ya da iz.</li>
+<li><b>İfadeler:</b> kafatası, beyin ve bomba, aşağıda anlatılan altı ücretsiz ifadenin üstüne.</li>
 <li><b>Renk:</b> imparatorluğunu yeniden renklendir (değişiklik başına ${b.setColourCredits} kredi). Kaydırıcı renkleri, geçerli <b>Renk görme</b> modunda görünecekleri gibi gösterir. Varsayılan dışında bir <b>Renk görme</b> modunda, rengin tonuna bağlı bir miktarda daha açık gösterilir, yalnızca kendi ekranında.</li>
 <li><b>Yükseltmeleri sıfırla:</b> Teknoloji panelinden, teknolojiye harcanan bütün enerjiyi iade al ve hepsini 0. seviyeye döndür (${b.upgradeResetCredits} kredi).</li>
 <li><b><a href="/tr/wiki/command-center">Komuta Merkezi:</a></b> gezegenleri, güneşleri, kara delikleri ve üsleri koşula göre seç ve hepsine tek bir eylem uygula (${b.commandCentreDays} gün için ${b.commandCentreCredits} kredi, ya da tek bir gün için ${b.commandCentreDayCredits} kredi).</li>
@@ -538,8 +539,8 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <p>Enerji, güneş başına dakikada 1 gelir, yani bu eşik bir güneşi yaklaşık ${b.referralQualifyHours} saat tutmaya denk düşer. Ödül, oyuncu kaydolduktan çok sonra ve ancak kalırsa gelir. Kaç kişiyi davet ettiğini ve kaçının ödeme yaptığını aynı panelde görebilirsin.</p>
 <h2>İfadeler</h2>
 <p>İfade, kendi gök cisimlerinden birine iğnelediğin küçük bir simgedir: bir gezegen, güneş, üs, göktaşı ya da kara delik. Haritadaki herkes onu cismin hemen üstünde <b>${b.emoteLifetimeMinutes} dakika</b> boyunca görür; sonra solup kaybolur.</p>
-<p>Kendi gezegeninin, güneşinin, üssünün ya da kara deliğinin çarkını aç ve altısından birini seçmek için <b>İfade</b>'yi seç: kalkan, çapraz kılıçlar, kızgın yüz, gülen yüz, soru işareti, ünlem işareti. Kendi göktaşına tıklamak ifade çarkını doğrudan açar. Bir cisimde aynı anda en fazla bir ifade olur; başka birini seçmek onu değiştirir ve süresini sıfırdan başlatır, <b>Temizle</b> ise süresi dolmadan kaldırır. Haritada aynı anda en fazla <b>${b.emoteMaxActive}</b> ifaden görünebilir; ifade, üzerinde olduğu cismin sahibi değiştiğinde ya da cisim haritadan kalktığında kaybolur.</p>
-<p>Altısı da ücretsizdir ve Kişiselleştir panelinde <b>İfadeler</b> altında listelenir.</p>`,
+<p>Kendi gezegeninin, güneşinin, üssünün ya da kara deliğinin çarkını aç ve bir tanesini seçmek için <b>İfade</b>'yi seç. Kendi göktaşına tıklamak ifade çarkını doğrudan açar. Çarkta altı ücretsiz ifade bulunur: kalkan, çapraz kılıçlar, kızgın yüz, gülen yüz, soru işareti, ünlem işareti; ayrıca satın aldığın bütün ifadeler. Bir cisimde aynı anda en fazla bir ifade olur; başka birini seçmek onu değiştirir ve süresini sıfırdan başlatır, <b>Temizle</b> ise süresi dolmadan kaldırır. Haritada aynı anda en fazla <b>${b.emoteMaxActive}</b> ifaden görünebilir; ifade, üzerinde olduğu cismin sahibi değiştiğinde ya da cisim haritadan kalktığında kaybolur.</p>
+<p>Üç ifade daha, kafatası, beyin ve bomba, Kişiselleştir panelinde <b>İfadeler</b> altında kredi karşılığında satılır ve satın alındıklarında çarka katılırlar.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

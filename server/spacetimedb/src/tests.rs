@@ -6179,11 +6179,16 @@
     // ─── Emotes ───────────────────────────────────────────────────────────
 
     #[test]
-    fn every_emote_in_the_starter_set_is_free() {
-        for emote in 0..EMOTE_COUNT {
-            assert!(emote_is_free(emote), "emote {emote} should be free");
-            assert_eq!(emote_usable(emote, false), Ok(()));
-        }
+    fn a_free_emote_needs_no_unlock() {
+        let free = (0..EMOTE_COUNT).find(|&e| emote_is_free(e)).expect("no free emote");
+        assert_eq!(emote_usable(free, false), Ok(()));
+    }
+
+    #[test]
+    fn a_paid_emote_needs_its_unlock() {
+        let paid = (0..EMOTE_COUNT).find(|&e| !emote_is_free(e)).expect("no paid emote");
+        assert_eq!(emote_usable(paid, false), Err("Emote not owned"));
+        assert_eq!(emote_usable(paid, true), Ok(()));
     }
 
     #[test]

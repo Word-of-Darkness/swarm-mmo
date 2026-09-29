@@ -191,10 +191,13 @@ pub fn emote_price_credits(key: u8) -> u64 {
         3 => 0,
         4 => 0,
         5 => 0,
+        6 => 50,
+        7 => 50,
+        8 => 50,
         _ => 400,
     }
 }
-pub const EMOTE_COUNT: u8 = 6;
+pub const EMOTE_COUNT: u8 = 9;
 pub const QUEST_REWARD_CREDITS: u64 = 10;
 pub const REFERRAL_REWARD_CREDITS: u64 = 100;
 pub const REFERRAL_QUALIFY_TOTAL_ENERGY: u64 = 1000;

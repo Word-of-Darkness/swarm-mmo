@@ -542,6 +542,9 @@ export const en = {
   "rim.emoteLaughing": "Laugh",
   "rim.emoteQuestion": "Unsure",
   "rim.emoteExclamation": "Alert",
+  "rim.emoteSkull": "Skull",
+  "rim.emoteBrain": "Brain",
+  "rim.emoteBomb": "Bomb",
   // The two words the send dial's exact-send detent can carry: enough to capture the target,
   // or enough to buy a planet of your own its next level. The detent is labelled with one of
   // them and the readout names it again while the dial sits on it. Keep both short: they are

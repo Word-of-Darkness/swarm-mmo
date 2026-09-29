@@ -232,11 +232,11 @@
         "PARTICLE_EFFECT_COUNT": { "type": "u8", "value": 3 },
         "EMOTE_PRICE_CREDITS": {
           "type": "map<u8,u64>",
-          "value": { "0": 0, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 },
+          "value": { "0": 0, "1": 0, "2": 0, "3": 0, "4": 0, "5": 0, "6": 50, "7": 50, "8": 50 },
           "default": 400,
           "note": "Keyed by emote id. 0 means free, and every emote is listed here explicitly, free ones included: an id missing from the map falls back to `default`, so a new emote cannot become free (or sell cheap) by omission. emotes.test.ts fails if an id has no entry."
         },
-        "EMOTE_COUNT": { "type": "u8", "value": 6 },
+        "EMOTE_COUNT": { "type": "u8", "value": 9 },
         "QUEST_REWARD_CREDITS": { "type": "u64", "value": 10 },
         "REFERRAL_REWARD_CREDITS": { "type": "u64", "value": 100 },
         "REFERRAL_QUALIFY_TOTAL_ENERGY": { "type": "u64", "value": 1000 },

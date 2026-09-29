@@ -767,6 +767,10 @@ export function SunRadialMenu({
  * your own comet, which has no other ring. Paid emotes appear once bought in the Customize
  * panel.
  */
+/** Distance between neighbouring button centres on the emote ring: a 52 px button plus room
+ *  for its curved label. */
+const EMOTE_RING_SPACING_PX = 58;
+
 export function EmoteRadialMenu({
   conn,
   target,
@@ -815,6 +819,8 @@ export function EmoteRadialMenu({
       : []),
   ];
 
-  // Eight buttons do not fit the default radius without their rim labels touching.
-  return <RadialMenu items={items} x={screenX} y={screenY} radius={88} onClose={onClose} centerLabel={t("rim.emote")} />;
+  // More buttons than the default ring holds without their rim labels touching, and a
+  // count that grows with every emote bought, so the radius follows the count.
+  const radius = Math.max(88, (items.length * EMOTE_RING_SPACING_PX) / (2 * Math.PI));
+  return <RadialMenu items={items} x={screenX} y={screenY} radius={radius} onClose={onClose} centerLabel={t("rim.emote")} />;
 }

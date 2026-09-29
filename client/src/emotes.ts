@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Angry, CircleAlert, CircleQuestionMark, Laugh, Shield, Swords, type LucideIcon } from "lucide-react";
+import { Angry, Bomb, Brain, CircleAlert, CircleQuestionMark, Laugh, Shield, Skull, Swords, type LucideIcon } from "lucide-react";
 import { EMOTE_LIFETIME_MINUTES, EMOTE_PRICE_CREDITS, EMOTE_PRICE_CREDITS_DEFAULT } from "./balance.generated";
 import type { en } from "./i18n/en";
 import type { Key } from "./i18n/types";
@@ -45,6 +45,9 @@ export const EMOTES: readonly Emote[] = [
   { id: 3, slug: "laughing", icon: Laugh, labelKey: "rim.emoteLaughing" },
   { id: 4, slug: "question", icon: CircleQuestionMark, labelKey: "rim.emoteQuestion" },
   { id: 5, slug: "exclamation", icon: CircleAlert, labelKey: "rim.emoteExclamation" },
+  { id: 6, slug: "skull", icon: Skull, labelKey: "rim.emoteSkull" },
+  { id: 7, slug: "brain", icon: Brain, labelKey: "rim.emoteBrain" },
+  { id: 8, slug: "bomb", icon: Bomb, labelKey: "rim.emoteBomb" },
 ];
 
 export const EMOTE_LIFETIME_MS = EMOTE_LIFETIME_MINUTES * 60_000;

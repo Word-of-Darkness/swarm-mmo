@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "./helpers/base-test";
 import { callAsPlayer, enterGame, querySql } from "./helpers/test-utils";
 import { col, identityOf, querySqlAsOwner, scheduleAtMs, timestampMs } from "./helpers/db";
-import { EMOTES, EMOTE_LIFETIME_MS } from "../src/emotes";
+import { EMOTES, EMOTE_LIFETIME_MS, emotePrice } from "../src/emotes";
 
 /**
  * Emotes: a glyph pinned on one of your own bodies, visible to everyone until it runs out.
@@ -157,11 +157,28 @@ test.describe("Emotes", () => {
     await other.context().close();
   });
 
-  test("the Customize panel lists every emote, free ones marked free", async ({ page }) => {
+  test("the Customize panel lists every emote, free ones marked free and paid ones for sale", async ({ page }) => {
     await enterGame(page, { freshIdentity: true });
     await page.getByTestId("btn-skins").click();
     for (const e of EMOTES) {
-      await expect(page.getByTestId(`skins-emote-${e.slug}`)).toContainText("Free", { timeout: 10000 });
+      const row = page.getByTestId(`skins-emote-${e.slug}`);
+      const price = emotePrice(e.id);
+      if (price === 0) {
+        await expect(row).toContainText("Free", { timeout: 10000 });
+      } else {
+        // A guest cannot spend, so the Buy button is there but disabled.
+        const buy = row.getByRole("button", { name: `Buy · ${price}` });
+        await expect(buy, `no priced Buy button for ${e.slug}`).toBeVisible({ timeout: 10000 });
+        await expect(buy).toBeDisabled();
+      }
+    }
+  });
+
+  test("the emote ring offers only the emotes the player may place", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true });
+    await openEmoteRing(page);
+    for (const e of EMOTES) {
+      await expect(page.getByTestId(`emote-${e.slug}`)).toHaveCount(emotePrice(e.id) === 0 ? 1 : 0);
     }
   });
 });

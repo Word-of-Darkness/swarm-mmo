@@ -517,7 +517,7 @@ depuis le menu Partager.</p>
       nav: "Crédits et cosmétiques",
       title: "Crédits et cosmétiques" + SUFFIX,
       description:
-        "Les crédits sont la monnaie premium optionnelle de Swarm MMO pour les skins et les recolorations. Achetez-les, gagnez-les grâce aux météorites et aux quêtes, ou obtenez-en en parrainant des joueurs.",
+        "Les crédits sont la monnaie premium optionnelle de Swarm MMO pour les skins, les émotes et les recolorations. Achetez-les, gagnez-les grâce aux météorites et aux quêtes, ou obtenez-en en parrainant des joueurs.",
       heading: "Crédits et cosmétiques",
       body: `
 <p>Les crédits achètent des cosmétiques et des outils pour gérer un empire que vous possédez déjà. Ils ne donnent jamais de sondes, de production ni de puissance de combat.</p>
@@ -525,6 +525,7 @@ depuis le menu Partager.</p>
 <ul>
 <li><b>Skins :</b> des apparences animées pour vos planètes, soleils et essaims, visibles de tous. Prévisualisez-les en direct avant d'acheter.</li>
 <li><b>Effets de particules :</b> un modificateur appliqué sur n'importe quel skin, qui change l'apparence de ses particules individuelles : lueur ou traînée.</li>
+<li><b>Émotes :</b> crâne, cerveau et bombe, en plus des six gratuites décrites plus bas.</li>
 <li><b>Couleur :</b> recolorez votre empire (${b.setColourCredits} crédits par changement). Le curseur affiche les couleurs telles qu'elles apparaîtront dans votre mode de <b>Vision des couleurs</b> actuel. Avec un mode de <b>Vision des couleurs</b> autre que Par défaut, votre couleur s'affiche plus claire, plus ou moins selon sa teinte, uniquement sur votre propre écran.</li>
 <li><b>Réinitialiser les améliorations :</b> depuis le panneau Technologie, remboursez toute l'énergie dépensée en technologie et repassez au niveau 0 (${b.upgradeResetCredits} crédits).</li>
 <li><b><a href="/fr/wiki/command-center">Centre de commandement :</a></b> sélectionnez planètes, soleils, trous noirs et bases selon une condition et appliquez une action à tous (${b.commandCentreCredits} crédits pour ${b.commandCentreDays} jours, ou ${b.commandCentreDayCredits} pour un seul jour).</li>
@@ -543,8 +544,8 @@ depuis le menu Partager.</p>
 <p>L'énergie vient des soleils possédés, à raison de 1 par soleil et par minute, donc ce seuil représente environ ${b.referralQualifyHours} heures à en tenir un. La récompense arrive longtemps après l'inscription du joueur, et seulement s'il reste actif. Le même panneau montre combien de personnes vous avez invitées et combien ont rapporté.</p>
 <h2>Émotes</h2>
 <p>Une émote est un petit symbole que vous épinglez sur l'un de vos propres corps : une planète, un soleil, une base, un météorite ou un trou noir. Tout le monde sur la carte la voit juste au-dessus du corps pendant <b>${b.emoteLifetimeMinutes} minutes</b>, puis elle s'estompe et disparaît.</p>
-<p>Ouvrez le cadran de votre propre planète, soleil, base ou trou noir et choisissez <b>Émote</b> pour en choisir une parmi six : bouclier, épées croisées, visage fâché, visage riant, point d'interrogation, point d'exclamation. Cliquer sur votre propre météorite ouvre directement le cadran d'émotes. Un corps ne porte qu'une émote à la fois ; en choisir une autre la remplace et relance le minuteur, et <b>Effacer</b> la retire avant l'heure. Vous pouvez avoir jusqu'à <b>${b.emoteMaxActive}</b> émotes affichées sur la carte à la fois, et une émote disparaît si le corps qui la porte change de propriétaire ou quitte la carte.</p>
-<p>Les six sont gratuites, et listées sous <b>Émotes</b> dans le panneau Personnaliser.</p>`,
+<p>Ouvrez le cadran de votre propre planète, soleil, base ou trou noir et choisissez <b>Émote</b> pour en choisir une. Cliquer sur votre propre météorite ouvre directement le cadran d'émotes. Le cadran propose six émotes gratuites (bouclier, épées croisées, visage fâché, visage riant, point d'interrogation, point d'exclamation), plus celles que vous avez achetées. Un corps ne porte qu'une émote à la fois ; en choisir une autre la remplace et relance le minuteur, et <b>Effacer</b> la retire avant l'heure. Vous pouvez avoir jusqu'à <b>${b.emoteMaxActive}</b> émotes affichées sur la carte à la fois, et une émote disparaît si le corps qui la porte change de propriétaire ou quitte la carte.</p>
+<p>Trois autres, crâne, cerveau et bombe, sont vendues contre des crédits sous <b>Émotes</b> dans le panneau Personnaliser, et rejoignent le cadran une fois achetées.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

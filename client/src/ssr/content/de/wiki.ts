@@ -513,7 +513,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
       nav: "Credits & Skins",
       title: "Credits & Skins" + SUFFIX,
       description:
-        "Credits sind die optionale Premiumwährung von Swarm MMO für Skins und Farben. Kauf sie, gewinn sie aus Meteoriten und Quests, oder verdien sie mit Einladungen.",
+        "Credits sind die optionale Premiumwährung von Swarm MMO für Skins, Emotes und Farben. Kauf sie, gewinn sie aus Meteoriten und Quests, oder verdien sie mit Einladungen.",
       heading: "Credits & Skins",
       body: `
 <p>Credits kaufen Kosmetik und Werkzeuge, um ein Reich zu verwalten, das du schon hast. Sie bringen nie Sonden, Produktion oder Kampfkraft.</p>
@@ -521,6 +521,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <ul>
 <li><b>Skins:</b> animierte Looks für deine Planeten, Sonnen und Schwärme, die alle sehen. Vor dem Kauf live ansehen.</li>
 <li><b>Partikeleffekte:</b> ein Zusatz auf einem beliebigen Skin, der das Aussehen der einzelnen Partikel ändert: Leuchten oder Spur.</li>
+<li><b>Emotes:</b> Schädel, Gehirn und Bombe, zusätzlich zu den sechs kostenlosen weiter unten.</li>
 <li><b>Farbe:</b> färb dein Reich um (${b.setColourCredits} Credits pro Änderung). Der Regler zeigt Farben so, wie sie im aktuellen <b>Farbsehen</b>-Modus aussehen werden. Unter einer <b>Farbsehen</b>-Einstellung ausser Standard wird deine Farbe je nach Farbton unterschiedlich stark aufgehellt dargestellt, nur auf deinem eigenen Bildschirm.</li>
 <li><b>Upgrades zurücksetzen:</b> im Technik-Panel alle in Technologie investierte Energie erstatten und auf Stufe 0 zurücksetzen (${b.upgradeResetCredits} Credits).</li>
 <li><b><a href="/de/wiki/command-center">Kommandozentrale:</a></b> Planeten, Sonnen, Schwarze Löcher und Basen nach Bedingung auswählen und eine Aktion auf alle anwenden (${b.commandCentreCredits} Credits für ${b.commandCentreDays} Tage, oder ${b.commandCentreDayCredits} für einen einzelnen Tag).</li>
@@ -539,8 +540,8 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <p>Energie kommt aus Sonnen im Besitz, 1 pro Sonne und Minute, diese Schwelle sind also rund ${b.referralQualifyHours} Stunden mit einer Sonne. Die Belohnung kommt lange nach der Anmeldung, und nur wenn der Spieler bleibt. Im selben Panel siehst du, wie viele du eingeladen hast und wie viele ausgezahlt haben.</p>
 <h2>Emotes</h2>
 <p>Ein Emote ist ein kleines Symbol, das du auf einem deiner eigenen Körper anheftest: einem Planeten, einer Sonne, einer Basis, einem Meteoriten oder einem Schwarzen Loch. Alle auf der Karte sehen es direkt über dem Körper für <b>${b.emoteLifetimeMinutes} Minuten</b>, dann verblasst es und verschwindet.</p>
-<p>Öffne das Rad deines eigenen Planeten, deiner Sonne, Basis oder deines Schwarzen Lochs und wähle <b>Emote</b>, um eines von sechs zu wählen: Schild, gekreuzte Schwerter, wütendes Gesicht, lachendes Gesicht, Fragezeichen, Ausrufezeichen. Einen eigenen Meteoriten anzuklicken öffnet das Emote-Rad direkt. Ein Körper trägt höchstens ein Emote gleichzeitig; ein anderes zu wählen ersetzt es und setzt den Timer zurück, und <b>Leeren</b> nimmt es vorzeitig wieder ab. Du kannst höchstens <b>${b.emoteMaxActive}</b> Emotes gleichzeitig auf der Karte zeigen, und ein Emote verschwindet, wenn der Körper, auf dem es sitzt, den Besitzer wechselt oder die Karte verlässt.</p>
-<p>Alle sechs sind gratis und stehen unter <b>Emotes</b> im Anpassen-Panel.</p>`,
+<p>Öffne das Rad deines eigenen Planeten, deiner Sonne, Basis oder deines Schwarzen Lochs und wähle <b>Emote</b>, um eines auszuwählen. Einen eigenen Meteoriten anzuklicken öffnet das Emote-Rad direkt. Das Rad bietet sechs kostenlose Emotes (Schild, gekreuzte Schwerter, wütendes Gesicht, lachendes Gesicht, Fragezeichen, Ausrufezeichen), dazu alle, die du gekauft hast. Ein Körper trägt höchstens ein Emote gleichzeitig; ein anderes zu wählen ersetzt es und setzt den Timer zurück, und <b>Leeren</b> nimmt es vorzeitig wieder ab. Du kannst höchstens <b>${b.emoteMaxActive}</b> Emotes gleichzeitig auf der Karte zeigen, und ein Emote verschwindet, wenn der Körper, auf dem es sitzt, den Besitzer wechselt oder die Karte verlässt.</p>
+<p>Drei weitere, Schädel, Gehirn und Bombe, werden im Anpassen-Panel unter <b>Emotes</b> für Credits verkauft und schliessen sich dem Rad an, sobald du sie gekauft hast.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

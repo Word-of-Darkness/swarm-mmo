@@ -288,10 +288,13 @@ export const EMOTE_PRICE_CREDITS: Readonly<Record<number, number>> = {
   3: 0,
   4: 0,
   5: 0,
+  6: 50,
+  7: 50,
+  8: 50,
 };
 export const EMOTE_PRICE_CREDITS_DEFAULT: number = 400;
 
-export const EMOTE_COUNT: number = 6;
+export const EMOTE_COUNT: number = 9;
 
 export const QUEST_REWARD_CREDITS: number = 10;
 

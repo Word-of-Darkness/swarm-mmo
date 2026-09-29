@@ -513,7 +513,7 @@ inicio desde el menú Compartir.</p>
       nav: "Créditos y skins",
       title: "Créditos y skins" + SUFFIX,
       description:
-        "Los créditos son la moneda premium opcional de Swarm MMO para skins y colores. Cómpralos, gánalos con meteoritos y misiones, o consíguelos invitando a otros jugadores.",
+        "Los créditos son la moneda premium opcional de Swarm MMO para skins, gestos y colores. Cómpralos, gánalos con meteoritos y misiones, o consíguelos invitando a otros jugadores.",
       heading: "Créditos y skins",
       body: `
 <p>Los créditos compran cosmética y herramientas para llevar un imperio que ya tienes. Nunca dan sondas, producción ni fuerza de combate.</p>
@@ -521,6 +521,7 @@ inicio desde el menú Compartir.</p>
 <ul>
 <li><b>Skins:</b> aspectos animados para tus planetas, soles y enjambres que ve todo el mundo. Míralos en vivo antes de comprar.</li>
 <li><b>Efectos de partículas:</b> un modificador que se añade a cualquier skin y cambia el aspecto de sus partículas individuales: brillo o estela.</li>
+<li><b>Gestos:</b> calavera, cerebro y bomba, además de los seis gratis descritos más abajo.</li>
 <li><b>Color:</b> recolorea tu imperio (${b.setColourCredits} créditos por cambio). El control deslizante muestra los colores tal como se verán en tu modo de <b>Visión del color</b> actual. Con un modo de <b>Visión del color</b> distinto de Predeterminado, tu color se muestra más claro, en mayor o menor medida según su tono, solo en tu propia pantalla.</li>
 <li><b>Reiniciar mejoras:</b> desde el panel de Tecnología, recupera toda la energía gastada en tecnología y vuelve al nivel 0 (${b.upgradeResetCredits} créditos).</li>
 <li><b><a href="/es/wiki/command-center">Centro de mando:</a></b> selecciona planetas, soles, agujeros negros y bases por condición y aplica una acción a todos (${b.commandCentreCredits} créditos por ${b.commandCentreDays} días, o ${b.commandCentreDayCredits} por un solo día).</li>
@@ -539,8 +540,8 @@ inicio desde el menú Compartir.</p>
 <p>La energía sale de los soles a 1 por sol y minuto, así que ese listón son unas ${b.referralQualifyHours} horas manteniendo uno. La recompensa llega bastante después de que la persona se registre, y solo si se queda. En ese mismo panel ves a cuánta gente has invitado y cuántas invitaciones han pagado.</p>
 <h2>Gestos</h2>
 <p>Un gesto es un pequeño símbolo que fijas en uno de tus propios cuerpos: un planeta, un sol, una base, un meteorito o un agujero negro. Todos en el mapa lo ven justo encima del cuerpo durante <b>${b.emoteLifetimeMinutes} minutos</b>, y después se desvanece y desaparece.</p>
-<p>Abre el dial de tu propio planeta, sol, base o agujero negro y elige <b>Gesto</b> para escoger uno de seis: escudo, espadas cruzadas, cara enfadada, cara riendo, signo de interrogación, signo de exclamación. Hacer clic en tu propio meteorito abre directamente el dial de gestos. Un cuerpo lleva como mucho un gesto a la vez; elegir otro lo sustituye y reinicia el tiempo, y <b>Limpiar</b> lo quita antes de tiempo. Puedes tener hasta <b>${b.emoteMaxActive}</b> gestos a la vez en el mapa, y un gesto desaparece si el cuerpo que lo lleva cambia de dueño o sale del mapa.</p>
-<p>Los seis son gratis, y aparecen bajo <b>Gestos</b> en el panel Personalizar.</p>`,
+<p>Abre el dial de tu propio planeta, sol, base o agujero negro y elige <b>Gesto</b> para escoger uno. Hacer clic en tu propio meteorito abre directamente el dial de gestos. El dial ofrece seis gestos gratis (escudo, espadas cruzadas, cara enfadada, cara riendo, signo de interrogación, signo de exclamación) más los que hayas comprado. Un cuerpo lleva como mucho un gesto a la vez; elegir otro lo sustituye y reinicia el tiempo, y <b>Limpiar</b> lo quita antes de tiempo. Puedes tener hasta <b>${b.emoteMaxActive}</b> gestos a la vez en el mapa, y un gesto desaparece si el cuerpo que lo lleva cambia de dueño o sale del mapa.</p>
+<p>Otros tres, calavera, cerebro y bomba, se venden por créditos bajo <b>Gestos</b> en el panel Personalizar, y se suman al dial en cuanto los compras.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {
