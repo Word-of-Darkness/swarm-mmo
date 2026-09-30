@@ -1,6 +1,6 @@
 import { safeLocal } from "./storage";
 import React, { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
-import { useT, type TFunc } from "./i18n";
+import { useT, useFmt, type TFunc } from "./i18n";
 import { bottomNoticeSlot } from "./bottomNotice";
 import { Ban, ChevronsUp, Gift, Globe, Keyboard, Repeat, Route, SquareDashedMousePointer, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { DbConnection } from "./generated";
@@ -73,6 +73,9 @@ import {
 } from "./constants";
 import { showToast } from "./toast";
 import { announce } from "./announcer";
+import { collectMapBodies, incomingAttacks } from "./mapCursorBodies";
+import { EMPTY_CURSOR, enterMap, handleMapCursorKey, reconcileCursor, type CursorState, type MapCursorDeps } from "./mapCursorKeys";
+import { sameBody, type ArrowDir } from "./mapCursor";
 import { openShortcuts } from "./Shortcuts";
 import { reportOutcome } from "./reportOutcome";
 import { useColourVision } from "./colourVision";
@@ -2255,29 +2258,144 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     return false;
   }, [conn, focusCandidates]);
 
+  // Centre on one of your bodies and open its ring, as a tap with no selection does. The
+  // keyboard route to a body's actions: the Focus panel's handle and the map cursor's Enter.
+  // False when the body is not loaded.
+  const openBodyRing = useCallback((kind: BodyKind, id: bigint): boolean => {
+    const target = resolveTarget(kind, id);
+    if (!target) return false;
+    cameraRef.current.x = target.x * GRID_UNIT;
+    cameraRef.current.y = target.y * GRID_UNIT;
+    cameraRef.current.zoom = Math.max(cameraRef.current.zoom, 1);
+    const [sx, sy] = worldToScreen(target.x * GRID_UNIT, target.y * GRID_UNIT);
+    setPlanetPopup(null);
+    setSunPopup(null);
+    setBasePopup(null);
+    setBlackHolePopup(null);
+    if (kind === "planet") setPlanetPopup({ planetId: id, screenX: sx, screenY: sy });
+    else if (kind === "sun") setSunPopup({ sunId: id, screenX: sx, screenY: sy });
+    else if (kind === "base") setBasePopup({ baseId: id, screenX: sx, screenY: sy });
+    else if (kind === "blackhole") setBlackHolePopup({ galaxyId: id, screenX: sx, screenY: sy });
+    else return false;
+    return true;
+  }, [resolveTarget, worldToScreen]);
+
+  // The keyboard cursor on the map (mapCursor.ts, mapCursorKeys.ts). It is live only while
+  // the canvas has keyboard focus: a click focuses the canvas without `:focus-visible`, so
+  // a mouse player's arrow keys keep panning the camera. The state is a ref like the
+  // selection, read by the render loop to draw the cursor ring, and written only by the
+  // key handler, the focus handler and the reconcile interval below.
+  const mapCursorRef = useRef<CursorState>(EMPTY_CURSOR);
+  const fmt = useFmt();
+  const mapCursorActive = useCallback((): boolean => {
+    const c = canvasRef.current;
+    return !!c && document.activeElement === c && c.matches(":focus-visible");
+  }, []);
+  const mapCursorDeps = useCallback((): MapCursorDeps => {
+    const derived = getDerived();
+    const now = serverNow();
+    const cam = cameraRef.current;
+    const selectionSize = () =>
+      selectedPlanetIdsRef.current.size + selectedSunIdsRef.current.size
+      + selectedBlackHoleIdsRef.current.size + selectedBaseIdsRef.current.size
+      + selectedCometIdsRef.current.size;
+    return {
+      t,
+      fmt,
+      now,
+      announce,
+      bodies: collectMapBodies(conn, myIdentity, getAllianceHexes(conn, myIdentity), derived, now),
+      galaxies: [...conn.db.galaxy.iter()],
+      incoming: incomingAttacks(collectMovements(conn, myIdentity, derived)),
+      viewCenter: { x: cam.x / GRID_UNIT, y: cam.y / GRID_UNIT },
+      centerOn: (x, y) => {
+        cam.x = x * GRID_UNIT;
+        cam.y = y * GRID_UNIT;
+      },
+      panToward: (dir: ArrowDir) => {
+        // Most of a screen, so the area that streams in overlaps the one just left.
+        const dx = (window.innerWidth * 0.8) / cam.zoom;
+        const dy = (window.innerHeight * 0.8) / cam.zoom;
+        if (dir === "left") cam.x -= dx;
+        else if (dir === "right") cam.x += dx;
+        else if (dir === "up") cam.y -= dy;
+        else cam.y += dy;
+      },
+      goHome: () => {
+        focusIdentity(myIdentity);
+      },
+      openRing: (b) => openBodyRing(b.kind, b.id),
+      openSend: (source, target) => {
+        if (source.kind !== "planet" && source.kind !== "sun") return false;
+        const descriptor = attackDescriptorFor(source.kind, target.kind);
+        return !!descriptor && openAttackMenu([source.id], descriptor, target.id);
+      },
+      sendSelectionAt: (target) => sendSelectionAt(target.kind, target.id),
+      openOwnerCard: (hex) => onPlayerSelect?.(hex),
+      toggleSelected: (b) => {
+        toggleSelection(b.kind, b.id);
+        return selectionSize();
+      },
+      quote: (source, target) => {
+        if (source.kind !== "planet" && source.kind !== "sun") return null;
+        const descriptor = attackDescriptorFor(source.kind, target.kind);
+        const at = resolveTarget(target.kind, target.id);
+        if (!descriptor || !at) return null;
+        const [src] = collectAttackSources([source.id], descriptor, { id: target.id, ...at });
+        return src ? { travelMs: src.travelMs, outOfRange: src.outOfRange } : null;
+      },
+    };
+  }, [t, fmt, conn, myIdentity, getDerived, focusIdentity, openBodyRing, openAttackMenu, sendSelectionAt, onPlayerSelect, toggleSelection, resolveTarget, collectAttackSources]);
+
+  // Called first by the map's key handler. True when the key was the cursor's, which then
+  // keeps it away from panning and the drag modifiers. M, from anywhere outside a text
+  // field or a dialog, puts the keyboard on the map.
+  const mapCursorKeyRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  useEffect(() => {
+    mapCursorKeyRef.current = (e: KeyboardEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (!mapCursorActive()) {
+        if (e.key !== "m" && e.key !== "M") return false;
+        if (e.repeat || document.activeElement?.closest('[role="dialog"]')) return false;
+        e.preventDefault();
+        // Focused by an earlier click, the canvas is focused but not in cursor mode, and
+        // a second focus() would fire no focus event.
+        if (document.activeElement === canvas) canvas.blur();
+        canvas.focus();
+        return true;
+      }
+      const r = handleMapCursorKey(e, mapCursorRef.current, mapCursorDeps());
+      mapCursorRef.current = r.state;
+      if (r.handled) e.preventDefault();
+      return r.handled;
+    };
+  }, [mapCursorActive, mapCursorDeps]);
+
+  const handleMapFocus = useCallback(() => {
+    if (!mapCursorActive()) return;
+    mapCursorRef.current = enterMap(mapCursorRef.current, mapCursorDeps());
+  }, [mapCursorActive, mapCursorDeps]);
+
+  // What changes under the cursor without a key press: a capture of the body it is on, or
+  // the marked source being lost.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!mapCursorActive()) return;
+      const bodies = collectMapBodies(conn, myIdentity, getAllianceHexes(conn, myIdentity), getDerived(), serverNow());
+      const r = reconcileCursor(mapCursorRef.current, bodies, t, fmt);
+      mapCursorRef.current = r.state;
+      if (r.notice) announce(r.notice, "assertive");
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [conn, myIdentity, getDerived, mapCursorActive, t, fmt]);
+
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
     focusPlayer() {
       return focusIdentity(myIdentity);
     },
-    openBodyMenu(kind: BodyKind, id: bigint) {
-      const target = resolveTarget(kind, id);
-      if (!target) return false;
-      cameraRef.current.x = target.x * GRID_UNIT;
-      cameraRef.current.y = target.y * GRID_UNIT;
-      cameraRef.current.zoom = Math.max(cameraRef.current.zoom, 1);
-      const [sx, sy] = worldToScreen(target.x * GRID_UNIT, target.y * GRID_UNIT);
-      setPlanetPopup(null);
-      setSunPopup(null);
-      setBasePopup(null);
-      setBlackHolePopup(null);
-      if (kind === "planet") setPlanetPopup({ planetId: id, screenX: sx, screenY: sy });
-      else if (kind === "sun") setSunPopup({ sunId: id, screenX: sx, screenY: sy });
-      else if (kind === "base") setBasePopup({ baseId: id, screenX: sx, screenY: sy });
-      else if (kind === "blackhole") setBlackHolePopup({ galaxyId: id, screenX: sx, screenY: sy });
-      else return false;
-      return true;
-    },
+    openBodyMenu: openBodyRing,
     openSendDial(sourceKind: SourceKind, sourceId: bigint, targetKind: BodyKind, targetId: bigint) {
       const target = resolveTarget(targetKind, targetId);
       if (!target) return false;
@@ -2369,7 +2487,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         y: Math.round(cameraRef.current.y / GRID_UNIT),
       };
     },
-  }), [conn, myIdentity, syncSelCounts, focusIdentity, focusCandidates, getDerived, resolveTarget, worldToScreen, sendSelectionAt, openAttackMenu, collectAttackSources, dragExactQuote, handlePlanetSelectToggle, handleSunSelectToggle, handleBaseSelectToggle]);
+  }), [conn, myIdentity, syncSelCounts, focusIdentity, focusCandidates, getDerived, resolveTarget, openBodyRing, sendSelectionAt, openAttackMenu, collectAttackSources, dragExactQuote, handlePlanetSelectToggle, handleSunSelectToggle, handleBaseSelectToggle]);
 
   // Render loop
   useEffect(() => {
@@ -4406,6 +4524,35 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
+      // The keyboard cursor, and a line to it from the marked send source, so a sighted
+      // helper can follow what is being read. Only while the map has keyboard focus.
+      {
+        const canvasEl = canvasRef.current;
+        const cur = mapCursorRef.current;
+        if (cur.cursor && canvasEl && document.activeElement === canvasEl && canvasEl.matches(":focus-visible")) {
+          const at = resolveTarget(cur.cursor.kind, cur.cursor.id);
+          if (at) {
+            const cx = at.x * GRID_UNIT;
+            const cy = at.y * GRID_UNIT;
+            const bodyR = cur.cursor.kind === "sun" ? SUN_OUTER_PX : cur.cursor.kind === "blackhole" ? BH_OUTER_PX : PLANET_RADIUS;
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 5]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, bodyR + 12, 0, Math.PI * 2);
+            if (cur.mark && !sameBody(cur.mark, cur.cursor)) {
+              const from = resolveTarget(cur.mark.kind, cur.mark.id);
+              if (from) {
+                ctx.moveTo(from.x * GRID_UNIT, from.y * GRID_UNIT);
+                ctx.lineTo(cx, cy);
+              }
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+      }
+
       // Draw marquee (rectangle) selection box
       const marquee = dragRef.current;
       if (marquee && marquee.type === "selectRect") {
@@ -5813,6 +5960,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     const handleKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // Before `keysRef`: an arrow key the cursor took must not also pan the camera.
+      if (mapCursorKeyRef.current(e)) return;
       keysRef.current.add(e.key);
       // Escape backs out one layer at a time: whatever is open, then the selection, then
       // box-select mode. The collapse dialog cancels itself, so it counts as open here
@@ -6453,8 +6602,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           label says where the game can be played without it. */}
       <canvas
         ref={canvasRef}
-        role="img"
-        aria-label={t("a11y.mapLabel")}
+        // An application, so a screen reader hands the arrow keys to the map cursor
+        // instead of using them to read the page.
+        role="application"
+        tabIndex={0}
+        aria-roledescription={t("a11y.mapRole")}
+        aria-label={t("a11y.mapCursorLabel")}
+        onFocus={handleMapFocus}
+        // Only the keyboard puts focus here. A press still takes focus off a chat field,
+        // as it did before the canvas was focusable, but leaves it on nothing: a mouse
+        // player's arrow keys must keep panning, and focus would otherwise come back to
+        // the canvas when a ring they opened closes.
+        onMouseDown={(e) => {
+          e.preventDefault();
+          if (document.activeElement instanceof HTMLElement && document.activeElement !== e.currentTarget) {
+            document.activeElement.blur();
+          }
+        }}
         style={{
           display: "block",
           width: "100%",

@@ -488,7 +488,25 @@ inicio desde el menú Compartir.</p>
 <p>El juego se puede jugar solo con el teclado y funciona con lector de pantalla, sobre todo a través del <a href="/es/wiki/strategy">panel <b>Enfoque</b></a>. Pulsa <b>F</b> fuera de un campo de texto para abrirlo o cerrarlo. El primer Tab lleva a un enlace <b>Ir al panel Enfoque</b>, así no hace falta pasar por todo el mapa con Tab para llegar hasta él.</p>
 <p>Cada uno de tus cuerpos en la lista del panel tiene tres botones: <b>Acciones</b> abre su menú, el mismo anillo que abre un toque en el mapa (mejorar, automejora, ceder, nombrar, seleccionar y demás); <b>Objetivos</b> lista los cuerpos a los que puede enviar, más cercanos primero, cada uno con su dueño, nivel, guarnición y distancia, y cuántas sondas lo toman o lo suben de nivel; y <b>Seleccionar</b> lo añade a la selección. Cada objetivo tiene su propio botón <b>Enviar…</b>, que abre el <a href="/es/wiki/attacking">dial de envío</a> sobre él; con una selección activa, <b>Enviar…</b> envía toda la selección hacia allí en su lugar. La lista de objetivos solo cubre lo que se ha cargado en el mapa cerca del origen, así que abrirla mueve la cámara hasta allí y la lista se completa a medida que se carga la zona.</p>
 <p>El dial de envío y los menús radiales también funcionan por teclado. En el dial, las flechas mueven la puntería un 1% (un paso mayor mientras se fija un umbral de automatización), Re Pág y Av Pág la mueven un 10%, Inicio y Fin saltan a los extremos, Tab llega a <b>Cancelar</b>, <b>Auto</b> y <b>Enviar</b>, e Intro envía la cantidad marcada; los números y C siguen enviando al instante. Un lector de pantalla lo lee como un control deslizante, con el porcentaje, cuántas sondas envía y cuántas llegan, y el tiempo de viaje. En un menú radial, las flechas mueven el foco entre sus botones, Intro pulsa el que tiene el foco, y Escape lo cierra; el coste o requisito de un botón se lee junto con él.</p>
-<p>Los diálogos y paneles se anuncian al abrirse, y el foco del teclado vuelve a donde estaba en cuanto se cierran. Los rechazos, una conexión perdida y el límite de ráfagas de acciones se leen en voz alta, junto con los mensajes de chat nuevos y las entradas nuevas del panel <a href="/es/wiki/notifications">Registro</a>: ataques, capturas, pérdidas, enjambres entrantes y eventos de clan. El panel <b>Cuenta</b> tiene un interruptor, <b>Leer eventos del juego para lectores de pantalla</b>, activado por defecto.</p>`,
+<p>Los diálogos y paneles se anuncian al abrirse, y el foco del teclado vuelve a donde estaba en cuanto se cierran. Los rechazos, una conexión perdida y el límite de ráfagas de acciones se leen en voz alta, junto con los mensajes de chat nuevos y las entradas nuevas del panel <a href="/es/wiki/notifications">Registro</a>: ataques, capturas, pérdidas, enjambres entrantes y eventos de clan. El panel <b>Cuenta</b> tiene un interruptor, <b>Leer eventos del juego para lectores de pantalla</b>, activado por defecto.</p>
+<h2>Teclado y lector de pantalla</h2>
+<p>El propio mapa también se puede recorrer con el teclado, con cada cuerpo leído en voz alta en cuanto el cursor lo alcanza. Un anillo blanco discontinuo marca el cursor, con una línea discontinua hasta un cuerpo marcado, y si el cuerpo bajo el cursor cambia de dueño, se anuncia.</p>
+<table>
+<thead><tr><th>Tecla</th><th>Acción</th></tr></thead>
+<tbody>
+<tr><td>M (fuera de un campo de texto), o Tab hasta el mapa</td><td>Pone el teclado en el mapa. Un clic de ratón no lo hace; con el ratón, las flechas siguen moviendo la cámara</td></tr>
+<tr><td>Flechas</td><td>Salta al cuerpo más cercano en esa dirección y lo lee en voz alta, con su dirección y distancia. Si no hay nada cargado en esa dirección, lo dice y mueve la vista hacia allí para que la siguiente pulsación encuentre lo que cargue</td></tr>
+<tr><td>Mayús + flechas</td><td>Salta solo a cuerpos con la misma relación de dueño que el actual: tuyo, aliado, enemigo o neutral</td></tr>
+<tr><td>Re Pág / Av Pág</td><td>Recorre tus propios cuerpos</td></tr>
+<tr><td>Inicio</td><td>Salta a tu cuerpo más fuerte</td></tr>
+<tr><td>R</td><td>Lee lo que hay en un radio de 60 unidades de rejilla, por punto cardinal y por dueño, con el más cercano en cada dirección</td></tr>
+<tr><td>L</td><td>Lee dónde está el cursor: su galaxia y posición en ella, o en el espacio profundo el borde de galaxia más cercano, y tu cuerpo propio más cercano</td></tr>
+<tr><td>I</td><td>Lee los enjambres hostiles entrantes, en el cuerpo del cursor si es tuyo o si no en cualquiera de los tuyos, el más próximo primero</td></tr>
+<tr><td>S</td><td>Marca tu propio planeta o sol como el origen de un envío; saltar a otros cuerpos entonces también lee cuánto tarda un envío, o que está fuera de alcance. S de nuevo o Escape lo quita</td></tr>
+<tr><td>Intro</td><td>Con una marca puesta, abre el dial de envío hacia aquí; si no, abre el menú del cuerpo (si es tuyo) o la ficha del dueño, o envía una selección hacia él</td></tr>
+<tr><td>Espacio</td><td>Añade el cuerpo a la selección, o lo quita</td></tr>
+</tbody>
+</table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {

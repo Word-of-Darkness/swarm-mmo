@@ -487,7 +487,25 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <p>Oyun yalnızca klavyeyle oynanabilir ve bir ekran okuyucuyla çalışır, esas olarak <a href="/tr/wiki/strategy"><b>Odak</b> paneli</a> üzerinden. Bir metin alanının dışındayken <b>F</b> tuşuna basmak onu açar ya da kapatır. Tab tuşu önce bir <b>Odak paneline git</b> bağlantısına ulaşır, böylece oraya gitmek için bütün haritayı tab ile dolaşman gerekmez.</p>
 <p>Paneldeki listede gövdelerinin her birinin üç düğmesi vardır: <b>Eylemler</b> menüsünü açar, haritada dokunmanın açtığı aynı çark (yükselt, otomatik yükselt, hediye et, adlandır, seç ve benzeri); <b>Hedefler</b>, yollayabileceği cisimleri en yakından başlayarak listeler, her birini sahibi, seviyesi, garnizonu ve mesafesiyle, ve onu almaya ya da seviye atlatmaya kaç sonda yettiğiyle; <b>Seç</b> ise onu seçime ekler. Her hedefin kendi <b>Gönder…</b> düğmesi vardır, bu da üzerinde <a href="/tr/wiki/attacking">yollama kadranını</a> açar; bir seçim açıkken <b>Gönder…</b> bunun yerine seçimin tamamını oraya yollar. Hedef listesi yalnızca kaynağın yakınında haritada yüklenmiş olanı kapsar, bu yüzden onu açmak kamerayı oraya taşır ve bölge yüklendikçe liste dolar.</p>
 <p>Yollama kadranı ve radyal menüler de klavyeyle çalışır. Kadranda yön tuşları nişanı %1 oynatır (bir otomasyon eşiği ayarlarken daha büyük bir adımla), Page Up ve Page Down %10 oynatır, Home ve End uçlara sıçrar, Tab <b>Vazgeç</b>, <b>Oto</b> ve <b>Gönder</b>'e ulaşır, Enter ise ayarlı olanı yollar; rakamlar ve C hâlâ anında yollar. Bir ekran okuyucu onu bir kaydırıcı olarak okur: yüzdeyi, kaç sonda yolladığını, kaçının vardığını ve seyahat süresini. Bir radyal menüde yön tuşları düğmeler arasında gezdirir, Enter odaktaki düğmeye basar, Escape ise menüyü kapatır; bir düğmenin bedeli ya da koşulu onunla birlikte seslendirilir.</p>
-<p>İletişim kutuları ve paneller açıldıklarında seslendirilir, kapandıklarında da klavye odağı önceki yerine döner. Reddedilenler, bağlantı kaybı ve eylem hız sınırı sesli okunur, yeni sohbet mesajları ve <a href="/tr/wiki/notifications">Kayıtlar</a> panelindeki yeni girdilerle birlikte: saldırılar, fetihler, kayıplar, gelen sürüler ve klan olayları. <b>Hesap</b> panelinde varsayılan olarak açık bir <b>Oyun olaylarını ekran okuyucular için sesle oku</b> anahtarı vardır.</p>`,
+<p>İletişim kutuları ve paneller açıldıklarında seslendirilir, kapandıklarında da klavye odağı önceki yerine döner. Reddedilenler, bağlantı kaybı ve eylem hız sınırı sesli okunur, yeni sohbet mesajları ve <a href="/tr/wiki/notifications">Kayıtlar</a> panelindeki yeni girdilerle birlikte: saldırılar, fetihler, kayıplar, gelen sürüler ve klan olayları. <b>Hesap</b> panelinde varsayılan olarak açık bir <b>Oyun olaylarını ekran okuyucular için sesle oku</b> anahtarı vardır.</p>
+<h2>Klavye ve ekran okuyucu</h2>
+<p>Haritanın kendisi de klavyeyle yönetilebilir; imleç her cisme ulaştığında onu sesle okur. Kesikli beyaz bir halka imleci gösterir, işaretli bir cisme kesikli bir çizgiyle; imlecin altındaki cisim sahip değiştirirse bu da duyurulur.</p>
+<table>
+<thead><tr><th>Tuş</th><th>Eylem</th></tr></thead>
+<tbody>
+<tr><td>M (bir metin alanının dışında), ya da haritaya Tab</td><td>Klavyeyi haritaya koyar. Fare tıklaması bunu yapmaz; fareyle çalışırken yön tuşları kamerayı hareket ettirmeye devam eder</td></tr>
+<tr><td>Yön tuşları</td><td>O yöndeki en yakın cisme geçer ve onu yönü ve mesafesiyle okur. O yönde hiçbir şey yüklenmemişse bunu söyler ve görünümü o yöne kaydırır, böylece bir sonraki basış oraya yüklenecek şeyi bulabilir</td></tr>
+<tr><td>Shift + yön tuşları</td><td>Yalnızca geçerli cisimle aynı sahiplik ilişkisindeki cisimlere geçer: kendi, müttefik, düşman ya da sahipsiz</td></tr>
+<tr><td>Page Up / Page Down</td><td>Kendi cisimlerin arasında geçer</td></tr>
+<tr><td>Home</td><td>En güçlü cismine atlar</td></tr>
+<tr><td>R</td><td>60 ızgara birimi içinde ne olduğunu yön ve sahip bazında okur, her yöndeki en yakınıyla birlikte</td></tr>
+<tr><td>L</td><td>İmlecin nerede olduğunu okur: galaksisini ve içindeki konumunu, ya da boş uzaydaysa en yakın galaksi kenarını, ve en yakın kendi cismini</td></tr>
+<tr><td>I</td><td>Yaklaşan düşman sürülerini okur: imlecin altındaki cisim kendininse orada, değilse kendi cisimlerinden herhangi birinde, en yakın zamanlı olan önce</td></tr>
+<tr><td>S</td><td>Kendi gezegenini ya da güneşini bir gönderimin başlangıcı olarak işaretler; başka cisimlere geçmek bundan sonra yolculuk süresini ya da erişilemez olduğunu da okur. Tekrar S ya da Escape işareti kaldırır</td></tr>
+<tr><td>Enter</td><td>Bir işaret varken buraya yollama kadranını açar; yoksa cismin menüsünü (kendininse) ya da sahibinin oyuncu kartını açar, ya da bir seçimi oraya yollar</td></tr>
+<tr><td>Boşluk</td><td>Cismi seçime ekler ya da çıkarır</td></tr>
+</tbody>
+</table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {

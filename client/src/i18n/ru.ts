@@ -1134,6 +1134,100 @@ export const ru: Catalog = {
   "shortcuts.escape": "Escape: закрыть верхний диалог, панель или меню, затем снять выделение",
   "shortcuts.enemy": "Клик по вражескому объекту: открыть карточку его владельца",
   "shortcuts.help": "?: показать этот список",
+  "shortcuts.mapFocus": "M или Tab: переносит клавиатуру на карту. Стрелки затем переходят от объекта к объекту и читают каждый",
+  "shortcuts.mapShift": "Shift и стрелка на карте: переход только к объектам с тем же владельцем, что и текущий",
+  "shortcuts.mapPages": "Page Up и Page Down на карте: переход по вашим объектам. Home переносит к самому сильному",
+  "shortcuts.mapInfo": "R на карте: что находится вокруг, по направлениям. L: где это в галактике. I: входящие атаки",
+  "shortcuts.mapSend": "S на вашей планете или солнце помечает, откуда начинается отправка; Enter на цели затем открывает кольцо отправки. Enter на вашем объекте открывает его меню",
+  "shortcuts.mapSelect": "Пробел на карте: добавить объект в выделение или убрать из него",
+  "a11y.mapRole": "карта галактики",
+  "a11y.mapCursorLabel": "Карта галактики. Стрелки перемещают между объектами. R читает окружение, L — где вы находитесь, I — входящие атаки. S помечает источник отправки, Enter выполняет действие. Знак вопроса выводит список всех клавиш.",
+  "cursor.on": "Карта.",
+  "cursor.empty": "Здесь пока ничего не загружено. Попробуйте стрелку или Home.",
+  "cursor.dir.n": "север",
+  "cursor.dir.ne": "северо-восток",
+  "cursor.dir.e": "восток",
+  "cursor.dir.se": "юго-восток",
+  "cursor.dir.s": "юг",
+  "cursor.dir.sw": "юго-запад",
+  "cursor.dir.w": "запад",
+  "cursor.dir.nw": "северо-запад",
+  "cursor.rel.self": "ваш",
+  "cursor.rel.ally": "союзник",
+  "cursor.rel.enemy": "враг",
+  "cursor.rel.neutral": "нейтральный",
+  "cursor.bodyHead": (_f: Fmt, relation: string, kind: string) => `${kind} (${relation})`,
+  "cursor.level": (f: Fmt, level: number) => `уровень ${f.n(level)}`,
+  "cursor.owner": (_f: Fmt, name: string) => `владелец ${name}`,
+  "cursor.step": (f: Fmt, dir: string, cells: number, body: string) => {
+    const cat = f.pluralCat(cells);
+    const word = cat === "one" ? "клетка" : cat === "few" ? "клетки" : "клеток";
+    return `${dir}, ${f.n(cells)} ${word}: ${body}`;
+  },
+  "cursor.nothing": (_f: Fmt, dir: string) => `Ничего не загружено, направление ${dir}. Вид смещается, направление ${dir}.`,
+  "cursor.noOwn": "У вас нет ничего на карте.",
+  "cursor.radarHead": (f: Fmt, radius: number) => {
+    const cat = f.pluralCat(radius);
+    const word = cat === "one" ? "клетка" : cat === "few" ? "клетки" : "клеток";
+    return `В радиусе ${f.n(radius)} ${word}`;
+  },
+  "cursor.radarEmpty": (f: Fmt, radius: number) => {
+    const cat = f.pluralCat(radius);
+    const word = cat === "one" ? "клетка" : cat === "few" ? "клетки" : "клеток";
+    return `В радиусе ${f.n(radius)} ${word} ничего не загружено.`;
+  },
+  "cursor.radarSector": (f: Fmt, dir: string, counts: string, nearest: number) => {
+    const cat = f.pluralCat(nearest);
+    const word = cat === "one" ? "клетка" : cat === "few" ? "клетки" : "клеток";
+    return `${dir}: ${counts}, ближайший через ${f.n(nearest)} ${word}`;
+  },
+  "cursor.radar.self": (f: Fmt, n: number) => `${f.n(n)} своих`,
+  "cursor.radar.ally": (f: Fmt, n: number) => `${f.n(n)} союзных`,
+  "cursor.radar.enemy": (f: Fmt, n: number) => `${f.n(n)} вражеских`,
+  "cursor.radar.neutral": (f: Fmt, n: number) => `${f.n(n)} нейтральных`,
+  "cursor.whereGalaxy": (f: Fmt, cells: number, dir: string, galaxy: bigint, toEdge: number) => {
+    const cat1 = f.pluralCat(cells);
+    const w1 = cat1 === "one" ? "клетка" : cat1 === "few" ? "клетки" : "клеток";
+    const cat2 = f.pluralCat(toEdge);
+    const w2 = cat2 === "one" ? "клетка" : cat2 === "few" ? "клетки" : "клеток";
+    return `Галактика ${f.n(galaxy)}, ${f.n(cells)} ${w1} от центра, направление ${dir}, до края ${f.n(toEdge)} ${w2}`;
+  },
+  "cursor.whereCentre": (f: Fmt, galaxy: bigint, toEdge: number) => {
+    const cat = f.pluralCat(toEdge);
+    const word = cat === "one" ? "клетка" : cat === "few" ? "клетки" : "клеток";
+    return `Центр галактики ${f.n(galaxy)}, до края ${f.n(toEdge)} ${word}`;
+  },
+  "cursor.whereDeep": (f: Fmt, galaxy: bigint, toEdge: number, dir: string) => {
+    const cat = f.pluralCat(toEdge);
+    const word = cat === "one" ? "клетка" : cat === "few" ? "клетки" : "клеток";
+    return `Открытый космос. Край галактики ${f.n(galaxy)} в ${f.n(toEdge)} ${word}, направление ${dir}`;
+  },
+  "cursor.whereNowhere": "Открытый космос, галактика не загружена",
+  "cursor.nearestOwn": (f: Fmt, cells: number, dir: string) => {
+    const cat = f.pluralCat(cells);
+    const word = cat === "one" ? "клетка" : cat === "few" ? "клетки" : "клеток";
+    return `Ваш ближайший объект в ${f.n(cells)} ${word}, направление ${dir}`;
+  },
+  "cursor.incoming": (f: Fmt, n: number) => {
+    const cat = f.pluralCat(n);
+    const adj = cat === "one" ? "вражеский" : "вражеских";
+    const word = cat === "one" ? "рой" : cat === "few" ? "роя" : "роёв";
+    return `${f.n(n)} ${adj} ${word} на подходе`;
+  },
+  "cursor.incomingOne": (f: Fmt, probes: number, dir: string, seconds: number, target: string) =>
+    `${f.n(probes)}, направление ${dir}, прибытие через ${f.duration(seconds * 1000)}${target ? `, цель ${target}` : ""}`,
+  "cursor.incomingNone": "Вражеских роёв на подходе нет.",
+  "cursor.marked": (_f: Fmt, body: string) => `Отправка с ${body}. Переместитесь к цели и нажмите Enter.`,
+  "cursor.unmarked": "Источник отправки очищен.",
+  "cursor.cannotMark": "Отправлять могут только ваши планеты и солнца.",
+  "cursor.cannotSend": "Отсюда нельзя отправить от помеченного источника.",
+  "cursor.outOfRange": "Вне досягаемости от помеченного источника.",
+  "cursor.sendTime": (f: Fmt, seconds: number) => `Отправка занимает ${f.duration(seconds * 1000)}`,
+  "cursor.markLost": "Помеченный источник больше не ваш; источник отправки очищен.",
+  "cursor.changedHands": (_f: Fmt, body: string) => `Сменила владельца: ${body}`,
+  "cursor.selection": (f: Fmt, n: number) => `${f.n(n)} выбрано`,
+  "cursor.cannotSelect": "Этот объект нельзя выбрать.",
+  "cursor.noMenu": "У этого объекта нет меню.",
 
   // ── Подсказки интерфейса ──────────────────────────────────────────────────────────
   "skins.previewing": "Это только предпросмотр. Ничего не куплено и не надето, пока вы не нажмёте кнопку.",
