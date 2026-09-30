@@ -65,6 +65,9 @@
       /* Without this, an iOS press-and-hold on a button (the zoom buttons' hold-to-ramp,
          chiefly) starts a text-selection or callout mid-gesture. */
       button, a, input { touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
+      /* The attack dial: clicking and dragging on it is aiming, and two clicks in a row
+         otherwise double-click the nearest label into a text selection. */
+      .gesture-surface { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       button:active { opacity: 0.8; }
       /* Every control is styled inline with border: none, which also took away the only sign
          of where keyboard focus is. Keyboard focus only: a mouse click draws no ring. */

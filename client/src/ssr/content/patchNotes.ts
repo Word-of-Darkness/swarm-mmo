@@ -27,6 +27,10 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-09-30T15:02:14.000Z",
+    text: { en: "Fixed: clicking or dragging on the attack dial no longer selects its labels as text.", de: "Behoben: Klicken oder Ziehen auf dem Angriffsrad markiert seine Beschriftungen nicht mehr als Text.", es: "Corregido: hacer clic o arrastrar en el dial de ataque ya no selecciona sus etiquetas como texto.", fr: "Corrigé : cliquer ou glisser sur le cadran d'attaque ne sélectionne plus ses libellés comme du texte.", ru: "Исправлено: щелчок или перетаскивание по кольцу атаки больше не выделяет его подписи как текст.", tr: "Düzeltildi: saldırı çarkına tıklamak veya sürüklemek artık etiketlerini metin olarak seçmiyor.", zh: "修复：在攻击转盘上点击或拖动不再把它的标签选中为文本。" },
+  },
+  {
     at: "2026-09-30T14:04:27.000Z",
     text: { en: "Fixed: the Targets list in the Focus panel now shows a base's super-probes as they drain, not the last settled count.", de: "Behoben: Die Zielliste im Fokus-Panel zeigt die Supersonden einer Basis jetzt so, wie sie abnehmen, statt des zuletzt verrechneten Stands.", es: "Corregido: la lista de Objetivos del panel Enfoque muestra ahora las supersondas de una base a medida que se gastan, no la última cifra liquidada.", fr: "Corrigé : la liste des Cibles du panneau Focus affiche désormais les supersondes d'une base au fil de leur consommation, et non le dernier total arrêté.", ru: "Исправлено: список «Цели» в панели «Фокус» теперь показывает суперзонды базы по мере их расхода, а не последнее зафиксированное значение.", tr: "Düzeltildi: Odak panelindeki Hedefler listesi artık bir üssün süper sondalarını en son hesaplanan sayı yerine azaldıkça gösteriyor.", zh: "修复：定位面板的目标列表现在会实时显示基地超级探针的消耗，而不是上次结算的数量。" },
   },

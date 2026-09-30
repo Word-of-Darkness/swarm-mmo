@@ -384,7 +384,10 @@ export default function RadialSlider({
   return (
     <div
       ref={overlayRef}
+      className="gesture-surface"
       style={{ position: "fixed", inset: 0, zIndex: Z_RADIAL, touchAction: "none" }}
+      // The mouse's own default, as on the canvas: a press here starts no selection.
+      onMouseDown={(e) => e.preventDefault()}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
