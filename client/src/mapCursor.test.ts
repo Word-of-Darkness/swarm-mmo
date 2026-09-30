@@ -12,7 +12,7 @@ import {
   whereabouts,
   type MapBody,
 } from "./mapCursor";
-import { EMPTY_CURSOR, enterMap, handleMapCursorKey, reconcileCursor, type CursorState, type MapCursorDeps } from "./mapCursorKeys";
+import { EMPTY_CURSOR, enterMap, handleMapCursorKey, reconcileCursor, type MapCursorDeps } from "./mapCursorKeys";
 
 const t = makeT("en");
 const fmt = fmtFor("en");
@@ -131,7 +131,7 @@ function deps(over: Partial<MapCursorDeps> = {}): MapCursorDeps & { said: string
     t,
     fmt,
     now: 0,
-    announce: (text) => said.push(text),
+    say: (text) => said.push(text),
     bodies: layout,
     galaxies: [],
     incoming: [],
@@ -140,11 +140,10 @@ function deps(over: Partial<MapCursorDeps> = {}): MapCursorDeps & { said: string
     panToward: vi.fn(),
     goHome: vi.fn(),
     openRing: vi.fn(() => true),
-    openSend: vi.fn(() => true),
     sendSelectionAt: vi.fn(() => false),
     openOwnerCard: vi.fn(),
     toggleSelected: vi.fn(() => 1),
-    quote: vi.fn(() => ({ travelMs: 65_000, outOfRange: false })),
+    quoteSelection: vi.fn(() => null),
     said,
     ...over,
   };
@@ -172,26 +171,33 @@ describe("handleMapCursorKey", () => {
     expect(d.said.at(-1)).toContain("Nothing loaded to the west");
   });
 
-  it("marks a source with S, then opens the send dial from it on Enter", () => {
-    const d = deps();
+  it("reads the travel time from a live selection, and Enter sends it", () => {
+    const d = deps({
+      quoteSelection: vi.fn(() => ({ kind: "time" as const, label: "1:05" })),
+      sendSelectionAt: vi.fn(() => true),
+    });
     let s = enterMap(EMPTY_CURSOR, d);
-    s = handleMapCursorKey(key("s"), s, d).state;
-    expect(s.mark?.id).toBe(1n);
     s = handleMapCursorKey(key("ArrowUp"), s, d).state;
     expect(d.said.at(-1)).toContain("A send takes 1:05");
     handleMapCursorKey(key("Enter"), s, d);
-    expect(d.openSend).toHaveBeenCalledWith({ kind: "planet", id: 1n }, north);
+    expect(d.sendSelectionAt).toHaveBeenCalledWith(north);
+    expect(d.openOwnerCard).not.toHaveBeenCalled();
   });
 
-  it("refuses to mark a body that is not yours", () => {
-    const d = deps();
-    let s: CursorState = { ...EMPTY_CURSOR, cursor: { kind: "planet", id: 2n } };
-    s = handleMapCursorKey(key("s"), s, d).state;
-    expect(s.mark).toBeNull();
-    expect(d.said.at(-1)).toBe("Only your planets and suns can send.");
+  it("says when the selection cannot reach the body under the cursor", () => {
+    const d = deps({ quoteSelection: vi.fn(() => ({ kind: "outOfRange" as const })) });
+    handleMapCursorKey(key("ArrowUp"), enterMap(EMPTY_CURSOR, d), d);
+    expect(d.said.at(-1)).toContain("Out of reach");
   });
 
-  it("opens the ring on your own body and the owner card on someone else's", () => {
+  it("selects the body under the cursor with Space and reads the new size", () => {
+    const d = deps({ toggleSelected: vi.fn(() => 2) });
+    handleMapCursorKey(key(" "), { ...EMPTY_CURSOR, cursor: { kind: "planet", id: 1n } }, d);
+    expect(d.toggleSelected).toHaveBeenCalledWith(home);
+    expect(d.said.at(-1)).toBe("2 selected");
+  });
+
+  it("opens the ring on your own body and the owner card on someone else's, with no selection", () => {
     const d = deps();
     handleMapCursorKey(key("Enter"), { ...EMPTY_CURSOR, cursor: { kind: "planet", id: 1n } }, d);
     expect(d.openRing).toHaveBeenCalledWith(home);
@@ -199,17 +205,15 @@ describe("handleMapCursorKey", () => {
     expect(d.openOwnerCard).toHaveBeenCalledWith("p2");
   });
 
-  it("clears the mark on Escape before letting Escape reach the map", () => {
-    const d = deps();
-    const marked = { cursor: { kind: "planet" as const, id: 1n }, mark: { kind: "planet" as const, id: 1n } };
-    const r = handleMapCursorKey(key("Escape"), marked, d);
-    expect(r).toEqual({ handled: true, state: { ...marked, mark: null } });
-    expect(handleMapCursorKey(key("Escape"), r.state, d).handled).toBe(false);
+  it("leaves Escape to the map, which knows what is open", () => {
+    expect(handleMapCursorKey(key("Escape"), { ...EMPTY_CURSOR, cursor: { kind: "planet", id: 1n } }, deps()).handled).toBe(false);
   });
 
   it("leaves keys it does not own to the map", () => {
     expect(handleMapCursorKey(key("b"), EMPTY_CURSOR, deps()).handled).toBe(false);
     expect(handleMapCursorKey(key("5"), EMPTY_CURSOR, deps()).handled).toBe(false);
+    // WASD pans in cursor mode as everywhere else; S used to be taken.
+    for (const k of ["w", "a", "s", "d"]) expect(handleMapCursorKey(key(k), EMPTY_CURSOR, deps()).handled).toBe(false);
   });
 
   it("lists incoming swarms soonest first, from the direction they come", () => {
@@ -228,22 +232,15 @@ describe("handleMapCursorKey", () => {
 });
 
 describe("reconcileCursor", () => {
-  it("drops a marked source that has changed hands, and says so", () => {
-    const lost = [{ ...home, relation: "enemy" as const, ownerHex: "x" }];
-    const r = reconcileCursor({ cursor: null, mark: { kind: "planet", id: 1n } }, lost, t, fmt);
-    expect(r.state.mark).toBeNull();
-    expect(r.notice).toContain("no longer yours");
-  });
-
   it("says when the body under the cursor changes hands, once", () => {
-    const s = { cursor: { kind: "planet" as const, id: 2n }, mark: null, cursorRelation: "neutral" as const };
+    const s = { cursor: { kind: "planet" as const, id: 2n }, cursorRelation: "neutral" as const };
     const r = reconcileCursor(s, layout, t, fmt);
     expect(r.notice).toBe("Changed hands: enemy planet, level 1, 10 probes");
     expect(reconcileCursor(r.state, layout, t, fmt).notice).toBeNull();
   });
 
   it("keeps a cursor whose body is only out of view", () => {
-    const s = { cursor: { kind: "planet" as const, id: 99n }, mark: null };
+    const s = { cursor: { kind: "planet" as const, id: 99n } };
     expect(reconcileCursor(s, layout, t, fmt)).toEqual({ state: s, notice: null });
   });
 });

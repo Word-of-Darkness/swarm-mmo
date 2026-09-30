@@ -431,8 +431,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kendi güneşine tıkla</td><td>Güneş menüsü (ifade / adlandır / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
 <tr><td>Kendi kara deliğine tıkla</td><td>Kara delik menüsü (seç, ifade, adlandır, ya da galaksideki her güneş sende ya da bir müttefikteyken ${b.collapseThreshold} mega sondada çökert)</td></tr>
 <tr><td>Kendi göktaşına tıkla</td><td>İfade çarkı</td></tr>
-<tr><td>Escape</td><td>En üstteki iletişim kutusunu, paneli veya menüyü kapat; sonra seçimi temizle; sonra kutu seçim modunu kapat</td></tr>
-<tr><td>WASD / Yön tuşları</td><td>Kamerayı kaydır</td></tr>
+<tr><td>Escape</td><td>En üstteki iletişim kutusunu, paneli veya menüyü kapat; sonra seçimi temizle; sonra kutu seçim modunu kapat; sonra harita imleci modunu kapat</td></tr>
+<tr><td>WASD, ya da harita imleci modu dışında yön tuşları</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Kaydırma / + / - / yakınlaştırma düğmeleri</td><td>Yakınlaştır / uzaklaştır</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>Ekranın kenarı</td><td>Sürü sürüklerken kaydır</td></tr>
@@ -490,21 +490,20 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <p>Yollama kadranı ve radyal menüler de klavyeyle çalışır. Kadranda yön tuşları nişanı %1 oynatır (bir otomasyon eşiği ayarlarken daha büyük bir adımla), Page Up ve Page Down %10 oynatır, Home ve End uçlara sıçrar, Tab <b>Vazgeç</b>, <b>Oto</b> ve <b>Gönder</b>'e ulaşır, Enter ise ayarlı olanı yollar; rakamlar ve C hâlâ anında yollar. Bir ekran okuyucu onu bir kaydırıcı olarak okur: yüzdeyi, kaç sonda yolladığını, kaçının vardığını ve seyahat süresini. Bir radyal menüde yön tuşları düğmeler arasında gezdirir, Enter odaktaki düğmeye basar, Escape ise menüyü kapatır; bir düğmenin bedeli ya da koşulu onunla birlikte seslendirilir.</p>
 <p>İletişim kutuları ve paneller açıldıklarında seslendirilir, kapandıklarında da klavye odağı önceki yerine döner. Reddedilenler, bağlantı kaybı ve eylem hız sınırı sesli okunur, yeni sohbet mesajları ve <a href="/tr/wiki/notifications">Kayıtlar</a> panelindeki yeni girdilerle birlikte: saldırılar, fetihler, kayıplar, gelen sürüler ve klan olayları. <b>Hesap</b> panelinde varsayılan olarak açık bir <b>Oyun olaylarını ekran okuyucular için sesle oku</b> anahtarı vardır.</p>
 <h2>Klavye ve ekran okuyucu</h2>
-<p>Haritanın kendisi de klavyeyle yönetilebilir; imleç her cisme ulaştığında onu sesle okur. Kesikli beyaz bir halka imleci gösterir, işaretli bir cisme kesikli bir çizgiyle; imlecin altındaki cisim sahip değiştirirse bu da duyurulur.</p>
+<p>Harita imleci modu, haritanın kendisini klavyeyle yönetmeyi sağlar; imleç her cisme ulaştığında onu sesle okur. Bir metin alanının dışında <b>M</b> ile, harita denetimlerinde sağ altta bulunan <b>İmleç</b> düğmesiyle ya da haritaya Tab ile açıp kapatırsın; tarayıcı açık olup olmadığını hatırlar. Bu modda yön tuşları kamerayı hareket ettirmek yerine cisimden cisme geçer; WASD kamerayı kaydırmaya devam eder. Her adım yönü, mesafesi ve cismiyle birlikte sesle okunur ve haritanın altında bir altyazı olarak da gösterilir. İmlecin kendisi cismin çevresinde beyaz, nabız gibi atan bir halkadır. Mod açıkken bir cisme tıklamak imleci oraya taşır.</p>
 <table>
 <thead><tr><th>Tuş</th><th>Eylem</th></tr></thead>
 <tbody>
-<tr><td>M (bir metin alanının dışında), ya da haritaya Tab</td><td>Klavyeyi haritaya koyar. Fare tıklaması bunu yapmaz; fareyle çalışırken yön tuşları kamerayı hareket ettirmeye devam eder</td></tr>
-<tr><td>Yön tuşları</td><td>O yöndeki en yakın cisme geçer ve onu yönü ve mesafesiyle okur. O yönde hiçbir şey yüklenmemişse bunu söyler ve görünümü o yöne kaydırır, böylece bir sonraki basış oraya yüklenecek şeyi bulabilir</td></tr>
+<tr><td>M (bir metin alanının dışında), İmleç düğmesi, ya da haritaya Tab</td><td>Harita imleci modunu açar ya da kapatır</td></tr>
+<tr><td>Yön tuşları</td><td>O yöndeki en yakın cisme geçer ve onu yönü ve mesafesiyle okur; bir seçim varken, oradan yapılacak bir gönderimin ne kadar süreceğini ya da hedefin erişilemez olduğunu da okur. O yönde hiçbir şey yüklenmemişse bunu söyler ve görünümü o yöne kaydırır, böylece bir sonraki basış oraya yüklenecek şeyi bulabilir</td></tr>
 <tr><td>Shift + yön tuşları</td><td>Yalnızca geçerli cisimle aynı sahiplik ilişkisindeki cisimlere geçer: kendi, müttefik, düşman ya da sahipsiz</td></tr>
 <tr><td>Page Up / Page Down</td><td>Kendi cisimlerin arasında geçer</td></tr>
 <tr><td>Home</td><td>En güçlü cismine atlar</td></tr>
 <tr><td>R</td><td>60 ızgara birimi içinde ne olduğunu yön ve sahip bazında okur, her yöndeki en yakınıyla birlikte</td></tr>
 <tr><td>L</td><td>İmlecin nerede olduğunu okur: galaksisini ve içindeki konumunu, ya da boş uzaydaysa en yakın galaksi kenarını, ve en yakın kendi cismini</td></tr>
 <tr><td>I</td><td>Yaklaşan düşman sürülerini okur: imlecin altındaki cisim kendininse orada, değilse kendi cisimlerinden herhangi birinde, en yakın zamanlı olan önce</td></tr>
-<tr><td>S</td><td>Kendi gezegenini ya da güneşini bir gönderimin başlangıcı olarak işaretler; başka cisimlere geçmek bundan sonra yolculuk süresini ya da erişilemez olduğunu da okur. Tekrar S ya da Escape işareti kaldırır</td></tr>
-<tr><td>Enter</td><td>Bir işaret varken buraya yollama kadranını açar; yoksa cismin menüsünü (kendininse) ya da sahibinin oyuncu kartını açar, ya da bir seçimi oraya yollar</td></tr>
-<tr><td>Boşluk</td><td>Cismi seçime ekler ya da çıkarır</td></tr>
+<tr><td>Boşluk</td><td>İmlecin altındaki cismi seçime ekler ya da çıkarır</td></tr>
+<tr><td>Enter</td><td>Bir seçim varken onu buradaki cisme yollar ve gönderme kadranını açar; seçim yoksa cismin menüsünü (kendininse) ya da sahibinin oyuncu kartını açar</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

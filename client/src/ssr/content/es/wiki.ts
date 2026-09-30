@@ -430,8 +430,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Clic en sol propio</td><td>Menú de sol (gesto / nombrar / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, gesto, nombrar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
 <tr><td>Clic en meteorito propio</td><td>Dial de gestos</td></tr>
-<tr><td>Escape</td><td>Cerrar el diálogo, panel o menú de arriba; después vaciar la selección; después apagar la selección por marco</td></tr>
-<tr><td>WASD / flechas</td><td>Mover la cámara</td></tr>
+<tr><td>Escape</td><td>Cerrar el diálogo, panel o menú de arriba; después vaciar la selección; después apagar la selección por marco; después apagar el modo de cursor de mapa</td></tr>
+<tr><td>WASD, o las flechas fuera del modo de cursor de mapa</td><td>Mover la cámara</td></tr>
 <tr><td>Rueda / + / - / botones de zoom</td><td>Acercar / alejar</td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
@@ -491,21 +491,20 @@ inicio desde el menú Compartir.</p>
 <p>El dial de envío y los menús radiales también funcionan por teclado. En el dial, las flechas mueven la puntería un 1% (un paso mayor mientras se fija un umbral de automatización), Re Pág y Av Pág la mueven un 10%, Inicio y Fin saltan a los extremos, Tab llega a <b>Cancelar</b>, <b>Auto</b> y <b>Enviar</b>, e Intro envía la cantidad marcada; los números y C siguen enviando al instante. Un lector de pantalla lo lee como un control deslizante, con el porcentaje, cuántas sondas envía y cuántas llegan, y el tiempo de viaje. En un menú radial, las flechas mueven el foco entre sus botones, Intro pulsa el que tiene el foco, y Escape lo cierra; el coste o requisito de un botón se lee junto con él.</p>
 <p>Los diálogos y paneles se anuncian al abrirse, y el foco del teclado vuelve a donde estaba en cuanto se cierran. Los rechazos, una conexión perdida y el límite de ráfagas de acciones se leen en voz alta, junto con los mensajes de chat nuevos y las entradas nuevas del panel <a href="/es/wiki/notifications">Registro</a>: ataques, capturas, pérdidas, enjambres entrantes y eventos de clan. El panel <b>Cuenta</b> tiene un interruptor, <b>Leer eventos del juego para lectores de pantalla</b>, activado por defecto.</p>
 <h2>Teclado y lector de pantalla</h2>
-<p>El propio mapa también se puede recorrer con el teclado, con cada cuerpo leído en voz alta en cuanto el cursor lo alcanza. Un anillo blanco discontinuo marca el cursor, con una línea discontinua hasta un cuerpo marcado, y si el cuerpo bajo el cursor cambia de dueño, se anuncia.</p>
+<p>El modo de cursor de mapa recorre el propio mapa con el teclado, con cada cuerpo leído en voz alta en cuanto el cursor lo alcanza. Actívalo o desactívalo con <b>M</b> fuera de un campo de texto, con el botón <b>Cursor</b> en los controles del mapa, abajo a la derecha, o pulsando Tab hasta el mapa; el navegador recuerda si está activado. En el modo, las flechas saltan de cuerpo en cuerpo en vez de mover la cámara; WASD sigue moviéndola. Cada salto se lee en voz alta, con dirección, distancia y el cuerpo, y también se muestra en un subtítulo al pie del mapa. El cursor en sí es un anillo blanco pulsante alrededor del cuerpo. Al hacer clic en un cuerpo con el modo activado, el cursor se coloca ahí.</p>
 <table>
 <thead><tr><th>Tecla</th><th>Acción</th></tr></thead>
 <tbody>
-<tr><td>M (fuera de un campo de texto), o Tab hasta el mapa</td><td>Pone el teclado en el mapa. Un clic de ratón no lo hace; con el ratón, las flechas siguen moviendo la cámara</td></tr>
-<tr><td>Flechas</td><td>Salta al cuerpo más cercano en esa dirección y lo lee en voz alta, con su dirección y distancia. Si no hay nada cargado en esa dirección, lo dice y mueve la vista hacia allí para que la siguiente pulsación encuentre lo que cargue</td></tr>
+<tr><td>M (fuera de un campo de texto), el botón Cursor, o Tab hasta el mapa</td><td>Activa o desactiva el modo de cursor de mapa</td></tr>
+<tr><td>Flechas</td><td>Salta al cuerpo más cercano en esa dirección y lo lee en voz alta, con su dirección y distancia; con una selección activa, también cuánto tardaría un envío desde ella, o que el objetivo está fuera de alcance. Si no hay nada cargado en esa dirección, lo dice y mueve la vista hacia allí para que la siguiente pulsación encuentre lo que cargue</td></tr>
 <tr><td>Mayús + flechas</td><td>Salta solo a cuerpos con la misma relación de dueño que el actual: tuyo, aliado, enemigo o neutral</td></tr>
 <tr><td>Re Pág / Av Pág</td><td>Recorre tus propios cuerpos</td></tr>
 <tr><td>Inicio</td><td>Salta a tu cuerpo más fuerte</td></tr>
 <tr><td>R</td><td>Lee lo que hay en un radio de 60 unidades de rejilla, por punto cardinal y por dueño, con el más cercano en cada dirección</td></tr>
 <tr><td>L</td><td>Lee dónde está el cursor: su galaxia y posición en ella, o en el espacio profundo el borde de galaxia más cercano, y tu cuerpo propio más cercano</td></tr>
 <tr><td>I</td><td>Lee los enjambres hostiles entrantes, en el cuerpo del cursor si es tuyo o si no en cualquiera de los tuyos, el más próximo primero</td></tr>
-<tr><td>S</td><td>Marca tu propio planeta o sol como el origen de un envío; saltar a otros cuerpos entonces también lee cuánto tarda un envío, o que está fuera de alcance. S de nuevo o Escape lo quita</td></tr>
-<tr><td>Intro</td><td>Con una marca puesta, abre el dial de envío hacia aquí; si no, abre el menú del cuerpo (si es tuyo) o la ficha del dueño, o envía una selección hacia él</td></tr>
-<tr><td>Espacio</td><td>Añade el cuerpo a la selección, o lo quita</td></tr>
+<tr><td>Espacio</td><td>Añade el cuerpo bajo el cursor a la selección, o lo quita</td></tr>
+<tr><td>Intro</td><td>Con una selección activa, la envía al cuerpo de aquí y abre el dial de envío; sin ella, abre el menú del cuerpo (si es tuyo) o la ficha del dueño</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

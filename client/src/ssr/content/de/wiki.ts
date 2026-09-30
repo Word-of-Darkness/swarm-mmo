@@ -430,8 +430,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Eigene Sonne anklicken</td><td>Sonnenmenü (Emote / Name / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
 <tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Wählen, Emote, Name, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
 <tr><td>Eigenen Meteoriten anklicken</td><td>Emote-Rad</td></tr>
-<tr><td>Escape</td><td>Das oberste offene Element schliessen (Dialog, Panel oder Menü); danach die Auswahl leeren; danach die Rahmenauswahl ausschalten</td></tr>
-<tr><td>WASD / Pfeiltasten</td><td>Kamera schwenken</td></tr>
+<tr><td>Escape</td><td>Das oberste offene Element schliessen (Dialog, Panel oder Menü); danach die Auswahl leeren; danach die Rahmenauswahl ausschalten; danach den Kartencursor-Modus ausschalten</td></tr>
+<tr><td>WASD, oder die Pfeiltasten ausserhalb des Kartencursor-Modus</td><td>Kamera schwenken</td></tr>
 <tr><td>Scrollen / + / - / Zoom-Buttons</td><td>Hinein- / Hinauszoomen</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
@@ -491,21 +491,20 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <p>Das Senderad und die Radialmenüs lassen sich beide über die Tastatur bedienen. Am Rad verschieben die Pfeiltasten die Ausrichtung um 1% (ein grösserer Schritt, während eine Automatikschwelle gesetzt wird), Bild auf und Bild ab um 10%, Pos1 und Ende springen an die Enden, Tab erreicht <b>Abbrechen</b>, <b>Auto</b> und <b>Senden</b>, und Enter schickt die eingestellte Menge; Ziffern und C senden weiterhin sofort. Ein Bildschirmleser liest es als Regler vor, mit dem Prozentsatz, wie viele Sonden er schickt und wie viele ankommen, sowie der Flugzeit. In einem Radialmenü bewegen die Pfeiltasten zwischen den Schaltflächen, Enter drückt die fokussierte, und Escape schliesst es; Kosten oder Voraussetzung einer Schaltfläche werden dabei mit vorgelesen.</p>
 <p>Dialoge und Panels werden beim Öffnen angesagt, und der Tastaturfokus kehrt beim Schliessen dorthin zurück, wo er war. Ablehnungen, ein Verbindungsabbruch und die Bremse für Aktionsschübe werden vorgelesen, ebenso neue Chat-Nachrichten und neue Einträge im <a href="/de/wiki/notifications">Ereignisse</a>-Panel: Angriffe, Einnahmen, Verluste, eingehende Schwärme und Clan-Ereignisse. Das <b>Konto</b>-Panel hat einen Schalter, <b>Spielereignisse für Bildschirmleser vorlesen</b>, standardmässig an.</p>
 <h2>Tastatur und Bildschirmleser</h2>
-<p>Die Karte selbst lässt sich ebenfalls über die Tastatur steuern, wobei jeder Körper vorgelesen wird, sobald der Cursor ihn erreicht. Ein gestrichelter weisser Ring markiert den Cursor, mit einer gestrichelten Linie zu einem markierten Körper, und wechselt der Körper unter dem Cursor den Besitzer, wird das angesagt.</p>
+<p>Der Kartencursor-Modus steuert die Karte selbst über die Tastatur, wobei jeder Körper vorgelesen wird, sobald der Cursor ihn erreicht. Schalte ihn mit <b>M</b> ausserhalb eines Textfelds, mit der Schaltfläche <b>Cursor</b> in den Kartensteuerungen unten rechts, oder durch Tab zur Karte ein oder aus; der Browser merkt sich, ob er an ist. Im Modus springen die Pfeiltasten von Körper zu Körper statt die Kamera zu bewegen; WASD schwenkt weiterhin die Kamera. Jeder Schritt wird vorgelesen, mit Richtung, Distanz und dem Körper, und zusätzlich als Bildunterschrift unten auf der Karte angezeigt. Der Cursor selbst ist ein weisser, pulsierender Ring um den Körper. Ein Klick auf einen Körper bei eingeschaltetem Modus setzt den Cursor dorthin.</p>
 <table>
 <thead><tr><th>Taste</th><th>Aktion</th></tr></thead>
 <tbody>
-<tr><td>M (ausserhalb eines Textfelds), oder Tab zur Karte</td><td>Setzt die Tastatur auf die Karte. Ein Mausklick tut das nicht; mit der Maus bewegen die Pfeiltasten weiterhin die Kamera</td></tr>
-<tr><td>Pfeiltasten</td><td>Springt zum nächsten Körper in dieser Richtung und liest ihn vor, mit Richtung und Distanz. Ist dort noch nichts geladen, wird das gesagt und die Ansicht in diese Richtung verschoben, damit der nächste Druck findet, was dort lädt</td></tr>
+<tr><td>M (ausserhalb eines Textfelds), die Schaltfläche Cursor, oder Tab zur Karte</td><td>Schaltet den Kartencursor-Modus ein oder aus</td></tr>
+<tr><td>Pfeiltasten</td><td>Springt zum nächsten Körper in dieser Richtung und liest ihn vor, mit Richtung und Distanz; bei aktiver Auswahl auch, wie lange ein Senden von ihr dauert, oder dass das Ziel ausser Reichweite ist. Ist dort noch nichts geladen, wird das gesagt und die Ansicht in diese Richtung verschoben, damit der nächste Druck findet, was dort lädt</td></tr>
 <tr><td>Shift + Pfeiltasten</td><td>Springt nur zu Körpern mit derselben Beziehung zum Besitzer wie der aktuelle: eigene, verbündete, feindliche oder neutrale</td></tr>
 <tr><td>Bild auf / Bild ab</td><td>Springt durch die eigenen Körper</td></tr>
 <tr><td>Pos1</td><td>Springt zum stärksten eigenen Körper</td></tr>
 <tr><td>R</td><td>Liest vor, was im Umkreis von 60 Rastereinheiten liegt, nach Himmelsrichtung und nach Besitzer, mit dem nächsten in jeder Richtung</td></tr>
 <tr><td>L</td><td>Liest, wo der Cursor sich befindet: seine Galaxie und Position darin, oder im freien Raum den nächsten Galaxienrand, und den nächsten eigenen Körper</td></tr>
 <tr><td>I</td><td>Liest ankommende feindliche Schwärme vor, am eigenen Körper unter dem Cursor oder sonst an jedem eigenen Körper, den nächsten zuerst</td></tr>
-<tr><td>S</td><td>Markiert den eigenen Planeten oder die eigene Sonne als Startpunkt eines Sendens; ein Sprung zu einem anderen Körper liest dann auch die Flugzeit vor, oder dass er ausser Reichweite ist. S erneut oder Escape hebt die Markierung auf</td></tr>
-<tr><td>Enter</td><td>Mit gesetzter Markierung öffnet es das Senderad zu diesem Körper; sonst öffnet es das Menü des Körpers (eigener) oder die Spielerkarte des Besitzers, oder schickt eine Auswahl dorthin</td></tr>
-<tr><td>Leertaste</td><td>Fügt den Körper der Auswahl hinzu, oder entfernt ihn</td></tr>
+<tr><td>Leertaste</td><td>Fügt den Körper unter dem Cursor der Auswahl hinzu, oder entfernt ihn</td></tr>
+<tr><td>Enter</td><td>Bei aktiver Auswahl schickt sie zum Körper hier und öffnet das Senderad; ohne Auswahl öffnet es das Menü des Körpers (eigener) oder die Spielerkarte des Besitzers</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

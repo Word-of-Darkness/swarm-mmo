@@ -433,8 +433,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (émote / nommer / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
 <tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, émote, nommer, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
 <tr><td>Cliquer sur son propre météorite</td><td>Cadran d'émotes</td></tr>
-<tr><td>Échap</td><td>Ferme ce qui est ouvert (dialogue, panneau ou menu) ; puis efface la sélection ; puis désactive la sélection au cadre</td></tr>
-<tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>
+<tr><td>Échap</td><td>Ferme ce qui est ouvert (dialogue, panneau ou menu) ; puis efface la sélection ; puis désactive la sélection au cadre ; puis désactive le mode curseur de carte</td></tr>
+<tr><td>WASD, ou les flèches en dehors du mode curseur de carte</td><td>Déplacer la caméra</td></tr>
 <tr><td>Molette / + / - / boutons de zoom</td><td>Zoomer / dézoomer</td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
 <tr><td>Bord de l'écran</td><td>Déplacer la caméra en glissant un essaim</td></tr>
@@ -495,21 +495,20 @@ depuis le menu Partager.</p>
 <p>Le cadran d'envoi et les menus radiaux fonctionnent tous deux au clavier. Sur le cadran, les flèches déplacent la visée de 1% (un pas plus grand pendant le réglage d'un seuil d'automatisation), Page préc. et Page suiv. la déplacent de 10%, Origine et Fin sautent aux extrémités, Tab atteint <b>Annuler</b>, <b>Auto</b> et <b>Envoyer</b>, et Entrée envoie ce qui est réglé ; les chiffres et C envoient toujours tout de suite. Un lecteur d'écran le lit comme un curseur, avec le pourcentage, le nombre de sondes envoyées et celui qui arrive, et le temps de trajet. Sur un menu radial, les flèches se déplacent entre les boutons, Entrée active celui qui a le focus, et Échap le ferme ; le coût ou la condition d'un bouton est lu en même temps que lui.</p>
 <p>Les dialogues et les panneaux sont annoncés à l'ouverture, et le focus clavier revient à sa place une fois qu'ils se ferment. Les refus, une connexion perdue et la limite de rafale des actions sont lus, ainsi que les nouveaux messages de discussion et les nouvelles entrées du panneau <a href="/fr/wiki/notifications">Journal</a> : attaques, conquêtes, pertes, essaims entrants et événements de clan. Le panneau <b>Compte</b> a un interrupteur, <b>Lire les événements du jeu pour les lecteurs d'écran</b>, activé par défaut.</p>
 <h2>Clavier et lecteur d'écran</h2>
-<p>La carte elle-même se pilote aussi au clavier, chaque corps étant lu à voix haute dès que le curseur l'atteint. Un anneau blanc en pointillés marque le curseur, avec une ligne en pointillés vers un corps marqué, et le corps sous le curseur est annoncé s'il change de propriétaire.</p>
+<p>Le mode curseur de carte pilote la carte elle-même au clavier, chaque corps étant lu à voix haute dès que le curseur l'atteint. Activez-le ou désactivez-le avec <b>M</b> en dehors d'un champ de texte, avec le bouton <b>Curseur</b> dans les commandes de la carte en bas à droite, ou en appuyant sur Tab jusqu'à la carte ; le navigateur retient s'il est actif. Dans ce mode, les flèches passent de corps en corps au lieu de déplacer la caméra ; WASD continue de la déplacer. Chaque pas est lu à voix haute, avec la direction, la distance et le corps, et aussi affiché dans une légende en bas de la carte. Le curseur lui-même est un anneau blanc pulsant autour du corps. Cliquer sur un corps pendant que le mode est actif y place le curseur.</p>
 <table>
 <thead><tr><th>Touche</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>M (en dehors d'un champ de texte), ou Tab jusqu'à la carte</td><td>Place le clavier sur la carte. Un clic de souris ne le fait pas ; à la souris, les flèches continuent de déplacer la caméra</td></tr>
-<tr><td>Flèches</td><td>Passe au corps le plus proche dans cette direction et le lit à voix haute, avec sa direction et sa distance. Si rien n'est chargé dans cette direction, le dit et déplace la vue de ce côté pour que l'appui suivant trouve ce qui s'y charge</td></tr>
+<tr><td>M (en dehors d'un champ de texte), le bouton Curseur, ou Tab jusqu'à la carte</td><td>Active ou désactive le mode curseur de carte</td></tr>
+<tr><td>Flèches</td><td>Passe au corps le plus proche dans cette direction et le lit à voix haute, avec sa direction et sa distance ; avec une sélection active, lit aussi le temps que prendrait un envoi depuis elle, ou que la cible est hors de portée. Si rien n'est chargé dans cette direction, le dit et déplace la vue de ce côté pour que l'appui suivant trouve ce qui s'y charge</td></tr>
 <tr><td>Maj + flèches</td><td>Passe uniquement aux corps ayant la même relation de propriété que le corps actuel : le vôtre, allié, ennemi ou neutre</td></tr>
 <tr><td>Page préc. / Page suiv.</td><td>Passe en revue vos propres corps</td></tr>
 <tr><td>Origine</td><td>Saute à votre corps le plus fort</td></tr>
 <tr><td>R</td><td>Lit ce qui se trouve dans un rayon de 60 unités de grille, par direction et par propriétaire, avec le plus proche dans chaque direction</td></tr>
 <tr><td>L</td><td>Lit où se trouve le curseur : sa galaxie et sa position dedans, ou en plein espace le bord de galaxie le plus proche, et votre corps le plus proche</td></tr>
 <tr><td>I</td><td>Lit les essaims hostiles entrants, sur le corps du curseur s'il est à vous, sinon sur l'un de vos corps, le plus proche d'abord</td></tr>
-<tr><td>S</td><td>Marque votre propre planète ou soleil comme point de départ d'un envoi ; passer à d'autres corps lit alors aussi le temps de trajet, ou qu'ils sont hors de portée. Refaire S ou Échap retire la marque</td></tr>
-<tr><td>Entrée</td><td>Avec une marque posée, ouvre le cadran d'envoi vers ce corps ; sinon ouvre le menu du corps (le vôtre) ou la fiche de son propriétaire, ou y envoie une sélection</td></tr>
-<tr><td>Espace</td><td>Ajoute le corps à la sélection, ou l'en retire</td></tr>
+<tr><td>Espace</td><td>Ajoute le corps sous le curseur à la sélection, ou l'en retire</td></tr>
+<tr><td>Entrée</td><td>Avec une sélection active, l'envoie vers le corps ici et ouvre le cadran d'envoi ; sans sélection, ouvre le menu du corps (le vôtre) ou la fiche de son propriétaire</td></tr>
 </tbody>
 </table>`,
       related: ["strategy", "automation", "getting-started", "notifications"],

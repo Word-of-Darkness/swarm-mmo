@@ -1,6 +1,11 @@
 // The keyboard cursor on the galaxy map: what each key does. The canvas passes in what it
 // knows (the loaded bodies, how to open a menu or the send dial) as `MapCursorDeps`, so the
 // whole key map runs in a unit test against a hand-made layout.
+//
+// Sending uses the map's own selection rather than a cursor-only mark: Space adds the body
+// under the cursor to the selection, and Enter on a target does what a tap there does, which
+// with a selection live is to send it. A sighted player sees the selection rings the mouse
+// would have drawn; a screen reader hears the same thing.
 import type { TFunc } from "./i18n";
 import type { Fmt } from "./i18n/format";
 import type { Politeness } from "./announcer";
@@ -39,7 +44,8 @@ export interface MapCursorDeps {
   t: TFunc;
   fmt: Fmt;
   now: number;
-  announce: (text: string, politeness?: Politeness) => void;
+  /** Speak a sentence, and show it in the caption under the map. */
+  say: (text: string, politeness?: Politeness) => void;
   /** Every body currently loaded, with its state brought up to now. */
   bodies: readonly MapBody[];
   galaxies: readonly GalaxyDisk[];
@@ -54,27 +60,30 @@ export interface MapCursorDeps {
   goHome: () => void;
   /** Open the ring a tap on one of your own bodies opens. False if it did not open. */
   openRing: (b: MapBody) => boolean;
-  /** Open the send dial from `source` at `target`, or false when that pairing cannot send. */
-  openSend: (source: BodyRef, target: MapBody) => boolean;
   /** Send the live selection at `target`, as a tap does. False when there is none to send. */
   sendSelectionAt: (target: MapBody) => boolean;
   openOwnerCard: (ownerHex: string) => void;
   /** Toggle a body in the selection. The selection size after, or null for a kind that
    *  cannot be selected. */
   toggleSelected: (b: MapBody) => number | null;
-  /** Travel time from the marked source to a target, when it can send there. */
-  quote: (source: BodyRef, target: MapBody) => { travelMs: number; outOfRange: boolean } | null;
+  /** What sending the live selection at `target` would take. Null with no selection. */
+  quoteSelection: (target: MapBody) => SelectionQuote | null;
 }
+
+/** A send from the selection: no pairing, nothing in reach, or the travel time (a range
+ *  when the selection holds sources at different distances). */
+export type SelectionQuote =
+  | { kind: "cannot" }
+  | { kind: "outOfRange" }
+  | { kind: "time"; label: string };
 
 export interface CursorState {
   cursor: BodyRef | null;
-  /** The body a send starts from: the keyboard's start of a drag. */
-  mark: BodyRef | null;
   /** Who held the cursor's body when it was last read, so a capture under it is said. */
   cursorRelation?: Relation;
 }
 
-export const EMPTY_CURSOR: CursorState = { cursor: null, mark: null };
+export const EMPTY_CURSOR: CursorState = { cursor: null };
 
 export interface KeyInput {
   key: string;
@@ -88,29 +97,24 @@ const ARROWS: Record<string, ArrowDir> = {
   ArrowRight: "right",
 };
 
-/** Only planets and suns launch, so only they can be where a send starts. */
-function canSendFrom(b: MapBody): boolean {
-  return b.relation === "self" && (b.kind === "planet" || b.kind === "sun");
-}
-
 function find(bodies: readonly MapBody[], ref: BodyRef | null): MapBody | null {
   if (!ref) return null;
   return bodies.find((b) => sameBody(b, ref)) ?? null;
 }
 
-/** Read a body, adding the travel time from the marked source when there is one. */
-function withQuote(deps: MapCursorDeps, state: CursorState, text: string, b: MapBody): string {
-  if (!state.mark || sameBody(state.mark, b)) return text;
-  const q = deps.quote(state.mark, b);
-  if (!q) return `${text}. ${deps.t("cursor.cannotSend")}`;
-  if (q.outOfRange) return `${text}. ${deps.t("cursor.outOfRange")}`;
-  return `${text}. ${deps.t("cursor.sendTime", Math.round(q.travelMs / 1000))}`;
+/** Read a body, adding what a send from the selection would take when one is live. */
+function withQuote(deps: MapCursorDeps, text: string, b: MapBody): string {
+  const q = deps.quoteSelection(b);
+  if (!q) return text;
+  if (q.kind === "cannot") return `${text}. ${deps.t("cursor.cannotSend")}`;
+  if (q.kind === "outOfRange") return `${text}. ${deps.t("cursor.outOfRange")}`;
+  return `${text}. ${deps.t("cursor.sendTime", q.label)}`;
 }
 
 /** Put the cursor on a body: move the camera there and read it. */
 function landOn(deps: MapCursorDeps, state: CursorState, b: MapBody, text: string): CursorState {
   deps.centerOn(b.x, b.y);
-  deps.announce(withQuote(deps, state, text, b));
+  deps.say(withQuote(deps, text, b));
   return { ...state, cursor: { kind: b.kind, id: b.id }, cursorRelation: b.relation };
 }
 
@@ -122,10 +126,21 @@ export function enterMap(state: CursorState, deps: MapCursorDeps): CursorState {
   const b = find(deps.bodies, state.cursor) ?? nearestBody(deps.viewCenter, deps.bodies);
   const intro = deps.t("cursor.on");
   if (!b) {
-    deps.announce(`${intro} ${deps.t("cursor.empty")}`);
+    deps.say(`${intro} ${deps.t("cursor.empty")}`);
     return { ...state, cursor: null };
   }
   return landOn(deps, state, b, `${intro} ${describeBody(deps.t, deps.fmt, b)}`);
+}
+
+/**
+ * Put the cursor on a body the mouse pressed, and read it. The camera stays where it is:
+ * the player is already looking there.
+ */
+export function placeCursor(state: CursorState, deps: MapCursorDeps, ref: BodyRef): CursorState {
+  const b = find(deps.bodies, ref);
+  if (!b) return state;
+  deps.say(withQuote(deps, describeBody(deps.t, deps.fmt, b), b));
+  return { ...state, cursor: { kind: b.kind, id: b.id }, cursorRelation: b.relation };
 }
 
 /**
@@ -147,7 +162,7 @@ export function handleMapCursorKey(
     const accept = e.shiftKey && here ? (b: MapBody) => b.relation === here.relation : undefined;
     const next = stepCursor(here ?? origin, dir, bodies, accept);
     if (!next) {
-      deps.announce(t("cursor.nothing", compassWord(t, ARROW_COMPASS[dir])));
+      deps.say(t("cursor.nothing", compassWord(t, ARROW_COMPASS[dir])));
       deps.panToward(dir);
       return { handled: true, state };
     }
@@ -159,7 +174,7 @@ export function handleMapCursorKey(
     case "PageUp": {
       const next = cycleOwn(state.cursor, bodies, e.key === "PageDown" ? 1 : -1);
       if (!next) {
-        deps.announce(t("cursor.noOwn"));
+        deps.say(t("cursor.noOwn"));
         return { handled: true, state };
       }
       return { handled: true, state: landOn(deps, state, next, describeStep(t, fmt, origin, next)) };
@@ -169,14 +184,14 @@ export function handleMapCursorKey(
       const own = bodies.filter((b) => b.relation === "self");
       const strongest = own.reduce<MapBody | null>((best, b) => (!best || b.probes > best.probes ? b : best), null);
       if (!strongest) {
-        deps.announce(t("cursor.noOwn"));
+        deps.say(t("cursor.noOwn"));
         return { handled: true, state };
       }
       return { handled: true, state: landOn(deps, state, strongest, describeStep(t, fmt, origin, strongest)) };
     }
     case "r":
     case "R":
-      deps.announce(describeRadar(t, radar({ ...origin, ...state.cursor }, bodies)));
+      deps.say(describeRadar(t, radar({ ...origin, ...state.cursor }, bodies)));
       return { handled: true, state };
     case "l":
     case "L": {
@@ -188,7 +203,7 @@ export function handleMapCursorKey(
         parts.push(t("cursor.nearestOwn", Math.round(Math.hypot(dx, dy)), compassWord(t, bearing(dx, dy))));
       }
       if (here) parts.push(describeBody(t, fmt, here));
-      deps.announce(parts.join(". "));
+      deps.say(parts.join(". "));
       return { handled: true, state };
     }
     case "i":
@@ -198,7 +213,7 @@ export function handleMapCursorKey(
         : [];
       const list = (at.length > 0 ? at : deps.incoming).slice().sort((a, b) => a.arrivalMs - b.arrivalMs);
       if (list.length === 0) {
-        deps.announce(t("cursor.incomingNone"));
+        deps.say(t("cursor.incomingNone"));
         return { handled: true, state };
       }
       const lines = list.slice(0, 5).map((s) => {
@@ -213,63 +228,40 @@ export function handleMapCursorKey(
           target ? describeBody(t, fmt, target) : "",
         );
       });
-      deps.announce([t("cursor.incoming", list.length), ...lines].join(". "), "assertive");
+      deps.say([t("cursor.incoming", list.length), ...lines].join(". "), "assertive");
       return { handled: true, state };
-    }
-    case "s":
-    case "S": {
-      if (!here) return { handled: true, state };
-      if (sameBody(state.mark, here)) {
-        deps.announce(t("cursor.unmarked"));
-        return { handled: true, state: { ...state, mark: null } };
-      }
-      if (!canSendFrom(here)) {
-        deps.announce(t("cursor.cannotMark"));
-        return { handled: true, state };
-      }
-      deps.announce(t("cursor.marked", describeBody(t, fmt, here)));
-      return { handled: true, state: { ...state, mark: { kind: here.kind, id: here.id } } };
     }
     case " ": {
       if (!here) return { handled: true, state };
       const size = deps.toggleSelected(here);
-      if (size === null) deps.announce(t("cursor.cannotSelect"));
-      else deps.announce(t("cursor.selection", size));
+      if (size === null) deps.say(t("cursor.cannotSelect"));
+      else deps.say(t("cursor.selection", size));
       return { handled: true, state };
     }
     case "Enter": {
       if (!here) return { handled: true, state };
-      if (state.mark && !sameBody(state.mark, here)) {
-        if (!deps.openSend(state.mark, here)) deps.announce(t("cursor.cannotSend"));
-        return { handled: true, state };
-      }
-      if (here.relation !== "self" && deps.sendSelectionAt(here)) return { handled: true, state };
+      // A tap: with a selection, it sends (your own bodies included, as a reinforce);
+      // without one, your own body opens its ring and anyone else's opens the owner card.
+      if (deps.sendSelectionAt(here)) return { handled: true, state };
       if (here.relation === "self") {
-        if (!deps.openRing(here)) deps.announce(t("cursor.noMenu"));
+        if (!deps.openRing(here)) deps.say(t("cursor.noMenu"));
         return { handled: true, state };
       }
       if (here.ownerHex) deps.openOwnerCard(here.ownerHex);
-      else deps.announce(describeBody(t, fmt, here));
+      else deps.say(describeBody(t, fmt, here));
       return { handled: true, state };
     }
-    case "Escape":
-      // The mark is the one layer the canvas's own Escape does not know about. Anything
-      // else (an open menu, the selection) falls through to it.
-      if (state.mark) {
-        deps.announce(t("cursor.unmarked"));
-        return { handled: true, state: { ...state, mark: null } };
-      }
-      return { handled: false, state };
+    // Escape is the canvas's: it backs out of menus, the selection and box select before it
+    // leaves cursor mode, and only the canvas knows which of those are open.
     default:
       return { handled: false, state };
   }
 }
 
 /**
- * What to say when the bodies under the cursor or the mark have changed since the last
- * look: a marked source that is no longer yours, or the body under the cursor changing
- * hands. A cursor body that is merely not loaded (the camera was panned away by hand) is
- * kept, silently: it is read again once it streams back in.
+ * What to say when the body under the cursor has changed hands since it was last read. A
+ * cursor body that is merely not loaded (the camera was panned away by hand) is kept,
+ * silently: it is read again once it streams back in.
  */
 export function reconcileCursor(
   state: CursorState,
@@ -277,19 +269,8 @@ export function reconcileCursor(
   t: TFunc,
   fmt: Fmt,
 ): { state: CursorState; notice: string | null } {
-  let next = state;
-  const notices: string[] = [];
-  if (state.mark) {
-    const m = find(bodies, state.mark);
-    if (m && !canSendFrom(m)) {
-      next = { ...next, mark: null };
-      notices.push(t("cursor.markLost"));
-    }
-  }
   const c = find(bodies, state.cursor);
-  if (c && state.cursorRelation && c.relation !== state.cursorRelation) {
-    notices.push(t("cursor.changedHands", describeBody(t, fmt, c)));
-  }
-  if (c && c.relation !== state.cursorRelation) next = { ...next, cursorRelation: c.relation };
-  return { state: next, notice: notices.length > 0 ? notices.join(" ") : null };
+  if (!c || c.relation === state.cursorRelation) return { state, notice: null };
+  const notice = state.cursorRelation ? t("cursor.changedHands", describeBody(t, fmt, c)) : null;
+  return { state: { ...state, cursorRelation: c.relation }, notice };
 }

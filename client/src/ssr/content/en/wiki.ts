@@ -429,8 +429,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Click own sun</td><td>Sun menu (emote / rename / select), or the group send target with a selection live</td></tr>
 <tr><td>Click own black hole</td><td>Black hole menu (select, emote, rename, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
 <tr><td>Click own meteorite</td><td>Emote ring</td></tr>
-<tr><td>Escape</td><td>Close whatever is open (dialog, panel, menu); then clear the selection; then turn off box-select</td></tr>
-<tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
+<tr><td>Escape</td><td>Close whatever is open (dialog, panel, menu); then clear the selection; then turn off box-select; then turn off map cursor mode</td></tr>
+<tr><td>WASD, or the arrow keys outside map cursor mode</td><td>Pan camera</td></tr>
 <tr><td>Scroll / + / - / zoom buttons</td><td>Zoom in / out</td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
@@ -484,21 +484,20 @@ your finger, the dial locking onto a mark, and a send.</p>
 <p>The send dial and the radial menus both work from the keyboard. On the dial, arrow keys move the aim by 1% (a larger step while setting an automation threshold), Page Up and Page Down move it by 10%, Home and End jump to the ends, Tab reaches <b>Cancel</b>, <b>Auto</b> and <b>Send</b>, and Enter sends what it is set to; digits and C still send at once. A screen reader reads it as a slider, with the percentage, how many probes it sends and how many arrive, and the travel time. On a radial menu, arrow keys move between its buttons, Enter presses the one with focus, and Escape closes it; a button's cost or requirement is read out along with it.</p>
 <p>Dialogs and panels are announced when they open, and keyboard focus returns to where it was once they close. Refusals, a lost connection and the action rate limit are read out, along with new chat messages and new entries in the <a href="/wiki/notifications">Logs</a> panel: attacks, captures, losses, incoming swarms and clan events. The <b>Account</b> panel has a switch, <b>Read out game events for screen readers</b>, on by default.</p>
 <h2>Keyboard and screen reader</h2>
-<p>The map itself can also be steered from the keyboard, with each body read aloud as the cursor reaches it. A dashed white ring marks the cursor, with a dashed line to a marked body, and the body under the cursor is announced if it changes owner.</p>
+<p>Map cursor mode steers the map itself from the keyboard, with each body read aloud as the cursor reaches it. Turn it on or off with <b>M</b> outside a text field, with the <b>Cursor</b> button in the map controls at the bottom right, or by pressing Tab to the map; the browser remembers whether it is on. In the mode, arrow keys step from body to body instead of moving the camera; WASD still pans it. Each step is read aloud, with direction, distance and the body, and also shown in a caption at the bottom of the map. The cursor itself is a white pulsing ring round the body. Clicking a body while the mode is on puts the cursor there.</p>
 <table>
 <thead><tr><th>Key</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>M (outside a text field), or Tab to the map</td><td>Put the keyboard on the map. A mouse click does not do this; with the mouse, the arrow keys keep panning the camera</td></tr>
-<tr><td>Arrow keys</td><td>Step to the nearest body in that direction and read it out, with direction and distance. With nothing loaded that way, says so and moves the view there so the next press can find what loads in</td></tr>
+<tr><td>M (outside a text field), the Cursor button, or Tab to the map</td><td>Turn map cursor mode on or off</td></tr>
+<tr><td>Arrow keys</td><td>Step to the nearest body in that direction and read it out, with direction and distance; with a selection live, also how long a send from it would take, or that the target is out of reach. With nothing loaded that way, says so and moves the view there so the next press can find what loads in</td></tr>
 <tr><td>Shift + arrow keys</td><td>Step only to bodies with the same owner relation as the current one: yours, allied, enemy, or neutral</td></tr>
 <tr><td>Page Up / Page Down</td><td>Step through your own bodies</td></tr>
 <tr><td>Home</td><td>Jump to your strongest body</td></tr>
 <tr><td>R</td><td>Read what lies within 60 grid units, by compass direction and by owner, with the nearest in each direction</td></tr>
 <tr><td>L</td><td>Read where the cursor is: its galaxy and position in it, or in deep space the nearest galaxy edge, and your nearest own body</td></tr>
 <tr><td>I</td><td>Read incoming hostile swarms, at the cursor's body if it is yours or otherwise at any of your bodies, soonest first</td></tr>
-<tr><td>S</td><td>Mark your own planet or sun as a send's starting point; stepping to other bodies then also reads the travel time, or that they are out of reach. S again or Escape clears the mark</td></tr>
-<tr><td>Enter</td><td>With a mark set, opens the send dial to the body here; otherwise opens the body's own menu (yours) or the owner's player card, or sends a selection there</td></tr>
-<tr><td>Space</td><td>Add the body to the selection, or remove it</td></tr>
+<tr><td>Space</td><td>Add the body under the cursor to the selection, or remove it</td></tr>
+<tr><td>Enter</td><td>With a selection live, sends it to the body here, opening the send dial; without one, opens the body's own menu (yours) or the owner's player card</td></tr>
 </tbody>
 </table>`,
     related: ["strategy", "automation", "getting-started", "notifications"],

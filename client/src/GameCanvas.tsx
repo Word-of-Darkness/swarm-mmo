@@ -2,7 +2,7 @@ import { safeLocal } from "./storage";
 import React, { useEffect, useRef, useCallback, useState, memo, forwardRef, useImperativeHandle } from "react";
 import { useT, useFmt, type TFunc } from "./i18n";
 import { bottomNoticeSlot } from "./bottomNotice";
-import { Ban, ChevronsUp, Gift, Globe, Keyboard, Repeat, Route, SquareDashedMousePointer, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Ban, ChevronsUp, Crosshair, Gift, Globe, Keyboard, Repeat, Route, SquareDashedMousePointer, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { DbConnection } from "./generated";
 import IconButton from "./IconButton";
 import OverlayChip from "./OverlayChip";
@@ -73,10 +73,11 @@ import {
   inkOn,
 } from "./constants";
 import { showToast } from "./toast";
-import { announce } from "./announcer";
+import { announce, type Politeness } from "./announcer";
 import { collectMapBodies, incomingAttacks } from "./mapCursorBodies";
-import { EMPTY_CURSOR, enterMap, handleMapCursorKey, reconcileCursor, type CursorState, type MapCursorDeps } from "./mapCursorKeys";
-import { sameBody, type ArrowDir } from "./mapCursor";
+import { EMPTY_CURSOR, enterMap, handleMapCursorKey, placeCursor, reconcileCursor, type CursorState, type MapCursorDeps, type SelectionQuote } from "./mapCursorKeys";
+import type { ArrowDir } from "./mapCursor";
+import { focusOnMap, mapOwnsKey } from "./mapKeys";
 import { openShortcuts } from "./Shortcuts";
 import { reportOutcome } from "./reportOutcome";
 import { useColourVision } from "./colourVision";
@@ -212,6 +213,15 @@ const BH_ARCS = [
   { radius: 1.8, speed: 0.0006, span: 1.1, alpha: 0.35, width: 2.5 },
 ];
 const BH_OUTER_PX = SUN_BODY_RADIUS_PX * 1.8 + 1.25;
+
+/** Radius of the selection ring round a body, in world pixels: just outside what is drawn.
+ *  The map cursor's ring sits a little further out on the same radius, so the two can be
+ *  told apart on a selected body. */
+function selectionRingRadius(kind: BodyKind): number {
+  if (kind === "sun") return SUN_OUTER_PX + 6;
+  if (kind === "blackhole") return BH_OUTER_PX + 6;
+  return PLANET_RADIUS + 7;
+}
 
 // Shielded (border refuses everything): nothing can reach it yet, so the arcs turn at a fraction of
 // their normal rate and a barrier pulse — a translucent ring expanding out from the
@@ -2281,17 +2291,40 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     return true;
   }, [resolveTarget, worldToScreen]);
 
-  // The keyboard cursor on the map (mapCursor.ts, mapCursorKeys.ts). It is live only while
-  // the canvas has keyboard focus: a click focuses the canvas without `:focus-visible`, so
-  // a mouse player's arrow keys keep panning the camera. The state is a ref like the
-  // selection, read by the render loop to draw the cursor ring, and written only by the
-  // key handler, the focus handler and the reconcile interval below.
+  // The keyboard cursor on the map (mapCursor.ts, mapCursorKeys.ts). A mode, switched by M,
+  // the Cursor button or Tab onto the map: while it is on, the arrow keys step the cursor
+  // instead of panning. Remembered per browser. The cursor itself is a ref like the
+  // selection, read by the render loop to draw its ring, and written only by the key
+  // handler, the mouse press, the mode switch and the reconcile interval below. The last
+  // sentence it said is kept as state too, for the caption under the map.
   const mapCursorRef = useRef<CursorState>(EMPTY_CURSOR);
   const fmt = useFmt();
-  const mapCursorActive = useCallback((): boolean => {
-    const c = canvasRef.current;
-    return !!c && document.activeElement === c && c.matches(":focus-visible");
+  const [cursorMode, setCursorModeState] = useState(() => safeLocal.getItem("mapCursor") === "on");
+  const cursorModeRef = useRef(cursorMode);
+  const [cursorCaption, setCursorCaption] = useState<string | null>(null);
+  const say = useCallback((text: string, politeness?: Politeness) => {
+    announce(text, politeness);
+    setCursorCaption(text);
   }, []);
+
+  // What sending the live selection at a body would take, from the same sources and
+  // travel-time range the dial draws. Suns before planets, as `sendSelectionAt` tries them.
+  const quoteSelection = useCallback((target: { kind: BodyKind; id: bigint }): SelectionQuote | null => {
+    const planets = selectedPlanetIdsRef.current;
+    const suns = selectedSunIdsRef.current;
+    if (planets.size + suns.size === 0) return null;
+    const at = resolveTarget(target.kind, target.id);
+    const fromKind = (kind: SourceKind, ids: Set<bigint>) => {
+      if (ids.size === 0 || !at || !groupTargetAllowed(kind, { kind: target.kind })) return null;
+      const descriptor = attackDescriptorFor(kind, target.kind);
+      return descriptor ? collectAttackSources(ids, descriptor, { id: target.id, ...at }) : null;
+    };
+    const sources = fromKind("sun", suns) ?? fromKind("planet", planets);
+    if (!sources || sources.length === 0) return { kind: "cannot" };
+    const label = travelTimeRangeLabel(sources);
+    return label ? { kind: "time", label } : { kind: "outOfRange" };
+  }, [resolveTarget, collectAttackSources]);
+
   const mapCursorDeps = useCallback((): MapCursorDeps => {
     const derived = getDerived();
     const now = serverNow();
@@ -2304,7 +2337,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       t,
       fmt,
       now,
-      announce,
+      say,
       bodies: collectMapBodies(conn, myIdentity, getAllianceHexes(conn, myIdentity), derived, now),
       galaxies: [...conn.db.galaxy.iter()],
       incoming: incomingAttacks(collectMovements(conn, myIdentity, derived)),
@@ -2326,70 +2359,85 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         focusIdentity(myIdentity);
       },
       openRing: (b) => openBodyRing(b.kind, b.id),
-      openSend: (source, target) => {
-        if (source.kind !== "planet" && source.kind !== "sun") return false;
-        const descriptor = attackDescriptorFor(source.kind, target.kind);
-        return !!descriptor && openAttackMenu([source.id], descriptor, target.id);
-      },
       sendSelectionAt: (target) => sendSelectionAt(target.kind, target.id),
       openOwnerCard: (hex) => onPlayerSelect?.(hex),
       toggleSelected: (b) => {
         toggleSelection(b.kind, b.id);
         return selectionSize();
       },
-      quote: (source, target) => {
-        if (source.kind !== "planet" && source.kind !== "sun") return null;
-        const descriptor = attackDescriptorFor(source.kind, target.kind);
-        const at = resolveTarget(target.kind, target.id);
-        if (!descriptor || !at) return null;
-        const [src] = collectAttackSources([source.id], descriptor, { id: target.id, ...at });
-        return src ? { travelMs: src.travelMs, outOfRange: src.outOfRange } : null;
-      },
+      quoteSelection,
     };
-  }, [t, fmt, conn, myIdentity, getDerived, focusIdentity, openBodyRing, openAttackMenu, sendSelectionAt, onPlayerSelect, toggleSelection, resolveTarget, collectAttackSources]);
+  }, [t, fmt, say, conn, myIdentity, getDerived, focusIdentity, openBodyRing, sendSelectionAt, onPlayerSelect, toggleSelection, quoteSelection]);
 
-  // Called first by the map's key handler. True when the key was the cursor's, which then
-  // keeps it away from panning and the drag modifiers. M, from anywhere outside a text
-  // field or a dialog, puts the keyboard on the map.
+  // Switching the mode on also focuses the map: a screen reader only hands the arrow keys
+  // to a focused `role="application"`. Switching it off leaves focus alone.
+  const setCursorMode = useCallback((on: boolean) => {
+    cursorModeRef.current = on;
+    setCursorModeState(on);
+    safeLocal.setItem("mapCursor", on ? "on" : "off");
+    if (!on) {
+      announce(t("cursor.off"));
+      setCursorCaption(null);
+      return;
+    }
+    canvasRef.current?.focus();
+    mapCursorRef.current = enterMap(mapCursorRef.current, mapCursorDeps());
+  }, [t, mapCursorDeps]);
+
+  // Called by the map's key handler, for keys the map owns (`mapOwnsKey`). True when the key
+  // was the cursor's, which then keeps it away from panning and the drag modifiers.
   const mapCursorKeyRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  // Escape's last layer, for the same reason: the input effect below does not re-run.
+  const leaveCursorModeRef = useRef<() => void>(() => {});
   useEffect(() => {
+    leaveCursorModeRef.current = () => setCursorMode(false);
     mapCursorKeyRef.current = (e: KeyboardEvent) => {
-      const canvas = canvasRef.current;
-      if (!canvas || e.ctrlKey || e.metaKey || e.altKey) return false;
-      if (!mapCursorActive()) {
-        if (e.key !== "m" && e.key !== "M") return false;
+      if (e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (e.key === "m" || e.key === "M") {
         if (e.repeat || document.activeElement?.closest('[role="dialog"]')) return false;
         e.preventDefault();
-        // Focused by an earlier click, the canvas is focused but not in cursor mode, and
-        // a second focus() would fire no focus event.
-        if (document.activeElement === canvas) canvas.blur();
-        canvas.focus();
+        setCursorMode(!cursorModeRef.current);
         return true;
       }
+      if (!cursorModeRef.current) return false;
+      // Space held through a drag is the automation modifier, not a selection toggle; and
+      // with a control focused, Space presses that control.
+      if (e.key === " " && (dragRef.current || !focusOnMap(e.target as HTMLElement | null, { canvas: canvasRef.current, body: document.body }))) return false;
       const r = handleMapCursorKey(e, mapCursorRef.current, mapCursorDeps());
       mapCursorRef.current = r.state;
       if (r.handled) e.preventDefault();
       return r.handled;
     };
-  }, [mapCursorActive, mapCursorDeps]);
+  }, [setCursorMode, mapCursorDeps]);
 
+  // Tab onto the map is the screen reader's way in, so keyboard focus switches the mode on.
+  // A click never gives the canvas focus (see its onMouseDown), and a mode already on is
+  // left as it is.
   const handleMapFocus = useCallback(() => {
-    if (!mapCursorActive()) return;
-    mapCursorRef.current = enterMap(mapCursorRef.current, mapCursorDeps());
-  }, [mapCursorActive, mapCursorDeps]);
+    const c = canvasRef.current;
+    if (!cursorModeRef.current && c?.matches(":focus-visible")) setCursorMode(true);
+  }, [setCursorMode]);
 
-  // What changes under the cursor without a key press: a capture of the body it is on, or
-  // the marked source being lost.
+  // In cursor mode a press on a body moves the cursor there, so a sighted player can point
+  // and carry on with the arrow keys. The press still does whatever it does otherwise.
+  const placeCursorAt = useCallback((clientX: number, clientY: number) => {
+    if (!cursorModeRef.current) return;
+    const [wx, wy] = screenToWorld(clientX, clientY);
+    const hit = findBodyAt(wx, wy, true);
+    if (hit) mapCursorRef.current = placeCursor(mapCursorRef.current, mapCursorDeps(), hit);
+  }, [screenToWorld, findBodyAt, mapCursorDeps]);
+
+  // What changes under the cursor without a key press: the body it is on changing hands.
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (!mapCursorActive()) return;
+      if (!cursorModeRef.current) return;
       const bodies = collectMapBodies(conn, myIdentity, getAllianceHexes(conn, myIdentity), getDerived(), serverNow());
       const r = reconcileCursor(mapCursorRef.current, bodies, t, fmt);
       mapCursorRef.current = r.state;
-      if (r.notice) announce(r.notice, "assertive");
+      if (r.notice) say(r.notice, "assertive");
     }, 1000);
     return () => window.clearInterval(id);
-  }, [conn, myIdentity, getDerived, mapCursorActive, t, fmt]);
+  }, [conn, myIdentity, getDerived, say, t, fmt]);
 
   // Expose focusPlayer to parent via ref
   useImperativeHandle(ref, () => ({
@@ -4388,7 +4436,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // a frame where every selected id is still live.
         let stalePlanets: bigint[] | null = null;
         // One radius for every planet, so the ring is the same size on all of them.
-        const ringR = PLANET_RADIUS + 7;
+        const ringR = selectionRingRadius("planet");
         for (const selPlanetId of selectedPlanetIdsRef.current) {
           const sp = derived.planetById.get(selPlanetId);
           if (missing(missingSince.planets, selPlanetId, sp === undefined)) {
@@ -4410,7 +4458,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             (staleSuns ??= []).push(selSunId);
           }
           if (ss) {
-            const ringR = SUN_OUTER_PX + 6;
+            const ringR = selectionRingRadius("sun");
             const cx = ss.x * GRID_UNIT;
             const cy = ss.y * GRID_UNIT;
             if (cx + ringR < left || cx - ringR > right ||
@@ -4427,7 +4475,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         for (const selBhId of selectedBlackHoleIdsRef.current) {
           const bh = conn.db.black_hole.galaxyId.find(selBhId);
           if (bh) {
-            const ringR = BH_OUTER_PX + 6;
+            const ringR = selectionRingRadius("blackhole");
             const cx = bh.positionX * GRID_UNIT;
             const cy = bh.positionY * GRID_UNIT;
             if (cx + ringR < left || cx - ringR > right ||
@@ -4444,7 +4492,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         for (const selBaseId of selectedBaseIdsRef.current) {
           const b = conn.db.base.baseId.find(selBaseId);
           if (b) {
-            const ringR = PLANET_RADIUS + 7;
+            const ringR = selectionRingRadius("base");
             const cx = b.positionX * GRID_UNIT;
             const cy = b.positionY * GRID_UNIT;
             if (cx + ringR < left || cx - ringR > right ||
@@ -4490,32 +4538,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.globalAlpha = 1;
       }
 
-      // The keyboard cursor, and a line to it from the marked send source, so a sighted
-      // helper can follow what is being read. Only while the map has keyboard focus.
+      // The map cursor: the selection ring's shape, further out, white over a dark edge so it
+      // reads on any body colour, pulsing so it is found at a glance. Never thinner on screen
+      // than a few pixels, however far out the camera is.
       {
-        const canvasEl = canvasRef.current;
-        const cur = mapCursorRef.current;
-        if (cur.cursor && canvasEl && document.activeElement === canvasEl && canvasEl.matches(":focus-visible")) {
-          const at = resolveTarget(cur.cursor.kind, cur.cursor.id);
-          if (at) {
-            const cx = at.x * GRID_UNIT;
-            const cy = at.y * GRID_UNIT;
-            const bodyR = cur.cursor.kind === "sun" ? SUN_OUTER_PX : cur.cursor.kind === "blackhole" ? BH_OUTER_PX : PLANET_RADIUS;
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 3;
-            ctx.setLineDash([8, 5]);
-            ctx.beginPath();
-            ctx.arc(cx, cy, bodyR + 12, 0, Math.PI * 2);
-            if (cur.mark && !sameBody(cur.mark, cur.cursor)) {
-              const from = resolveTarget(cur.mark.kind, cur.mark.id);
-              if (from) {
-                ctx.moveTo(from.x * GRID_UNIT, from.y * GRID_UNIT);
-                ctx.lineTo(cx, cy);
-              }
-            }
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
+        const cur = mapCursorRef.current.cursor;
+        const at = cursorModeRef.current && cur ? resolveTarget(cur.kind, cur.id) : null;
+        if (cur && at) {
+          const cx = at.x * GRID_UNIT;
+          const cy = at.y * GRID_UNIT;
+          const r = Math.max(selectionRingRadius(cur.kind) + 8, 14 / cam.zoom);
+          ctx.globalAlpha = 0.75 + 0.25 * Math.sin(now / 250);
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(0, 0, 0, 0.8)";
+          ctx.lineWidth = 5 / Math.min(1, cam.zoom);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 3 / Math.min(1, cam.zoom);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
         }
       }
 
@@ -5924,8 +5966,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // Text fields never, and navigation keys only with nothing else focused: an arrow key
+      // that moves between a ring's items or a panel's tabs must not also pan the camera.
+      if (!mapOwnsKey(e.key, e.target as HTMLElement | null, { canvas, body: document.body })) return;
       // Before `keysRef`: an arrow key the cursor took must not also pan the camera.
       if (mapCursorKeyRef.current(e)) return;
       keysRef.current.add(e.key);
@@ -5947,8 +5990,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           selectedBaseIdsRef.current.size > 0
         ) {
           clearSelection();
-        } else {
+        } else if (boxModeRef.current !== "off") {
           setBoxMode("off");
+        } else if (cursorModeRef.current) {
+          leaveCursorModeRef.current();
         }
         return;
       }
@@ -6584,6 +6629,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (document.activeElement instanceof HTMLElement && document.activeElement !== e.currentTarget) {
             document.activeElement.blur();
           }
+          placeCursorAt(e.clientX, e.clientY);
         }}
         style={{
           display: "block",
@@ -6594,6 +6640,21 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           cursor: boxMode !== "off" ? "crosshair" : isDragging ? "grabbing" : "default",
         }}
       />
+      {/* What the map cursor last said, for a sighted player. Hidden from assistive
+          technology: the live region has already read it. */}
+      {cursorMode && cursorCaption && (
+        <OverlayChip ariaHidden testId="cursor-caption" style={{
+          position: "absolute",
+          bottom: phone ? "calc(170px + env(safe-area-inset-bottom))" : 110,
+          ...bottomNoticeSlot(phone),
+          maxWidth: "min(640px, calc(100vw - 32px))",
+          padding: "6px 12px",
+          pointerEvents: "none",
+          zIndex: Z_NOTICE,
+        }}>
+          {cursorCaption}
+        </OverlayChip>
+      )}
       {lockoutSeconds > 0 && (
         <OverlayChip ariaHidden style={{
           position: "absolute",
@@ -6806,6 +6867,17 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         />
         {/* Every binding in the list needs a keyboard or a mouse, so a touchscreen gets
             no button for it. */}
+        {/* The map cursor needs a keyboard, like the shortcut list below. */}
+        {!isTouchDevice() && (
+          <IconButton
+            icon={<Crosshair size={18} />}
+            label={t("rim.cursor")}
+            data-testid="btn-cursor"
+            active={cursorMode}
+            title={t("canvas.cursorHelp")}
+            onClick={() => setCursorMode(!cursorModeRef.current)}
+          />
+        )}
         {!isTouchDevice() && (
           <IconButton
             icon={<Keyboard size={18} />}
