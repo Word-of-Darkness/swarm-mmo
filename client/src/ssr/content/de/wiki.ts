@@ -348,7 +348,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Logistikkarte:</b> zeichnet deine Versorgungslinien und lässt deine Planeten ohne Automatik blinken, sodass Lücken auffallen.</p>
 <h2>Fokus-Panel</h2>
 <p>Die Fokus-Taste öffnet ein Panel, statt die Kamera direkt zu zentrieren. <b>Schnellfokus</b> macht, was die Taste bisher tat: auf deinen grössten Besitz zentrieren, ein Schwarzes Loch am schwersten gewichtet, dann eine Sonne oder eine Basis (beide halten Supersonden), dann ein Planet oder ein Meteorit, sonst das Objekt mit den meisten Sonden.</p>
-<p>Darunter listen Reiter jeden Planeten, jede Sonne, jedes Schwarze Loch und jede Basis, die dir gehört, sowie jeden Meteoriten, den du hältst, dazu jede Sondenbewegung, an der du beteiligt bist: Angriffe und Verstärkungen, die du geschickt hast, Sonden, die zwischen deinen eigenen Planeten unterwegs sind, und Unterstützung oder Angriffe, die von jemand anderem eintreffen. Ein Klick auf einen Körper zentriert die Kamera darauf; ein Klick auf eine Bewegung zentriert auf die Sonden an ihrer aktuellen Position, wo auch immer sie sich gerade auf der Strecke befinden.</p>`,
+<p>Darunter listen Reiter jeden Planeten, jede Sonne, jedes Schwarze Loch und jede Basis, die dir gehört, sowie jeden Meteoriten, den du hältst, dazu jede Sondenbewegung, an der du beteiligt bist: Angriffe und Verstärkungen, die du geschickt hast, Sonden, die zwischen deinen eigenen Planeten unterwegs sind, und Unterstützung oder Angriffe, die von jemand anderem eintreffen. Ein Klick auf einen Körper zentriert die Kamera darauf; ein Klick auf eine Bewegung zentriert auf die Sonden an ihrer aktuellen Position, wo auch immer sie sich gerade auf der Strecke befinden.</p>
+<p>Jeder Körper-Reiter lässt sich filtern: nach ID oder Name, nach Stufenbereich (bei Planeten und Basen), nach einer Mindestanzahl Sonden, nach Galaxie, sobald du Körper in mehr als einer hältst, und nach Automatik: Auto-Upgrade oder Auto-Angriff bei einem Planeten, Relais bei einer Sonne. <b>Filter löschen</b> setzt das alles zurück. Die Spaltenköpfe, ID, Stufe, Sonden und Distanz zur Mitte der Ansicht, sortieren die Liste, und erneutes Klicken auf die sortierte Spalte kehrt die Reihenfolge um; eine Zeile über der Liste zeigt, wie viele Körper passen, etwa "12 von 40 Planeten". Filter und Sortierung bleiben erhalten, wenn du das Panel das nächste Mal öffnest.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -414,6 +415,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Am Senderad: Senden-Knopf</td><td>Die angepeilte Menge starten, in der Lücke unter dem Ring</td></tr>
 <tr><td>Am Senderad: Auto-Knopf</td><td>Das Rad auf Angriffsautomatik umschalten; sein Senden-Knopf wird zu <b>Setzen</b></td></tr>
 <tr><td>Am Senderad: Setzen-Knopf</td><td>Die angepeilte Schwelle als Automatik übernehmen, auch die Schwelle, mit der das Rad geöffnet hat</td></tr>
+<tr><td>Am Senderad: Pfeiltasten</td><td>Verschiebt die Ausrichtung um 1% (ein grösserer Schritt, während eine Automatikschwelle gesetzt wird)</td></tr>
+<tr><td>Am Senderad: Bild auf / Bild ab</td><td>Verschiebt die Ausrichtung um 10%</td></tr>
+<tr><td>Am Senderad: Pos1 / Ende</td><td>Verschiebt die Ausrichtung auf 0% oder 100%</td></tr>
 <tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Emote / Name / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
 <tr><td>Eigene Basis anklicken</td><td>Basismenü (Aufwerten / Emote / Name / Wählen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet, Sonne oder Schwarzes Loch zur Auswahl hinzufügen</td></tr>
@@ -431,6 +435,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Bildschirmrand</td><td>Schwenken, während ein Schwarm gezogen wird</td></tr>
 <tr><td>Schaltfläche Fokus</td><td>Öffnet das <a href="/de/wiki/strategy">Fokus-Panel</a>: Schnellsprung zu deinem grössten Besitz, oder blättere zu jedem deiner Planeten, Sonnen, Schwarzen Löcher, Basen, Meteoriten und Sondenbewegungen im Flug</td></tr>
+<tr><td>F (ausserhalb eines Textfelds)</td><td>Öffnet oder schliesst das <a href="/de/wiki/strategy">Fokus-Panel</a></td></tr>
 </tbody>
 </table>
 
@@ -478,7 +483,12 @@ Antippen gibt, erklären sowohl das Symbol als auch das Popup stattdessen, wie m
 Teilen-Menü zum Startbildschirm hinzufügt.</p>
 
 <h2>Farbsehen</h2>
-<p>Das <b>Konto</b>-Panel hat eine Einstellung <b>Farbsehen</b>, mit einer Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit und einem Modus mit hohem Kontrast. Sie erfasst die Strategiekarte, die Spielerfarben, die Warnfarbe für Meteoriten, verlassene Basen und Kometen-Timer, das Grau der neutralen Körper sowie die Gut- und Schlecht-Farben in Panels und Logs; in den Farbenblind-Modi werden Logs nur noch nach schlecht, gut oder eingehend eingefärbt, nicht mehr nach Körperart.</p>`,
+<p>Das <b>Konto</b>-Panel hat eine Einstellung <b>Farbsehen</b>, mit einer Palette für Rot-Grün- oder Blau-Gelb-Farbenblindheit und einem Modus mit hohem Kontrast. Sie erfasst die Strategiekarte, die Spielerfarben, die Warnfarbe für Meteoriten, verlassene Basen und Kometen-Timer, das Grau der neutralen Körper sowie die Gut- und Schlecht-Farben in Panels und Logs; in den Farbenblind-Modi werden Logs nur noch nach schlecht, gut oder eingehend eingefärbt, nicht mehr nach Körperart.</p>
+<h2>Barrierefreiheit</h2>
+<p>Das Spiel lässt sich vollständig über die Tastatur bedienen und funktioniert mit einem Bildschirmleser, hauptsächlich über das <a href="/de/wiki/strategy">Fokus-Panel</a>. Drück <b>F</b> ausserhalb eines Textfelds, um es zu öffnen oder zu schliessen. Tab erreicht zuerst einen Link <b>Zum Fokus-Panel springen</b>, sodass du nicht durch die ganze Karte tabben musst, um dorthin zu gelangen.</p>
+<p>Jeder Körper in der Liste des Panels hat drei Schaltflächen: <b>Aktionen</b> öffnet sein Menü, denselben Ring, den ein Antippen auf der Karte öffnet (Aufwerten, Auto-Upgrade, Geben, Umbenennen, Wählen und so weiter); <b>Ziele</b> listet die Körper, an die er senden kann, am nächsten zuerst, jeweils mit Besitzer, Stufe, Garnison und Distanz, sowie wie viele Sonden ihn einnehmen oder aufwerten; und <b>Wählen</b> nimmt ihn in die Auswahl auf. Jedes Ziel hat eine eigene Schaltfläche <b>Senden…</b>, die das <a href="/de/wiki/attacking">Senderad</a> darauf öffnet; bei aktiver Auswahl schickt <b>Senden…</b> stattdessen die ganze Auswahl dorthin. Die Zielliste erfasst nur, was auf der Karte in der Nähe der Quelle bereits geladen ist; sie zu öffnen verschiebt die Kamera dorthin, und die Liste füllt sich, während der Bereich lädt.</p>
+<p>Das Senderad und die Radialmenüs lassen sich beide über die Tastatur bedienen. Am Rad verschieben die Pfeiltasten die Ausrichtung um 1% (ein grösserer Schritt, während eine Automatikschwelle gesetzt wird), Bild auf und Bild ab um 10%, Pos1 und Ende springen an die Enden, Tab erreicht <b>Abbrechen</b>, <b>Auto</b> und <b>Senden</b>, und Enter schickt die eingestellte Menge; Ziffern und C senden weiterhin sofort. Ein Bildschirmleser liest es als Regler vor, mit dem Prozentsatz, wie viele Sonden er schickt und wie viele ankommen, sowie der Flugzeit. In einem Radialmenü bewegen die Pfeiltasten zwischen den Schaltflächen, Enter drückt die fokussierte, und Escape schliesst es; Kosten oder Voraussetzung einer Schaltfläche werden dabei mit vorgelesen.</p>
+<p>Dialoge und Panels werden beim Öffnen angesagt, und der Tastaturfokus kehrt beim Schliessen dorthin zurück, wo er war. Ablehnungen, ein Verbindungsabbruch und die Bremse für Aktionsschübe werden vorgelesen, ebenso neue Chat-Nachrichten und neue Einträge im <a href="/de/wiki/notifications">Ereignisse</a>-Panel: Angriffe, Einnahmen, Verluste, eingehende Schwärme und Clan-Ereignisse. Das <b>Konto</b>-Panel hat einen Schalter, <b>Spielereignisse für Bildschirmleser vorlesen</b>, standardmässig an.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {

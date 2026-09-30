@@ -347,7 +347,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Logistics map:</b> draws your supply lines and blinks your planets that are missing automations, so gaps in your coverage stand out.</p>
 <h2>Focus panel</h2>
 <p>The Focus button opens a panel rather than jumping the camera directly. <b>Quick focus</b> does what the button used to: centre on your largest holding, weighing a black hole heaviest, a sun or a base next (both hold super-probes), then a planet or a meteorite, and otherwise whichever has the most probes.</p>
-<p>Below it, tabs list every planet, sun, black hole and base you own, and every meteorite you hold, plus every probe movement you are part of: attacks and reinforcements you sent, probes moving between your own planets, and support or attacks arriving from someone else. Clicking a body centres the camera on it; clicking a movement centres on the probes at their current position, wherever they are along the line.</p>`,
+<p>Below it, tabs list every planet, sun, black hole and base you own, and every meteorite you hold, plus every probe movement you are part of: attacks and reinforcements you sent, probes moving between your own planets, and support or attacks arriving from someone else. Clicking a body centres the camera on it; clicking a movement centres on the probes at their current position, wherever they are along the line.</p>
+<p>Each body tab can be filtered by id or name, by level range (planets and bases), by a minimum number of probes, by galaxy once you hold bodies in more than one, and by automation: auto-upgrade or auto-attack for a planet, relay for a sun. <b>Clear filters</b> resets all of it. The column headers, id, level, probes and distance from the middle of the view, sort the list, and pressing the sorted one again reverses the order; a line above the list reads how many bodies match, for example "12 of 40 planets". The filter and sort stay in place the next time you open the panel.</p>`,
     related: ["controls", "automation", "attacking"],
   },
   {
@@ -413,6 +414,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Send dial: Send button</td><td>Launch the aimed amount, in the gap under the ring</td></tr>
 <tr><td>Send dial: Auto button</td><td>Switch the dial to setting attack automation; its send button becomes <b>Set</b></td></tr>
 <tr><td>Send dial: Set button</td><td>Apply the aimed threshold as the automation, including the threshold the dial opened on</td></tr>
+<tr><td>Send dial: Arrow keys</td><td>Move the aim by 1% (a larger step while setting an automation threshold)</td></tr>
+<tr><td>Send dial: Page Up / Page Down</td><td>Move the aim by 10%</td></tr>
+<tr><td>Send dial: Home / End</td><td>Move the aim to 0% or 100%</td></tr>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / emote / rename / select), or the group send target with a selection live</td></tr>
 <tr><td>Click own base</td><td>Base menu (upgrade / emote / rename / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
@@ -430,6 +434,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Edge of screen</td><td>Pan while dragging a swarm</td></tr>
 <tr><td>Focus button</td><td>Open the <a href="/wiki/strategy">Focus panel</a>: quick-jump to your largest holding, or browse and jump to any of your planets, suns, black holes, bases, meteorites, and probe movements in flight</td></tr>
+<tr><td>F (outside a text field)</td><td>Open or close the <a href="/wiki/strategy">Focus panel</a></td></tr>
 </tbody>
 </table>
 
@@ -471,7 +476,12 @@ your finger, the dial locking onto a mark, and a send.</p>
 <p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>
 
 <h2>Colour vision</h2>
-<p>The <b>Account</b> panel has a <b>Colour vision</b> setting, with a red-green or blue-yellow colour-blind palette and a high-contrast mode. It covers the strategic map, player colours, the warning colour shared by meteorites, abandoned bases and comet timers, the grey used for neutral bodies, and the good and bad colours in panels and logs; in the colour-blind modes, logs are coloured only by bad, good or incoming, not by body type.</p>`,
+<p>The <b>Account</b> panel has a <b>Colour vision</b> setting, with a red-green or blue-yellow colour-blind palette and a high-contrast mode. It covers the strategic map, player colours, the warning colour shared by meteorites, abandoned bases and comet timers, the grey used for neutral bodies, and the good and bad colours in panels and logs; in the colour-blind modes, logs are coloured only by bad, good or incoming, not by body type.</p>
+<h2>Accessibility</h2>
+<p>The game is playable by keyboard alone and works with a screen reader, mainly through the <a href="/wiki/strategy">Focus panel</a>. Press <b>F</b> outside a text field to open or close it. Tab first reaches a <b>Skip to the Focus panel</b> link, so you do not have to tab across the whole map to get there.</p>
+<p>Each of your bodies in the panel's list has three buttons: <b>Actions</b> opens its menu, the same ring a tap opens on the map (upgrade, auto-upgrade, give, rename, select and so on); <b>Targets</b> lists the bodies it can send at, nearest first, each with its owner, level, garrison and distance, and how many probes take it or level it up; and <b>Select</b> adds it to the selection. Each target has its own <b>Send…</b> button, which opens the <a href="/wiki/attacking">send dial</a> on it; with a selection active, <b>Send…</b> sends the whole selection there instead. The target list only covers what has loaded on the map near the source, so opening it moves the camera there and the list fills in as the area loads.</p>
+<p>The send dial and the radial menus both work from the keyboard. On the dial, arrow keys move the aim by 1% (a larger step while setting an automation threshold), Page Up and Page Down move it by 10%, Home and End jump to the ends, Tab reaches <b>Cancel</b>, <b>Auto</b> and <b>Send</b>, and Enter sends what it is set to; digits and C still send at once. A screen reader reads it as a slider, with the percentage, how many probes it sends and how many arrive, and the travel time. On a radial menu, arrow keys move between its buttons, Enter presses the one with focus, and Escape closes it; a button's cost or requirement is read out along with it.</p>
+<p>Dialogs and panels are announced when they open, and keyboard focus returns to where it was once they close. Refusals, a lost connection and the action rate limit are read out, along with new chat messages and new entries in the <a href="/wiki/notifications">Logs</a> panel: attacks, captures, losses, incoming swarms and clan events. The <b>Account</b> panel has a switch, <b>Read out game events for screen readers</b>, on by default.</p>`,
     related: ["strategy", "automation", "getting-started", "notifications"],
   },
   {

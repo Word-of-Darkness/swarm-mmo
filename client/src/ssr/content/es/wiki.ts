@@ -348,7 +348,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p><b>Mapa logístico:</b> dibuja tus líneas de suministro y hace parpadear tus planetas sin automatización, para que se vean los huecos.</p>
 <h2>Panel de enfoque</h2>
 <p>El botón Enfocar abre un panel en lugar de mover la cámara directamente. <b>Enfoque rápido</b> hace lo que hacía antes el botón: centrar la cámara en tu mayor posesión, dando más peso a un agujero negro, luego a un sol o una base (ambos llevan supersondas), luego a un planeta o un meteorito y, si no, el que tenga más sondas.</p>
-<p>Debajo, unas pestañas listan cada planeta, sol, agujero negro y base que posees, y cada meteorito que tengas, además de cada movimiento de sondas en el que participas: ataques y refuerzos que enviaste, sondas que se mueven entre tus propios planetas, y apoyo o ataques que llegan de alguien más. Hacer clic en un cuerpo centra la cámara en él; hacer clic en un movimiento centra la cámara en las sondas, en su posición actual, estén donde estén en el trayecto.</p>`,
+<p>Debajo, unas pestañas listan cada planeta, sol, agujero negro y base que posees, y cada meteorito que tengas, además de cada movimiento de sondas en el que participas: ataques y refuerzos que enviaste, sondas que se mueven entre tus propios planetas, y apoyo o ataques que llegan de alguien más. Hacer clic en un cuerpo centra la cámara en él; hacer clic en un movimiento centra la cámara en las sondas, en su posición actual, estén donde estén en el trayecto.</p>
+<p>Cada pestaña de cuerpos se puede filtrar por id o nombre, por rango de nivel (planetas y bases), por un mínimo de sondas, por galaxia en cuanto tengas cuerpos en más de una, y por automatización: automejora o ataque automático para un planeta, relé para un sol. <b>Limpiar filtros</b> lo restablece todo. Las cabeceras de columna, id, nivel, sondas y distancia al centro de la vista, ordenan la lista, y pulsar de nuevo la que ya está ordenada invierte el orden; una línea sobre la lista indica cuántos cuerpos coinciden, por ejemplo «12 de 40 planetas». El filtro y el orden se mantienen la próxima vez que abras el panel.</p>`,
       related: ["controls", "automation", "attacking"],
     },
     {
@@ -414,6 +415,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>En el dial: botón Enviar</td><td>Lanza la cantidad apuntada, en el hueco bajo el anillo</td></tr>
 <tr><td>En el dial: botón Auto</td><td>Cambia el dial para fijar automatización de ataque; su botón de envío se convierte en <b>Fijar</b></td></tr>
 <tr><td>En el dial: botón Fijar</td><td>Aplica el umbral apuntado como automatización, incluido el umbral con el que se abrió el dial</td></tr>
+<tr><td>En el dial: flechas</td><td>Mueve la puntería un 1% (un paso mayor mientras se fija un umbral de automatización)</td></tr>
+<tr><td>En el dial: Re Pág / Av Pág</td><td>Mueve la puntería un 10%</td></tr>
+<tr><td>En el dial: Inicio / Fin</td><td>Salta la puntería al 0% o al 100%</td></tr>
 <tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / gesto / nombrar / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Clic en base propia</td><td>Menú de base (mejorar / gesto / nombrar / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
@@ -431,6 +435,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Borde de la pantalla</td><td>Mover la cámara mientras arrastras un enjambre</td></tr>
 <tr><td>Botón Enfocar</td><td>Abre el <a href="/es/wiki/strategy">panel de enfoque</a>: salto rápido a tu mayor posesión, o explora y salta a cualquiera de tus planetas, soles, agujeros negros, bases, meteoritos y movimientos de sondas en curso</td></tr>
+<tr><td>F (fuera de un campo de texto)</td><td>Abre o cierra el <a href="/es/wiki/strategy">panel de enfoque</a></td></tr>
 </tbody>
 </table>
 
@@ -478,7 +483,12 @@ tanto el icono como la ventana emergente explican en su lugar cómo añadirlo a 
 inicio desde el menú Compartir.</p>
 
 <h2>Visión del color</h2>
-<p>El panel <b>Cuenta</b> tiene un ajuste <b>Visión del color</b>, con una paleta para daltonismo rojo-verde o azul-amarillo y un modo de alto contraste. Cubre el mapa táctico, los colores de los jugadores, el color de advertencia de los meteoritos, las bases abandonadas y los temporizadores de cometas, el gris de los cuerpos neutrales, y los colores de bien y mal en los paneles y registros; en los modos para daltonismo, los registros ahora se colorean solo por malo, bueno o entrante, no por tipo de cuerpo.</p>`,
+<p>El panel <b>Cuenta</b> tiene un ajuste <b>Visión del color</b>, con una paleta para daltonismo rojo-verde o azul-amarillo y un modo de alto contraste. Cubre el mapa táctico, los colores de los jugadores, el color de advertencia de los meteoritos, las bases abandonadas y los temporizadores de cometas, el gris de los cuerpos neutrales, y los colores de bien y mal en los paneles y registros; en los modos para daltonismo, los registros ahora se colorean solo por malo, bueno o entrante, no por tipo de cuerpo.</p>
+<h2>Accesibilidad</h2>
+<p>El juego se puede jugar solo con el teclado y funciona con lector de pantalla, sobre todo a través del <a href="/es/wiki/strategy">panel <b>Enfoque</b></a>. Pulsa <b>F</b> fuera de un campo de texto para abrirlo o cerrarlo. El primer Tab lleva a un enlace <b>Ir al panel Enfoque</b>, así no hace falta pasar por todo el mapa con Tab para llegar hasta él.</p>
+<p>Cada uno de tus cuerpos en la lista del panel tiene tres botones: <b>Acciones</b> abre su menú, el mismo anillo que abre un toque en el mapa (mejorar, automejora, ceder, nombrar, seleccionar y demás); <b>Objetivos</b> lista los cuerpos a los que puede enviar, más cercanos primero, cada uno con su dueño, nivel, guarnición y distancia, y cuántas sondas lo toman o lo suben de nivel; y <b>Seleccionar</b> lo añade a la selección. Cada objetivo tiene su propio botón <b>Enviar…</b>, que abre el <a href="/es/wiki/attacking">dial de envío</a> sobre él; con una selección activa, <b>Enviar…</b> envía toda la selección hacia allí en su lugar. La lista de objetivos solo cubre lo que se ha cargado en el mapa cerca del origen, así que abrirla mueve la cámara hasta allí y la lista se completa a medida que se carga la zona.</p>
+<p>El dial de envío y los menús radiales también funcionan por teclado. En el dial, las flechas mueven la puntería un 1% (un paso mayor mientras se fija un umbral de automatización), Re Pág y Av Pág la mueven un 10%, Inicio y Fin saltan a los extremos, Tab llega a <b>Cancelar</b>, <b>Auto</b> y <b>Enviar</b>, e Intro envía la cantidad marcada; los números y C siguen enviando al instante. Un lector de pantalla lo lee como un control deslizante, con el porcentaje, cuántas sondas envía y cuántas llegan, y el tiempo de viaje. En un menú radial, las flechas mueven el foco entre sus botones, Intro pulsa el que tiene el foco, y Escape lo cierra; el coste o requisito de un botón se lee junto con él.</p>
+<p>Los diálogos y paneles se anuncian al abrirse, y el foco del teclado vuelve a donde estaba en cuanto se cierran. Los rechazos, una conexión perdida y el límite de ráfagas de acciones se leen en voz alta, junto con los mensajes de chat nuevos y las entradas nuevas del panel <a href="/es/wiki/notifications">Registro</a>: ataques, capturas, pérdidas, enjambres entrantes y eventos de clan. El panel <b>Cuenta</b> tiene un interruptor, <b>Leer eventos del juego para lectores de pantalla</b>, activado por defecto.</p>`,
       related: ["strategy", "automation", "getting-started", "notifications"],
     },
     {

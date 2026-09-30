@@ -72,6 +72,7 @@ import {
   inkOn,
 } from "./constants";
 import { showToast } from "./toast";
+import { announce } from "./announcer";
 import { openShortcuts } from "./Shortcuts";
 import { reportOutcome } from "./reportOutcome";
 import { useColourVision } from "./colourVision";
@@ -644,6 +645,33 @@ export interface GameCanvasHandle {
   /** Middle of the view in grid units. The other half of "centre this on somewhere I
    *  can see", for when the selection is not a single body. */
   getViewCenter: () => { x: number; y: number };
+  /** Centre on one of your bodies and open its ring, as a tap with no selection does. The
+   *  keyboard and screen reader route to a body's actions, from the Focus panel. False when
+   *  the body is not loaded or not yours. */
+  openBodyMenu: (kind: BodyKind, id: bigint) => boolean;
+  /** Centre on `targetId` and open the send dial from `sourceId` at it, the dial a drag
+   *  opens. With a selection live, the whole selection is the source instead, as a tap on
+   *  the target would send it. False when the pairing cannot send. */
+  openSendDial: (sourceKind: SourceKind, sourceId: bigint, targetKind: BodyKind, targetId: bigint) => boolean;
+  /** What a send from one source at a target would do, from the same numbers the dial
+   *  draws: travel time, the border toll, whether the source can field one unit, and the
+   *  exact send that takes the target or levels it up if the source can afford it. */
+  quoteSend: (sourceKind: SourceKind, sourceId: bigint, targetKind: BodyKind, targetId: bigint) => SendQuote | null;
+  /** Add a body to the selection or take it out, as a Ctrl-click does. */
+  toggleSelected: (kind: "planet" | "sun" | "base", id: bigint) => void;
+  /** Whether a body is in the selection, and how many bodies the selection holds. */
+  isSelected: (kind: "planet" | "sun" | "base", id: bigint) => boolean;
+  selectionSize: () => number;
+}
+
+/** See `GameCanvasHandle.quoteSend`. */
+export interface SendQuote {
+  travelMs: number;
+  lossPct: number;
+  /** The source cannot field one conversion unit at this target. */
+  outOfRange: boolean;
+  /** Set when the exact send is affordable: what it achieves and what it costs. */
+  exact?: { reason: ExactSendReason; probes: number };
 }
 
 interface Props {
@@ -809,6 +837,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // call writes nothing and so triggers no further row change to hang a toast off. A
   // player who kept clicking would otherwise watch the map do nothing in silence.
   const lockoutSeconds = useActionLockout(conn, myIdentity);
+  // Announced once as the lockout begins, not every second of its countdown, which is all
+  // the chip below changes by.
+  const lockedOut = lockoutSeconds > 0;
+  useEffect(() => {
+    if (lockedOut) announce(t("toast.rateLimited", lockoutSeconds), "assertive");
+    // Only on the transition into a lockout; the seconds are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockedOut]);
 
   // Say why an action did nothing, at the point on the map where it was attempted.
   const showFlash = useCallback((text: string, worldX: number, worldY: number) => {
@@ -2224,6 +2260,64 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     focusPlayer() {
       return focusIdentity(myIdentity);
     },
+    openBodyMenu(kind: BodyKind, id: bigint) {
+      const target = resolveTarget(kind, id);
+      if (!target) return false;
+      cameraRef.current.x = target.x * GRID_UNIT;
+      cameraRef.current.y = target.y * GRID_UNIT;
+      cameraRef.current.zoom = Math.max(cameraRef.current.zoom, 1);
+      const [sx, sy] = worldToScreen(target.x * GRID_UNIT, target.y * GRID_UNIT);
+      setPlanetPopup(null);
+      setSunPopup(null);
+      setBasePopup(null);
+      setBlackHolePopup(null);
+      if (kind === "planet") setPlanetPopup({ planetId: id, screenX: sx, screenY: sy });
+      else if (kind === "sun") setSunPopup({ sunId: id, screenX: sx, screenY: sy });
+      else if (kind === "base") setBasePopup({ baseId: id, screenX: sx, screenY: sy });
+      else if (kind === "blackhole") setBlackHolePopup({ galaxyId: id, screenX: sx, screenY: sy });
+      else return false;
+      return true;
+    },
+    openSendDial(sourceKind: SourceKind, sourceId: bigint, targetKind: BodyKind, targetId: bigint) {
+      const target = resolveTarget(targetKind, targetId);
+      if (!target) return false;
+      cameraRef.current.x = target.x * GRID_UNIT;
+      cameraRef.current.y = target.y * GRID_UNIT;
+      cameraRef.current.zoom = Math.max(cameraRef.current.zoom, 1);
+      if (sendSelectionAt(targetKind, targetId)) return true;
+      const descriptor = attackDescriptorFor(sourceKind, targetKind);
+      if (!descriptor) return false;
+      return openAttackMenu([sourceId], descriptor, targetId);
+    },
+    quoteSend(sourceKind: SourceKind, sourceId: bigint, targetKind: BodyKind, targetId: bigint) {
+      const descriptor = attackDescriptorFor(sourceKind, targetKind);
+      const target = resolveTarget(targetKind, targetId);
+      if (!descriptor || !target) return null;
+      const [src] = collectAttackSources([sourceId], descriptor, { id: targetId, ...target });
+      if (!src) return null;
+      const q = dragExactQuote(sourceId, descriptor, targetId);
+      return {
+        travelMs: src.travelMs,
+        lossPct: src.lossPct,
+        outOfRange: src.outOfRange,
+        exact: q.kind === "send" ? { reason: q.reason, probes: q.probes } : undefined,
+      };
+    },
+    toggleSelected(kind: "planet" | "sun" | "base", id: bigint) {
+      if (kind === "planet") handlePlanetSelectToggle(id);
+      else if (kind === "sun") handleSunSelectToggle(id);
+      else handleBaseSelectToggle(id);
+    },
+    isSelected(kind: "planet" | "sun" | "base", id: bigint) {
+      const set = kind === "planet" ? selectedPlanetIdsRef.current
+        : kind === "sun" ? selectedSunIdsRef.current
+          : selectedBaseIdsRef.current;
+      return set.has(id);
+    },
+    selectionSize() {
+      return selectedPlanetIdsRef.current.size + selectedSunIdsRef.current.size
+        + selectedBlackHoleIdsRef.current.size + selectedBaseIdsRef.current.size;
+    },
     focusIdentity,
     focusPlanet(x: number, y: number) {
       cameraRef.current.x = x * GRID_UNIT;
@@ -2275,7 +2369,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         y: Math.round(cameraRef.current.y / GRID_UNIT),
       };
     },
-  }), [conn, myIdentity, syncSelCounts, focusIdentity, focusCandidates, getDerived]);
+  }), [conn, myIdentity, syncSelCounts, focusIdentity, focusCandidates, getDerived, resolveTarget, worldToScreen, sendSelectionAt, openAttackMenu, collectAttackSources, dragExactQuote, handlePlanetSelectToggle, handleSunSelectToggle, handleBaseSelectToggle]);
 
   // Render loop
   useEffect(() => {
@@ -6355,8 +6449,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
   return (
     <>
+      {/* A picture to a screen reader, which cannot see planets drawn on a canvas. The
+          label says where the game can be played without it. */}
       <canvas
         ref={canvasRef}
+        role="img"
+        aria-label={t("a11y.mapLabel")}
         style={{
           display: "block",
           width: "100%",
@@ -6367,7 +6465,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }}
       />
       {lockoutSeconds > 0 && (
-        <OverlayChip style={{
+        <OverlayChip ariaHidden style={{
           position: "absolute",
           // Above the toast slot, so a lockout and a confirmation line never overlap.
           bottom: phone ? "calc(120px + env(safe-area-inset-bottom))" : 64,
