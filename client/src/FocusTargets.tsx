@@ -7,6 +7,7 @@ import { hexOfOrNull } from "./identityHex";
 import { bodyNameOf } from "./bodyNames";
 import { computeProbes, formatTravelTime } from "./gameLogic";
 import { serverNow } from "./serverClock";
+import { baseSuperprobesNow } from "./derivedData";
 import { nearbyTargets, type NearbyTarget, type TargetCandidate } from "./nearbyTargets";
 import type { SourceKind } from "./attackControls";
 import { PanelEmpty, PanelNote, panelButtonStyle } from "./PanelUI";
@@ -15,8 +16,8 @@ import { useT, useFmt } from "./i18n";
 
 /** Every body the local tables hold, as a target candidate. A planet's garrison is brought
  *  up to now at its base production rate (an owned planet keeps producing between row
- *  writes; a neutral one does not produce at all); the dial it opens quotes the exact
- *  figure. */
+ *  writes; a neutral one does not produce at all), and a base's is drained down to now the
+ *  same way; the dial it opens quotes the exact figure. */
 function candidates(conn: DbConnection, now: number): TargetCandidate[] {
   const out: TargetCandidate[] = [];
   for (const p of conn.db.planet.iter()) {
@@ -28,7 +29,7 @@ function candidates(conn: DbConnection, now: number): TargetCandidate[] {
     out.push({ kind: "sun", id: s.sunId, x: s.positionX, y: s.positionY, ownerHex: hexOfOrNull(s.ownerId), level: 0, probes: Number(s.probeCount) });
   }
   for (const b of conn.db.base.iter()) {
-    out.push({ kind: "base", id: b.baseId, x: b.positionX, y: b.positionY, ownerHex: hexOfOrNull(b.ownerId), level: b.level, probes: Number(b.superprobes) });
+    out.push({ kind: "base", id: b.baseId, x: b.positionX, y: b.positionY, ownerHex: hexOfOrNull(b.ownerId), level: b.level, probes: baseSuperprobesNow(b, now) });
   }
   for (const bh of conn.db.black_hole.iter()) {
     out.push({ kind: "blackhole", id: bh.galaxyId, x: bh.positionX, y: bh.positionY, ownerHex: hexOfOrNull(bh.ownerId), level: 0, probes: Number(bh.probeCount) });

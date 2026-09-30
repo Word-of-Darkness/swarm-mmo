@@ -1597,6 +1597,12 @@ pub(crate) fn apply_base_action(
             // since the first settle is 0, so `ticks_run == 0 && remaining > 0`
             // short-circuits before anything is re-read) — say so here so nobody hoists
             // the settle out of the loop and breaks the level-by-level accounting.
+            //
+            // The extra settle before the loop is for the first affordability check: the
+            // row is an anchor that only moves on an event, so its `superprobes` can be far
+            // above the live garrison, and a check against it would let `do_upgrade_base`
+            // refuse and fail the whole action instead of stopping cleanly.
+            settle_base(ctx, base_id);
             loop {
                 let Some(base) = ctx.db.base().base_id().find(base_id) else { break };
                 if base.level >= MAX_LEVEL || base.superprobes < base_upgrade_cost(base.level) {

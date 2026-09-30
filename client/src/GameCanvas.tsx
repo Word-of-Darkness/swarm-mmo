@@ -2168,7 +2168,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // Every body a focus jump could land on, as a lazy sequence so a player holding one
   // planet does not pay to build a list of the whole cache. Garrisons move three
   // different ways here: a planet's grows while nobody is looking, so it is projected
-  // FORWARD by `computeProbes`; a base's drains between its 30 s sweeps, so it is
+  // FORWARD by `computeProbes`; a base's drains between the events that settle it, so it is
   // projected BACKWARD by `baseSuperprobesNow`, the same helper its radial menu reads for
   // exactly this reason; a sun's, a black hole's and a comet's move through combat alone
   // and are read as stored.
@@ -3429,8 +3429,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // The garrison, counted down live from the last settle rather than waiting for
-          // the 30 s sweep. A bare number, the same as a planet's probe count: the body is
+          // The garrison, counted down live from the last settle, which the server only
+          // writes when something happens to the base. A bare number, the same as a planet's probe count: the body is
           // what says these are super-probes, not a unit suffix a player has to read.
           const live = baseSuperprobesNow(base, serverNow());
           ctx.fillStyle = labelColor;

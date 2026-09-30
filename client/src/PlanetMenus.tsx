@@ -710,9 +710,8 @@ export function BaseRadialMenu({
 
   const isMax = base.level >= MAX_LEVEL;
   const cost = baseUpgradeCost(base.level);
-  // The live count, not the stored one: the server settles bases on the 30 s sweep, so the
-  // row trails reality and a player would otherwise be told they cannot afford a level they
-  // just paid for.
+  // The live count, not the stored one: the row is an anchor the server moves only on an
+  // event (see `baseSuperprobesNow`), so it can be far above what the base still holds.
   const held = baseSuperprobesNow(base, serverNow());
   const { canUpgrade } = baseMenuControls({ level: base.level, superprobes: held, upgradeCost: cost });
   const isSelected = selectedBaseIds.includes(baseId);
