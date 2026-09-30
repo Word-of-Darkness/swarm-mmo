@@ -3,6 +3,7 @@ import { DbConnection } from "./generated";
 import SidePanel from "./SidePanel";
 import { setFocusSubscription } from "./db";
 import { useDbChange } from "./useDbChange";
+import { bodyNameOf } from "./bodyNames";
 import { useViewport } from "./useViewport";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { formatTravelTime, type FocusCandidate } from "./gameLogic";
@@ -17,6 +18,7 @@ import {
   panelTabStyle,
   TEXT_FAINT,
   TEXT_GHOST,
+  BodyIdCell,
 } from "./PanelUI";
 import { strategicColor, TEXT_COLOR, type StrategicRelation } from "./constants";
 import { useColourVision } from "./colourVision";
@@ -98,6 +100,7 @@ export default function FocusPanel({
     conn.db.swarm,
     conn.db.sun_swarm2,
     conn.db.clan_member2,
+    conn.db.body_name,
   ], CLOCK_INTERVAL_MS);
 
   // A movement's ETA and current position are read against the server's clock rather than
@@ -211,7 +214,10 @@ export default function FocusPanel({
                     textAlign: "left",
                   }}
                 >
-                  <span style={{ color: TEXT_FAINT }}>#{b.id.toString()}</span>
+                  <BodyIdCell
+                    id={b.id}
+                    name={bodyNameOf(conn, bodyTab === "blackHole" ? "blackhole" : bodyTab, b.id)}
+                  />
                   {(bodyTab === "planet" || bodyTab === "base") && <span style={{ textAlign: "right" }}>{t("tech.level", b.level)}</span>}
                   <span style={{ textAlign: "right" }}>{fmt.n(b.probes)}</span>
                 </button>

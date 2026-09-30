@@ -537,6 +537,9 @@ export function connect() {
               // showing, so the whole table is small. Held whole for the reason bases are:
               // the body under an emote may be anywhere on the map.
               "SELECT * FROM emote",
+              // Held whole for the same reason: a named body may be anywhere, and the
+              // galaxy view labels every galaxy with its black hole's name.
+              "SELECT * FROM body_name",
               // Two scalars naming the newest global message, which is all the unread dot
               // needs. The backlog itself streams only while the chat panel is open
               // (`setChatSubscription`).

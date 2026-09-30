@@ -200,7 +200,7 @@ ${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${
       heading: "Schwarze Löcher & Prestige",
       lead: "Im Zentrum jeder Galaxie sitzt ein Schwarzes Loch. Eines kollabieren zu lassen ist das Endgame, und es zerstört die Galaxie, die du dafür erobert hast.",
       body: `
-<p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet neutral und hält eine Garnison aus <b>Megasonden</b>.</p>
+<p>Ein Schwarzes Loch wird als schwarze Scheibe mit Bögen einfallender Materie gezeichnet und bleibt sichtbar, egal wie weit du hinauszoomst. Es startet neutral und hält eine Garnison aus <b>Megasonden</b>. Gehört es dir, benennt sein Name (siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>) auch seine Galaxie, zu sehen auf der Galaxienscheibe in der am weitesten herausgezoomten Ansicht.</p>
 <p>Solange sich von aussen nichts in ihre Galaxie hineinschicken lässt, steht die verbleibende Zeit unter der Garnisonszahl, und die Galaxie ist umrandet, auch wenn du so weit hinauszoomst, dass einzelne Körper nicht mehr gezeichnet werden. Das dauert ${b.gracePeriodDays} Tage, wenn eine Galaxie geschützt entsteht; danach zeigt dieselbe Stelle stattdessen den aktuellen Grenzzoll, der mit zunehmendem Alter der Galaxie auf 0% sinkt (siehe <a href="/de/wiki/attacking">Angriff &amp; Einnahme</a>). Eine ohne Grenze entstandene Galaxie hat weder Umrandung noch Restzeit-Anzeige, und ihre Anzeige beginnt sofort mit dem Warten auf Instabilität.</p>
 <p>Sobald der Zoll bei 0% steht, zählt die Anzeige stattdessen bis zur Instabilität herunter, danach bis zu dem Moment, in dem die Garnison aufgebraucht ist. Diese letzte Anzeige ist bernsteinfarben, und eine instabile Galaxie ist in der am weitesten herausgezoomten Ansicht ebenfalls bernsteinfarben umrandet. Welche der drei Angaben gerade dransteht, steht in dieser Ansicht auch in der Mitte der Galaxienscheibe, wo das Schwarze Loch selbst nicht mehr gezeichnet wird.</p>
 <h2>Angreifen</h2>
@@ -414,16 +414,16 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Am Senderad: Senden-Knopf</td><td>Die angepeilte Menge starten, in der Lücke unter dem Ring</td></tr>
 <tr><td>Am Senderad: Auto-Knopf</td><td>Das Rad auf Angriffsautomatik umschalten; sein Senden-Knopf wird zu <b>Setzen</b></td></tr>
 <tr><td>Am Senderad: Setzen-Knopf</td><td>Die angepeilte Schwelle als Automatik übernehmen, auch die Schwelle, mit der das Rad geöffnet hat</td></tr>
-<tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Emote / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
-<tr><td>Eigene Basis anklicken</td><td>Basismenü (Aufwerten / Emote / Wählen)</td></tr>
+<tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Emote / Name / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
+<tr><td>Eigene Basis anklicken</td><td>Basismenü (Aufwerten / Emote / Name / Wählen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet, Sonne oder Schwarzes Loch zur Auswahl hinzufügen</td></tr>
 <tr><td>Rahmen-Knopf, oder B</td><td>Rahmenauswahl: über leeren Raum ziehen. B schaltet den Modus ein und aus; der Knopf schaltet weiter: aus, ersetzen, hinzufügen</td></tr>
 <tr><td>Shift + Rahmen ziehen</td><td>Rahmen zur Auswahl hinzufügen statt sie zu ersetzen</td></tr>
 <tr><td>Strg / Cmd + ziehen</td><td>Rahmenauswahl, ohne den Modus einzuschalten</td></tr>
 <tr><td>Sonne ziehen</td><td>Sonnenschwarm starten</td></tr>
 <tr><td>Sonne &rarr; Schwarzes Loch ziehen</td><td>Schwarzes Loch angreifen (${b.megaProbeCost} Supersonden = 1 Megasonde)</td></tr>
-<tr><td>Eigene Sonne anklicken</td><td>Sonnenmenü (Emote / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
-<tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Wählen, Emote, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
+<tr><td>Eigene Sonne anklicken</td><td>Sonnenmenü (Emote / Name / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
+<tr><td>Eigenes Schwarzes Loch anklicken</td><td>Menü des Schwarzen Lochs (Wählen, Emote, Name, oder Kollaps bei ${b.collapseThreshold} Megasonden mit jeder Sonne der Galaxie in deiner oder eines Verbündeten Hand)</td></tr>
 <tr><td>Eigenen Meteoriten anklicken</td><td>Emote-Rad</td></tr>
 <tr><td>Escape</td><td>Das oberste offene Element schliessen (Dialog, Panel oder Menü); danach die Auswahl leeren; danach die Rahmenauswahl ausschalten</td></tr>
 <tr><td>WASD / Pfeiltasten</td><td>Kamera schwenken</td></tr>
@@ -541,7 +541,10 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <h2>Emotes</h2>
 <p>Ein Emote ist ein kleines Symbol, das du auf einem deiner eigenen Körper anheftest: einem Planeten, einer Sonne, einer Basis, einem Meteoriten oder einem Schwarzen Loch. Alle auf der Karte sehen es direkt über dem Körper für <b>${b.emoteLifetimeMinutes} Minuten</b>, dann verblasst es und verschwindet.</p>
 <p>Öffne das Rad deines eigenen Planeten, deiner Sonne, Basis oder deines Schwarzen Lochs und wähle <b>Emote</b>, um eines auszuwählen. Einen eigenen Meteoriten anzuklicken öffnet das Emote-Rad direkt. Das Rad bietet sechs kostenlose Emotes (Schild, gekreuzte Schwerter, wütendes Gesicht, lachendes Gesicht, Fragezeichen, Ausrufezeichen), dazu alle, die du gekauft hast. Ein Körper trägt höchstens ein Emote gleichzeitig; ein anderes zu wählen ersetzt es und setzt den Timer zurück, und <b>Leeren</b> nimmt es vorzeitig wieder ab. Du kannst höchstens <b>${b.emoteMaxActive}</b> Emotes gleichzeitig auf der Karte zeigen, und ein Emote verschwindet, wenn der Körper, auf dem es sitzt, den Besitzer wechselt oder die Karte verlässt.</p>
-<p>Drei weitere, Schädel, Gehirn und Bombe, werden im Anpassen-Panel unter <b>Emotes</b> für Credits verkauft und schliessen sich dem Rad an, sobald du sie gekauft hast.</p>`,
+<p>Drei weitere, Schädel, Gehirn und Bombe, werden im Anpassen-Panel unter <b>Emotes</b> für Credits verkauft und schliessen sich dem Rad an, sobald du sie gekauft hast.</p>
+<h2>Namen</h2>
+<p>Öffne das Rad deines eigenen Planeten, deiner Sonne, Basis oder deines Schwarzen Lochs und wähle <b>Name</b>, um ihm einen Namen zu geben, bis zu <b>${b.maxBodyNameLength} Zeichen</b>. Lässt du das Feld leer, wird der Name entfernt. Ein Name ist weltweit eindeutig, unabhängig von Gross- und Kleinschreibung, "Vega" und "VEGA" können also nie gleichzeitig existieren. Benennen braucht eine bestätigte E-Mail, genauso wie der Benutzername. Ein Gastkonto hat keinen Eintrag Name.</p>
+<p>Ein Name bleibt am Körper, wenn er durch Einnahme oder als Geschenk an einen Clankameraden den Besitzer wechselt; ändern kann ihn danach nur noch der neue Besitzer. Er steht unter dem Körper auf der Karte, als Tooltip, wenn der Zeiger darauf steht, in der Mitte seines Rads, sowie in den Listen des Fokus-Panels und der Kommandozentrale. Der Name eines Schwarzen Lochs benennt auch seine Galaxie, zu sehen auf der Galaxienscheibe in der am weitesten herausgezoomten Ansicht (siehe <a href="/de/wiki/black-holes">Schwarze Löcher</a>). Der Name verschwindet mit dem Körper: Eine kollabierte Galaxie verliert jeden Namen darin, und eine Basis verliert ihren Namen, wenn sie verschwindet. Meteoriten lassen sich nicht benennen.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

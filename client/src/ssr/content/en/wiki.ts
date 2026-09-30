@@ -199,7 +199,7 @@ ${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${
     heading: "Black Holes & Prestige",
     lead: "At the center of every galaxy sits a black hole. Collapsing one is the endgame, and it destroys the galaxy you conquered to reach it.",
     body: `
-<p>A black hole is drawn as a black disc ringed by arcs of infalling matter, and it stays visible however far you zoom out. It starts neutral and holds a garrison of <b>megaprobes</b>.</p>
+<p>A black hole is drawn as a black disc ringed by arcs of infalling matter, and it stays visible however far you zoom out. It starts neutral and holds a garrison of <b>megaprobes</b>. If you own it, naming it (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>) also names its galaxy, shown on the galaxy's disk at the most zoomed-out view.</p>
 <p>While nothing from outside can be launched into its galaxy, the time remaining shows under the garrison count, and the galaxy is ringed even zoomed out far enough that individual bodies stop being drawn. That lasts ${b.gracePeriodDays} days for a galaxy that starts out shielded; after it, the same spot shows the current border toll instead, falling to 0% as the galaxy ages (see <a href="/wiki/attacking">Attacking &amp; Capture</a>). A galaxy created with no border has neither the ring nor the countdown, and its label starts on the wait for instability.</p>
 <p>Once the toll reaches 0% the label counts down to instability, and after that to the moment the garrison runs out. That last one is amber, and an unstable galaxy is ringed in amber at the most zoomed-out view. Whichever of the three the label is showing, it also sits in the middle of the galaxy's disk at that zoom, where the black hole itself is no longer drawn.</p>
 <h2>Attacking</h2>
@@ -413,16 +413,16 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Send dial: Send button</td><td>Launch the aimed amount, in the gap under the ring</td></tr>
 <tr><td>Send dial: Auto button</td><td>Switch the dial to setting attack automation; its send button becomes <b>Set</b></td></tr>
 <tr><td>Send dial: Set button</td><td>Apply the aimed threshold as the automation, including the threshold the dial opened on</td></tr>
-<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / emote / select), or the group send target with a selection live</td></tr>
-<tr><td>Click own base</td><td>Base menu (upgrade / emote / select)</td></tr>
+<tr><td>Click own planet</td><td>Planet menu (upgrade / auto / emote / rename / select), or the group send target with a selection live</td></tr>
+<tr><td>Click own base</td><td>Base menu (upgrade / emote / rename / select)</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
 <tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>
 <tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
 <tr><td>Ctrl / Cmd + drag</td><td>Box-select without switching the mode on</td></tr>
 <tr><td>Drag sun</td><td>Launch sun swarm</td></tr>
 <tr><td>Drag sun &rarr; black hole</td><td>Attack black hole (${b.megaProbeCost} super-probes = 1 megaprobe)</td></tr>
-<tr><td>Click own sun</td><td>Sun menu (emote / select), or the group send target with a selection live</td></tr>
-<tr><td>Click own black hole</td><td>Black hole menu (select, emote, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
+<tr><td>Click own sun</td><td>Sun menu (emote / rename / select), or the group send target with a selection live</td></tr>
+<tr><td>Click own black hole</td><td>Black hole menu (select, emote, rename, or collapse at ${b.collapseThreshold} megaprobes with every sun in the galaxy held by you or an ally)</td></tr>
 <tr><td>Click own meteorite</td><td>Emote ring</td></tr>
 <tr><td>Escape</td><td>Close whatever is open (dialog, panel, menu); then clear the selection; then turn off box-select</td></tr>
 <tr><td>WASD / Arrows</td><td>Pan camera</td></tr>
@@ -534,7 +534,10 @@ your finger, the dial locking onto a mark, and a send.</p>
 <h2>Emotes</h2>
 <p>An emote is a small glyph you pin on one of your own bodies: a planet, sun, base, meteorite or black hole. Everyone on the map sees it just above the body for <b>${b.emoteLifetimeMinutes} minutes</b>, then it fades out and disappears.</p>
 <p>Open the ring of your own planet, sun, base or black hole and choose <b>Emote</b> to pick one. Clicking your own meteorite opens the emote ring directly. The ring offers six free emotes (shield, crossed swords, angry face, laughing face, question mark, exclamation mark) plus any you have bought. A body carries at most one emote at a time; choosing another replaces it and restarts the timer, and <b>Clear</b> takes it off early. You can have up to <b>${b.emoteMaxActive}</b> emotes showing across the map at once, and an emote disappears if the body it is on changes owner or leaves the map.</p>
-<p>Three more, skull, brain and bomb, are sold for credits under <b>Emotes</b> in the Customize panel and join the ring once bought.</p>`,
+<p>Three more, skull, brain and bomb, are sold for credits under <b>Emotes</b> in the Customize panel and join the ring once bought.</p>
+<h2>Naming</h2>
+<p>Open the ring of your own planet, sun, base or black hole and choose <b>Rename</b> to give it a name, up to <b>${b.maxBodyNameLength} characters</b>. Leave the field empty to remove the name. A name is unique across the whole world regardless of case, so "Vega" and "VEGA" can never both exist. Naming needs a verified email, the same as your username. A guest account has no Rename entry.</p>
+<p>A name stays with the body when it changes hands by capture or by a gift to a clanmate; only the current owner can change it again. It shows under the body on the map, as a tooltip when the pointer is on it, in the middle of its ring, and in the Focus panel and Command Center lists. A black hole's name also names its galaxy, shown on the galaxy's disk at the most zoomed-out view (see <a href="/wiki/black-holes">Black Holes</a>). The name disappears with the body: a collapsed galaxy loses every name in it, and a base loses its name when it disappears. Meteorites cannot be named.</p>`,
     related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
   },
   {

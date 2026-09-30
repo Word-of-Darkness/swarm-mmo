@@ -203,7 +203,7 @@ ${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${
       heading: "Trous noirs et prestige",
       lead: "Un trou noir occupe le centre de chaque galaxie. Le faire s'effondrer est la fin de partie, et cela détruit la galaxie que vous avez conquise pour y parvenir.",
       body: `
-<p>Un trou noir se dessine comme un disque noir cerclé d'arcs de matière en chute, et reste visible quel que soit le niveau de zoom. Il commence neutre et abrite une garnison de <b>mégasondes</b>.</p>
+<p>Un trou noir se dessine comme un disque noir cerclé d'arcs de matière en chute, et reste visible quel que soit le niveau de zoom. Il commence neutre et abrite une garnison de <b>mégasondes</b>. Si vous le possédez, le nommer (voir <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a>) nomme aussi sa galaxie ; ce nom apparaît sur le disque de la galaxie à la vue la plus dézoomée.</p>
 <p>Tant que rien ne peut être lancé vers sa galaxie depuis l'extérieur, le temps restant s'affiche sous le compte de la garnison, et la galaxie reste entourée d'un anneau même en dézoomant assez loin pour que les corps individuels cessent d'être dessinés. Cela dure ${b.gracePeriodDays} jours pour une galaxie qui commence inaccessible; après ça, le même endroit affiche à la place le péage de frontière en vigueur, qui baisse jusqu'à 0% à mesure que la galaxie vieillit (voir <a href="/fr/wiki/attacking">Attaque et capture</a>). Une galaxie créée sans frontière n'a ni anneau ni compte à rebours, et son étiquette commence directement sur l'attente de l'instabilité.</p>
 <p>Une fois le péage à 0%, l'étiquette compte à rebours jusqu'à l'instabilité, puis jusqu'au moment où la garnison s'épuise. Ce dernier compte à rebours est en ambre, et à la vue la plus dézoomée, une galaxie instable est entourée d'un anneau ambre. Quel que soit celui des trois affiché, il s'inscrit aussi au centre du disque de la galaxie à ce niveau de zoom, là où le trou noir lui-même n'est plus dessiné.</p>
 <h2>Attaquer</h2>
@@ -417,16 +417,16 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Sur le cadran : bouton Envoyer</td><td>Lance la quantité visée, dans l'espace sous l'anneau</td></tr>
 <tr><td>Sur le cadran : bouton Auto</td><td>Bascule le cadran vers le réglage de l'automatisation d'attaque ; son bouton d'envoi devient <b>Définir</b></td></tr>
 <tr><td>Sur le cadran : bouton Définir</td><td>Applique le seuil visé comme automatisation, y compris le seuil sur lequel le cadran s'est ouvert</td></tr>
-<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / émote / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
-<tr><td>Cliquer sur sa propre base</td><td>Menu de base (améliorer / émote / sélectionner)</td></tr>
+<tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / émote / nommer / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
+<tr><td>Cliquer sur sa propre base</td><td>Menu de base (améliorer / émote / nommer / sélectionner)</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète, le soleil ou le trou noir à la sélection</td></tr>
 <tr><td>Bouton Cadre, ou B</td><td>Mode sélection au cadre : glisser sur un espace vide pour sélectionner. B l'active et le désactive ; le bouton fait défiler désactivé, remplacer, ajouter</td></tr>
 <tr><td>Maj + glisser un cadre</td><td>Ajouter le cadre à la sélection au lieu de la remplacer</td></tr>
 <tr><td>Ctrl / Cmd + glisser</td><td>Sélection au cadre sans activer le mode</td></tr>
 <tr><td>Glisser un soleil</td><td>Lancer un essaim solaire</td></tr>
 <tr><td>Glisser soleil &rarr; trou noir</td><td>Attaquer un trou noir (${b.megaProbeCost} supersondes = 1 mégasonde)</td></tr>
-<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (émote / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
-<tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, émote, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
+<tr><td>Cliquer sur son propre soleil</td><td>Menu de soleil (émote / nommer / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
+<tr><td>Cliquer sur son propre trou noir</td><td>Menu de trou noir (sélectionner, émote, nommer, ou effondrer à ${b.collapseThreshold} mégasondes avec tous les soleils de la galaxie tenus par vous ou un allié)</td></tr>
 <tr><td>Cliquer sur son propre météorite</td><td>Cadran d'émotes</td></tr>
 <tr><td>Échap</td><td>Ferme ce qui est ouvert (dialogue, panneau ou menu) ; puis efface la sélection ; puis désactive la sélection au cadre</td></tr>
 <tr><td>WASD / Flèches</td><td>Déplacer la caméra</td></tr>
@@ -545,7 +545,10 @@ depuis le menu Partager.</p>
 <h2>Émotes</h2>
 <p>Une émote est un petit symbole que vous épinglez sur l'un de vos propres corps : une planète, un soleil, une base, un météorite ou un trou noir. Tout le monde sur la carte la voit juste au-dessus du corps pendant <b>${b.emoteLifetimeMinutes} minutes</b>, puis elle s'estompe et disparaît.</p>
 <p>Ouvrez le cadran de votre propre planète, soleil, base ou trou noir et choisissez <b>Émote</b> pour en choisir une. Cliquer sur votre propre météorite ouvre directement le cadran d'émotes. Le cadran propose six émotes gratuites (bouclier, épées croisées, visage fâché, visage riant, point d'interrogation, point d'exclamation), plus celles que vous avez achetées. Un corps ne porte qu'une émote à la fois ; en choisir une autre la remplace et relance le minuteur, et <b>Effacer</b> la retire avant l'heure. Vous pouvez avoir jusqu'à <b>${b.emoteMaxActive}</b> émotes affichées sur la carte à la fois, et une émote disparaît si le corps qui la porte change de propriétaire ou quitte la carte.</p>
-<p>Trois autres, crâne, cerveau et bombe, sont vendues contre des crédits sous <b>Émotes</b> dans le panneau Personnaliser, et rejoignent le cadran une fois achetées.</p>`,
+<p>Trois autres, crâne, cerveau et bombe, sont vendues contre des crédits sous <b>Émotes</b> dans le panneau Personnaliser, et rejoignent le cadran une fois achetées.</p>
+<h2>Noms</h2>
+<p>Ouvrez le cadran de votre propre planète, soleil, base ou trou noir et choisissez <b>Nommer</b> pour lui donner un nom, jusqu'à <b>${b.maxBodyNameLength} caractères</b>. Laissez le champ vide pour retirer le nom. Un nom est unique dans le monde entier, sans distinction de majuscules, donc « Vega » et « VEGA » ne peuvent jamais coexister. Nommer un corps demande un e-mail vérifié, comme votre nom d'utilisateur ; un compte invité n'a pas d'entrée Nommer.</p>
+<p>Un nom reste attaché au corps quand il change de mains par capture ou par un don à un allié de clan ; seul le propriétaire actuel peut le modifier à nouveau. Il s'affiche sous le corps sur la carte, en info-bulle quand le pointeur est dessus, au centre de son cadran, ainsi que dans les listes du panneau de focus et du Centre de commandement. Le nom d'un trou noir nomme aussi sa galaxie ; ce nom apparaît sur le disque de la galaxie à la vue la plus dézoomée (voir <a href="/fr/wiki/black-holes">Trous noirs</a>). Le nom disparaît avec le corps : une galaxie effondrée perd tous les noms qu'elle contenait, et une base perd son nom quand elle disparaît. Les météorites ne peuvent pas être nommés.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

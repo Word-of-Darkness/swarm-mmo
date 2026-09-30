@@ -580,6 +580,7 @@ export const fr: Catalog = {
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% perdu en transit`,
   "radial.unreachableDetail": "cette galaxie est encore dans sa période de grâce",
   "rim.give": "Donner",
+  "rim.rename": "Nommer",
   "rim.emote": "Émote",
   "rim.emoteShield": "Bouclier",
   "rim.emoteSwords": "Épées",
@@ -687,6 +688,14 @@ export const fr: Catalog = {
   "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
     `Remettre ${f.n(count)} ${noun} à ${name}. Les sondes et les niveaux sont conservés. Toute automatisation posée dessus est effacée, et seul ${name} peut les rendre.`,
   "give.confirm": "Donner",
+  "rename.title": "Donner un nom",
+  "rename.placeholder": "nom",
+  "rename.hint": (f: Fmt, max: number) =>
+    `Jusqu'à ${f.n(max)} caractères. Chaque nom est unique. Laissez vide pour retirer le nom.`,
+  "rename.error.length": (f: Fmt, max: number) => `Un nom peut avoir au plus ${f.n(max)} caractères`,
+  "rename.error.taken": "Ce nom est déjà pris",
+  "rename.error.verify": "Vérifiez votre e-mail pour donner des noms",
+  "rename.error.failed": "Impossible d'enregistrer le nom. Réessayez.",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% est en-dessous des ${f.n(floor)} super-sondes qu'une mégasonde coûte d'ici.`,

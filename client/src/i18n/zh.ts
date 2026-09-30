@@ -575,6 +575,7 @@ export const zh: Catalog = {
   "radial.lostInTransit": (f: Fmt, pct: number) => `途中损失 ${f.n(pct)}%`,
   "radial.unreachableDetail": "那个星系仍在保护期内",
   "rim.give": "赠送",
+  "rim.rename": "命名",
   "rim.emote": "表情",
   "rim.emoteShield": "盾牌",
   "rim.emoteSwords": "双剑",
@@ -681,6 +682,14 @@ export const zh: Catalog = {
   "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
     `把 ${f.n(count)} 个${noun}交给 ${name}。探针与等级保留，其上的自动化会被清除，之后只有 ${name} 能把它们还回来。`,
   "give.confirm": "赠送",
+  "rename.title": "命名",
+  "rename.placeholder": "名称",
+  "rename.hint": (f: Fmt, max: number) =>
+    `最多 ${f.n(max)} 个字符。名称不可重复。留空即可删除名称。`,
+  "rename.error.length": (f: Fmt, max: number) => `名称最多 ${f.n(max)} 个字符`,
+  "rename.error.taken": "该名称已被使用",
+  "rename.error.verify": "验证邮箱后才能命名",
+  "rename.error.failed": "无法保存名称，请重试。",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% 不足从这里合成 1 个巨型探针所需的 ${f.n(floor)} 个超级探针。`,

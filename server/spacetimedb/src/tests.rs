@@ -4797,25 +4797,25 @@
     // ─── command preset tests ─────────────────────────────────────────────
 
     #[test]
-    fn sanitize_preset_name_trims_and_keeps_the_rest() {
-        assert_eq!(sanitize_preset_name("Low planets"), Some("Low planets".to_string()));
-        assert_eq!(sanitize_preset_name("  Low planets  "), Some("Low planets".to_string()));
-        assert_eq!(sanitize_preset_name("Sonnenfeger"), Some("Sonnenfeger".to_string()));
+    fn sanitize_display_name_trims_and_keeps_the_rest() {
+        assert_eq!(sanitize_display_name("Low planets"), Some("Low planets".to_string()));
+        assert_eq!(sanitize_display_name("  Low planets  "), Some("Low planets".to_string()));
+        assert_eq!(sanitize_display_name("Sonnenfeger"), Some("Sonnenfeger".to_string()));
     }
 
     #[test]
-    fn sanitize_preset_name_rejects_what_it_cannot_render() {
-        assert_eq!(sanitize_preset_name(""), None);
-        assert_eq!(sanitize_preset_name("   "), None);
-        assert_eq!(sanitize_preset_name("\n\t"), None);
+    fn sanitize_display_name_rejects_what_it_cannot_render() {
+        assert_eq!(sanitize_display_name(""), None);
+        assert_eq!(sanitize_display_name("   "), None);
+        assert_eq!(sanitize_display_name("\n\t"), None);
     }
 
     #[test]
-    fn sanitize_preset_name_strips_control_characters() {
+    fn sanitize_display_name_strips_control_characters() {
         // A newline inside the name would break the row it renders in, so it goes rather
         // than the whole name being refused.
-        assert_eq!(sanitize_preset_name("Low\nplanets"), Some("Lowplanets".to_string()));
-        assert_eq!(sanitize_preset_name("Low\u{7}"), Some("Low".to_string()));
+        assert_eq!(sanitize_display_name("Low\nplanets"), Some("Lowplanets".to_string()));
+        assert_eq!(sanitize_display_name("Low\u{7}"), Some("Low".to_string()));
     }
 
     #[test]
@@ -6230,4 +6230,58 @@
             assert_eq!(row.target_kind, kind);
             assert!(kinds.insert(kind), "two target kinds share key {kind}");
         }
+    }
+
+    // ─── body name tests ──────────────────────────────────────────────────
+
+    #[test]
+    fn body_name_trims_and_strips_control_characters() {
+        assert_eq!(validate_body_name("  Kepler\n  "), Ok(Some("Kepler".to_string())));
+    }
+
+    #[test]
+    fn blank_body_name_clears() {
+        assert_eq!(validate_body_name(""), Ok(None));
+        assert_eq!(validate_body_name("  \t "), Ok(None));
+    }
+
+    #[test]
+    fn body_name_length_is_counted_in_characters() {
+        let fits = "ü".repeat(MAX_BODY_NAME_LENGTH);
+        assert!(fits.len() > MAX_BODY_NAME_LENGTH);
+        assert_eq!(validate_body_name(&fits), Ok(Some(fits.clone())));
+        assert!(validate_body_name(&"a".repeat(MAX_BODY_NAME_LENGTH + 1)).is_err());
+    }
+
+    #[test]
+    fn body_keys_never_collide_across_kinds() {
+        let mut keys = std::collections::HashSet::new();
+        for id in [0u64, 1, 7, (1 << 56) - 1] {
+            for target in [NamedBody::Planet(id), NamedBody::Sun(id), NamedBody::Base(id), NamedBody::BlackHole(id)] {
+                assert!(keys.insert(target.key()), "{target:?} collides");
+            }
+        }
+    }
+
+    #[test]
+    fn body_key_matches_the_client_mirror() {
+        // The same vectors as `bodyKey` in client/src/bodyNames.test.ts.
+        assert_eq!(NamedBody::Planet(5).key(), 5);
+        assert_eq!(NamedBody::Sun(5).key(), (1 << 56) | 5);
+        assert_eq!(NamedBody::Base(5).key(), (2 << 56) | 5);
+        assert_eq!(NamedBody::BlackHole(5).key(), (3 << 56) | 5);
+    }
+
+    #[test]
+    #[should_panic]
+    fn body_key_refuses_an_id_it_cannot_hold() {
+        NamedBody::Planet(1 << 56).key();
+    }
+
+    #[test]
+    fn body_name_row_lowercases_the_unique_column() {
+        let row = body_name_row(NamedBody::Sun(3), "Kepler Prime".to_string(), Identity::ZERO, Timestamp::UNIX_EPOCH);
+        assert_eq!(row.name_lower, "kepler prime");
+        assert_eq!(row.name, "Kepler Prime");
+        assert_eq!(row.body_key, NamedBody::Sun(3).key());
     }

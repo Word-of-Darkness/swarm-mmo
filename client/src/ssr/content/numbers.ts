@@ -85,7 +85,11 @@ import {
   SCHEDULE_MIN_MINUTES,
 } from "../../commandCenter.js";
 import { sourceLevelFloor } from "../../launchSpec.js";
-import { EMOTE_LIFETIME_MINUTES, EMOTE_MAX_ACTIVE_PER_PLAYER } from "../../balance.generated.js";
+import {
+  EMOTE_LIFETIME_MINUTES,
+  EMOTE_MAX_ACTIVE_PER_PLAYER,
+  MAX_BODY_NAME_LENGTH,
+} from "../../balance.generated.js";
 import { bcp47, type Locale } from "../i18n/locales.js";
 
 /** The send the trimming example walks through. Not a constant: an illustrative number,
@@ -344,6 +348,9 @@ export function balance(locale: Locale) {
     emoteLifetimeMinutes: n(EMOTE_LIFETIME_MINUTES),
     /** Emotes one player may have showing across the map at once. */
     emoteMaxActive: n(EMOTE_MAX_ACTIVE_PER_PLAYER),
+
+    /** Characters allowed in a name an owner gives a planet, sun, base or black hole. */
+    maxBodyNameLength: n(MAX_BODY_NAME_LENGTH),
 
     /** Log rows kept per player before the oldest are pruned. */
     logsKept: n(MAX_LOGS_PER_PLAYER),

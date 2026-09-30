@@ -354,8 +354,8 @@ export const SCHEDULE_MAX_MINUTES: number = 1440;
 // ── social ─────────────────────────────────────────────────────────────────────
 
 /**
- * Log retention, chat, clan name and username length, clan size, push device caps, and how
- * long emotes last.
+ * Log retention, chat, clan name, username and body name length, clan size, push device caps,
+ * and how long emotes last.
  */
 
 export const MAX_LOGS_PER_PLAYER: number = 50;
@@ -365,6 +365,9 @@ export const MAX_CHAT_MESSAGE_LENGTH: number = 200;
 export const MAX_CLAN_NAME_LENGTH: number = 20;
 
 export const MAX_USERNAME_LENGTH: number = 24;
+
+/** Characters in the name an owner gives a planet, sun, base or black hole. */
+export const MAX_BODY_NAME_LENGTH: number = 24;
 
 export const MAX_CLAN_MEMBERS: number = 10;
 

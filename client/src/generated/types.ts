@@ -63,6 +63,18 @@ export const BlackHole = __t.object("BlackHole", {
 });
 export type BlackHole = __Infer<typeof BlackHole>;
 
+export const BodyName = __t.object("BodyName", {
+  bodyKey: __t.u64(),
+  get target() {
+    return NamedBody;
+  },
+  name: __t.string(),
+  nameLower: __t.string(),
+  namedBy: __t.identity(),
+  namedAt: __t.timestamp(),
+});
+export type BodyName = __Infer<typeof BodyName>;
+
 export const BulkLaunch = __t.object("BulkLaunch", {
   sourceId: __t.u64(),
   probeCount: __t.u32(),
@@ -384,6 +396,15 @@ export const MeteoriteSpawnSchedule = __t.object("MeteoriteSpawnSchedule", {
   scheduledAt: __t.scheduleAt(),
 });
 export type MeteoriteSpawnSchedule = __Infer<typeof MeteoriteSpawnSchedule>;
+
+// The tagged union or sum type for the algebraic type `NamedBody`.
+export const NamedBody = __t.enum("NamedBody", {
+  Planet: __t.u64(),
+  Sun: __t.u64(),
+  Base: __t.u64(),
+  BlackHole: __t.u64(),
+});
+export type NamedBody = __Infer<typeof NamedBody>;
 
 export const PendingVerification = __t.object("PendingVerification", {
   identity: __t.identity(),

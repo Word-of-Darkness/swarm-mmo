@@ -233,13 +233,15 @@ pub const COMMAND_SCHEDULE_MAX_MINUTES: u32 = 1440;
 
 // ── social ────────────────────────────────────────────────────────────────
 //
-// Log retention, chat, clan name and username length, clan size, push device caps, and how
-// long emotes last.
+// Log retention, chat, clan name, username and body name length, clan size, push device caps,
+// and how long emotes last.
 
 pub const MAX_LOGS_PER_PLAYER: usize = 50;
 pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
 pub const MAX_CLAN_NAME_LENGTH: usize = 20;
 pub const MAX_USERNAME_LENGTH: usize = 24;
+/// Characters in the name an owner gives a planet, sun, base or black hole.
+pub const MAX_BODY_NAME_LENGTH: usize = 24;
 pub const MAX_CLAN_MEMBERS: usize = 10;
 pub const EMOTE_LIFETIME_MINUTES: u64 = 5;
 /// Emotes one player may have showing at once. Replacing the emote on a body that already

@@ -82,6 +82,7 @@ import RecordAttestationReducer from "./record_attestation_reducer";
 import RegisterPushSubscriptionReducer from "./register_push_subscription_reducer";
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
+import RenameBodyReducer from "./rename_body_reducer";
 import ResetPlayerTechReducer from "./reset_player_tech_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
@@ -125,6 +126,7 @@ import * as PreviewCommandProcedure from "./preview_command_procedure";
 import AttackAutomationRow from "./attack_automation_table";
 import BaseRow from "./base_table";
 import BlackHoleRow from "./black_hole_table";
+import BodyNameRow from "./body_name_table";
 import ChatHeadRow from "./chat_head_table";
 import ChatMessageRow from "./chat_message_table";
 import Clan2Row from "./clan_2_table";
@@ -211,6 +213,21 @@ const tablesSchema = __schema({
       { name: 'black_hole_galaxy_id_key', constraint: 'unique', columns: ['galaxyId'] },
     ],
   }, BlackHoleRow),
+  bodyName: __table({
+    name: 'body_name',
+    indexes: [
+      { accessor: 'body_key', name: 'body_name_body_key_idx_btree', algorithm: 'btree', columns: [
+        'bodyKey',
+      ] },
+      { accessor: 'name_lower', name: 'body_name_name_lower_idx_btree', algorithm: 'btree', columns: [
+        'nameLower',
+      ] },
+    ],
+    constraints: [
+      { name: 'body_name_body_key_key', constraint: 'unique', columns: ['bodyKey'] },
+      { name: 'body_name_name_lower_key', constraint: 'unique', columns: ['nameLower'] },
+    ],
+  }, BodyNameRow),
   chatHead: __table({
     name: 'chat_head',
     indexes: [
@@ -705,6 +722,7 @@ const reducersSchema = __reducers(
   __reducerSchema("register_push_subscription", RegisterPushSubscriptionReducer),
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
+  __reducerSchema("rename_body", RenameBodyReducer),
   __reducerSchema("reset_player_tech", ResetPlayerTechReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
@@ -753,6 +771,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "attack_automation": Omit<typeof tablesSchema.schemaType.tables["attackAutomation"], "accessorName"> & { readonly accessorName: "attack_automation" };
     /** @deprecated Use `blackHole` instead. This alias will be removed in the next major version. */
     readonly "black_hole": Omit<typeof tablesSchema.schemaType.tables["blackHole"], "accessorName"> & { readonly accessorName: "black_hole" };
+    /** @deprecated Use `bodyName` instead. This alias will be removed in the next major version. */
+    readonly "body_name": Omit<typeof tablesSchema.schemaType.tables["bodyName"], "accessorName"> & { readonly accessorName: "body_name" };
     /** @deprecated Use `chatHead` instead. This alias will be removed in the next major version. */
     readonly "chat_head": Omit<typeof tablesSchema.schemaType.tables["chatHead"], "accessorName"> & { readonly accessorName: "chat_head" };
     /** @deprecated Use `chatMessage` instead. This alias will be removed in the next major version. */
@@ -813,6 +833,7 @@ const REMOTE_MODULE = {
 const tableAccessorAliases = {
   "attack_automation": "attackAutomation",
   "black_hole": "blackHole",
+  "body_name": "bodyName",
   "chat_head": "chatHead",
   "chat_message": "chatMessage",
   "clan_chat_message": "clanChatMessage",
@@ -857,6 +878,8 @@ export type DbView = __DbViewBase & {
   readonly "attack_automation": __DbViewBase["attackAutomation"];
   /** @deprecated Use `blackHole` instead. This alias will be removed in the next major version. */
   readonly "black_hole": __DbViewBase["blackHole"];
+  /** @deprecated Use `bodyName` instead. This alias will be removed in the next major version. */
+  readonly "body_name": __DbViewBase["bodyName"];
   /** @deprecated Use `chatHead` instead. This alias will be removed in the next major version. */
   readonly "chat_head": __DbViewBase["chatHead"];
   /** @deprecated Use `chatMessage` instead. This alias will be removed in the next major version. */
@@ -905,6 +928,8 @@ export type Tables = __TablesBase & {
   readonly "attack_automation": __TablesBase["attackAutomation"];
   /** @deprecated Use `blackHole` instead. This alias will be removed in the next major version. */
   readonly "black_hole": __TablesBase["blackHole"];
+  /** @deprecated Use `bodyName` instead. This alias will be removed in the next major version. */
+  readonly "body_name": __TablesBase["bodyName"];
   /** @deprecated Use `chatHead` instead. This alias will be removed in the next major version. */
   readonly "chat_head": __TablesBase["chatHead"];
   /** @deprecated Use `chatMessage` instead. This alias will be removed in the next major version. */

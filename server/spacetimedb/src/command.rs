@@ -879,10 +879,10 @@ pub struct CommandSchedule {
     pub preset_id: u64,
 }
 
-/// Trim a preset name and strip control characters, or `None` when nothing usable is
+/// Trim a player-chosen name (a command preset, a body) and strip control characters, or `None` when nothing usable is
 /// left. Control characters go for the same reason `log_detail` drops them: a name is
 /// rendered straight into the panel, and one of them would shift the row around it.
-pub(crate) fn sanitize_preset_name(name: &str) -> Option<String> {
+pub(crate) fn sanitize_display_name(name: &str) -> Option<String> {
     let cleaned: String = name.chars().filter(|c| !c.is_control()).collect();
     let trimmed = cleaned.trim();
     if trimmed.is_empty() {
@@ -2752,7 +2752,7 @@ pub fn save_command_preset(
     request_valid(&req, target_player)?;
     target_player_exists(ctx, &req, target_player)?;
 
-    let name = sanitize_preset_name(&name).ok_or("Name cannot be empty")?;
+    let name = sanitize_display_name(&name).ok_or("Name cannot be empty")?;
     if name.chars().count() > MAX_PRESET_NAME_LENGTH {
         return Err(format!("Name must be at most {} characters", MAX_PRESET_NAME_LENGTH));
     }

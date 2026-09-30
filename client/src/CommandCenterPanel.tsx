@@ -8,6 +8,7 @@ import { cssVar } from "./palette";
 import { useViewport } from "./useViewport";
 import ConfirmDialog from "./ConfirmDialog";
 import { useDbChange } from "./useDbChange";
+import { bodyNameOf } from "./bodyNames";
 import { setCommandCenterSubscription } from "./db";
 import {
   CYAN,
@@ -33,6 +34,7 @@ import {
   TONE_DANGER,
   TONE_INFO,
   TONE_WARN,
+  BodyIdCell,
 } from "./PanelUI";
 import type { GameCanvasHandle } from "./GameCanvas";
 import { collectBodies } from "./commandCenterFacts";
@@ -232,6 +234,7 @@ export default function CommandCenterPanel({
     conn.db.command_preset,
     conn.db.player,
     conn.db.player_private,
+    conn.db.body_name,
   ]);
 
   // Started from, and written back to, the draft that outlives the panel (see `ccDraft`),
@@ -1264,6 +1267,11 @@ export default function CommandCenterPanel({
                     query.targetIsSun ? "cc.targetSun" : "cc.targetPlanet",
                     Number(query.targetId),
                   )}
+              {query.targetId !== 0n && (
+                <span data-user-content>
+                  {" "}{bodyNameOf(conn, query.targetIsSun ? "sun" : "planet", query.targetId)}
+                </span>
+              )}
             </span>
           </div>
         )}
@@ -1500,7 +1508,7 @@ export default function CommandCenterPanel({
                   textAlign: "left",
                 }}
               >
-                <span style={{ color: TEXT_FAINT }}>#{m.id.toString()}</span>
+                <BodyIdCell id={m.id} name={bodyNameOf(conn, query.subject, m.id)} />
                 {showLevelColumn && <span style={{ textAlign: "right" }}>{t("tech.level", m.level)}</span>}
                 <span style={{ textAlign: "right" }}>{fmt.n(m.probes)}</span>
               </button>

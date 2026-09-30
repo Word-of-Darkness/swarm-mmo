@@ -496,6 +496,7 @@ export const de: Catalog = {
   "radial.lostInTransit": (f: Fmt, pct: number) => `${f.n(pct)}% gehen unterwegs verloren`,
   "radial.unreachableDetail": "diese Galaxie ist noch in ihrer Schutzfrist",
   "rim.give": "Geben",
+  "rim.rename": "Name",
   "rim.emote": "Emote",
   "rim.emoteShield": "Schild",
   "rim.emoteSwords": "Schwerter",
@@ -580,6 +581,14 @@ export const de: Catalog = {
   "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
     `${f.n(count)} ${noun} an ${name} übergeben. Sonden und Stufen bleiben erhalten. Jede Automatisierung darauf wird gelöscht, und nur ${name} kann sie zurückgeben.`,
   "give.confirm": "Geben",
+  "rename.title": "Namen vergeben",
+  "rename.placeholder": "Name",
+  "rename.hint": (f: Fmt, max: number) =>
+    `Bis zu ${f.n(max)} Zeichen. Jeder Name kommt nur einmal vor. Leer lassen, um den Namen zu entfernen.`,
+  "rename.error.length": (f: Fmt, max: number) => `Ein Name hat höchstens ${f.n(max)} Zeichen`,
+  "rename.error.taken": "Dieser Name ist schon vergeben",
+  "rename.error.verify": "Bestätige deine E-Mail, um Himmelskörper zu benennen",
+  "rename.error.failed": "Der Name konnte nicht gespeichert werden. Versuche es noch einmal.",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% liegt unter den ${f.n(floor)} Supersonden, die eine Megasonde von hier aus kostet.`,

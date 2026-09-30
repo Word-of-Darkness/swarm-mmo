@@ -507,3 +507,14 @@ export function PanelPager({
     </div>
   );
 }
+
+/** A body row's id column in the Focus panel and the Command Center: the id, and the
+ *  body's name after it when it has one. */
+export function BodyIdCell({ id, name }: { id: bigint; name: string | undefined }) {
+  return (
+    <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      <span style={{ color: TEXT_FAINT }}>#{id.toString()}</span>
+      {name && <span data-user-content data-testid="body-name"> {name}</span>}
+    </span>
+  );
+}

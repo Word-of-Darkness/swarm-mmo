@@ -119,6 +119,8 @@ import { COSMETIC_BODY_REACH, COSMETIC_TRANSIT_REACH, withParticleEffect } from 
 import { serverNow, sampleFromEvent } from "./serverClock";
 import ConfirmDialog from "./ConfirmDialog";
 import GiveBodyDialog from "./GiveBodyDialog";
+import RenameBodyDialog from "./RenameBodyDialog";
+import { bodyNameOf, bodyOfNamed } from "./bodyNames";
 import { canGive, giftKind } from "./gifting";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import {
@@ -279,6 +281,13 @@ const BLACKHOLE_GRACE_DY = PROBE_PX(SUN_BODY_RADIUS_PX) / 2 + LEVEL_PX(SUN_BODY_
 // a number and becomes a smudge.
 const GALAXY_DISK_LABEL_FRAC = 0.3;
 const GALAXY_DISK_LABEL_MIN_PX = 7;
+// Body names: a screen-space label under the body, so it keeps one size at every zoom.
+// Only drawn from NAME_LABEL_MIN_ZOOM in, where the bodies are far enough apart for a
+// line of text each; a black hole's name is drawn at any zoom short of the disk view,
+// since it is also its galaxy's name.
+const NAME_LABEL_PX = 12;
+const NAME_LABEL_GAP_PX = 4;
+const NAME_LABEL_MIN_ZOOM = 0.25;
 
 // The level number is the same colour as the probe count, dimmed so the garrison stays
 // the number the eye lands on first.
@@ -917,6 +926,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     toName: string;
   } | null>(null);
 
+  // The body whose rename dialog is open. Held here for the reason `givePicker` is.
+  const [renaming, setRenaming] = useState<{ kind: BodyKind; id: bigint } | null>(null);
+
   // Whether any menu, dial or dialog is open, mirrored into a ref for the Escape
   // handler — it lives in the input effect and must not re-bind on every popup change.
   const menuOpenRef = useRef(false);
@@ -924,8 +936,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     menuOpenRef.current =
       planetPopup !== null || sunPopup !== null || basePopup !== null || blackHolePopup !== null ||
       emotePopup !== null || attackSlider !== null || confirmCollapse !== null ||
-      givePicker !== null || confirmGive !== null;
-  }, [planetPopup, sunPopup, basePopup, blackHolePopup, emotePopup, attackSlider, confirmCollapse, givePicker, confirmGive]);
+      givePicker !== null || confirmGive !== null || renaming !== null;
+  }, [planetPopup, sunPopup, basePopup, blackHolePopup, emotePopup, attackSlider, confirmCollapse, givePicker, confirmGive, renaming]);
 
   // While a black-hole menu is open, subscribe to every sun in that galaxy. The
   // collapse gate counts galaxy-wide sun control, but the viewport chunk subscription
@@ -2876,6 +2888,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // unobservable from a Playwright test. Rebuilt every frame, including the frames that
       // draw no disks at all, so a stale list cannot outlive the view that made it.
       const drawnDiskLabels: string[] = [];
+      // The galaxy names the disk pass draws, for `window.__diskNames`.
+      const drawnDiskNames: string[] = [];
 
       // Galaxy-disk view: one filled disk per galaxy at the true galaxy radius, in the
       // colour of whoever holds its black hole. A galaxy with no black_hole row has been
@@ -2952,12 +2966,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               : clock.phase === "unstable" ? pal.meteorite : "#ffffff";
             const label = blackHoleStatusLabel(clock, bhInfo.consumed, bhInfo.garrison);
             ctx.fillText(label, 0, 0);
+            // The galaxy's name is its black hole's, one line above the countdown.
+            const galaxyName = bodyNameOf(conn, "blackhole", g.galaxyId);
+            if (galaxyName) {
+              ctx.fillStyle = "#ffffff";
+              ctx.fillText(galaxyName, 0, -diskLabelPx * 1.3);
+              drawnDiskNames.push(galaxyName);
+            }
             ctx.restore();
             drawnDiskLabels.push(label);
           }
         }
       }
       (window as unknown as { __diskLabels?: string[] }).__diskLabels = drawnDiskLabels;
+      (window as unknown as { __diskNames?: string[] }).__diskNames = drawnDiskNames;
 
       // Arrival shockwaves expire on a wall clock, so they are pruned at every zoom
       // level: the draw passes below only run zoomed in, and a list that is only
@@ -4722,6 +4744,48 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       ctx.restore(); // world transform
 
+      // ---- body names --------------------------------------------------------------
+      // Under the body, in screen space, the way emotes sit above it. A body this client
+      // has not streamed in resolves to nothing and is skipped: it is off screen. The disk
+      // view draws galaxy names itself, on the disks.
+      const drawnNames: { kind: BodyKind; id: string; name: string }[] = [];
+      if (!isDiskView) {
+        ctx.save();
+        ctx.font = `600 ${NAME_LABEL_PX}px ${FONT_FAMILY}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillStyle = "#e8e8f0";
+        for (const row of conn.db.body_name.iter()) {
+          const { kind, id } = bodyOfNamed(row.target);
+          if (kind !== "blackhole" && cam.zoom < NAME_LABEL_MIN_ZOOM) continue;
+          const info = bodyInfoOf(kind, id);
+          if (!info) continue;
+          const [nx, bodyBottom] = worldToScreen(info.x * GRID_UNIT, info.y * GRID_UNIT + info.radius);
+          const ny = bodyBottom + NAME_LABEL_GAP_PX;
+          if (nx < -lw || nx > 2 * lw || ny < -NAME_LABEL_PX || ny > lh) continue;
+          ctx.strokeText(row.name, nx, ny);
+          ctx.fillText(row.name, nx, ny);
+          drawnNames.push({ kind, id: id.toString(), name: row.name });
+        }
+        ctx.restore();
+      }
+      // Test hook in the same style as `__diskLabels`.
+      (window as unknown as { __nameDraws?: typeof drawnNames }).__nameDraws = drawnNames;
+
+      // The name of the body under the pointer, as a tooltip. Mouse only: a finger has no
+      // hover. Not while a drag, a menu or the group-launch preview has the pointer.
+      const hover = hoverRef.current;
+      let hoverName: string | undefined;
+      if (hover && !dragRef.current && !menuOpenRef.current && !groupPreviewDrawn && !isGalaxyView) {
+        const body = bodyUnder(hover.x, hover.y, false);
+        hoverName = body ? bodyNameOf(conn, body.kind, body.id) : undefined;
+        if (hoverName) overlayBlocks.push({ sx: hover.x + 16, sy: hover.y + 16, lines: [{ text: hoverName }] });
+      }
+      (window as unknown as { __hoverName?: string }).__hoverName = hoverName;
+
       // ---- emotes ------------------------------------------------------------------
       // In screen space, so a glyph keeps one size at every zoom, and under the pointer
       // text. Not drawn in the galaxy view, which draws no bodies to put them on. A body
@@ -6120,6 +6184,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setEmotePopup({ target: emoteTarget(kind, id), screenX, screenY });
   };
 
+  const openRename = (kind: BodyKind, id: bigint) => {
+    setPlanetPopup(null);
+    setSunPopup(null);
+    setBlackHolePopup(null);
+    setBasePopup(null);
+    setRenaming({ kind, id });
+  };
+
   const handleGive = (kind: BodyKind, rawIds: bigint[]) => {
     const ids = rawIds;
     if (ids.length === 0) return;
@@ -6587,6 +6659,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onAutoUpgrade={handleAutoUpgrade}
           onSelect={handlePlanetSelectToggle}
           onEmote={() => openEmoteRing("planet", planetPopup.planetId, planetPopup.screenX, planetPopup.screenY)}
+          onRename={() => openRename("planet", planetPopup.planetId)}
           onReinforce={
             // eslint-disable-next-line react-hooks/refs
             selectionBesides(planetPopup.planetId)
@@ -6611,6 +6684,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onGive={(ids) => handleGive("sun", ids)}
           onSelect={handleSunSelectToggle}
           onEmote={() => openEmoteRing("sun", sunPopup.sunId, sunPopup.screenX, sunPopup.screenY)}
+          onRename={() => openRename("sun", sunPopup.sunId)}
           onReinforce={
             // eslint-disable-next-line react-hooks/refs
             selectionBesides(sunPopup.sunId)
@@ -6638,6 +6712,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onGive={(ids) => handleGive("base", ids)}
           onSelect={handleBaseSelectToggle}
           onEmote={() => openEmoteRing("base", basePopup.baseId, basePopup.screenX, basePopup.screenY)}
+          onRename={() => openRename("base", basePopup.baseId)}
           // See note above PlanetRadialMenu: selection lives in a ref read by the canvas
           // loop.
           // eslint-disable-next-line react-hooks/refs
@@ -6656,6 +6731,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onGive={(ids) => handleGive("blackhole", ids)}
           onSelect={handleBlackHoleSelectToggle}
           onEmote={() => openEmoteRing("blackhole", blackHolePopup.galaxyId, blackHolePopup.screenX, blackHolePopup.screenY)}
+          onRename={() => openRename("blackhole", blackHolePopup.galaxyId)}
           selectedBlackHoleIds={selectedBlackHoleIds}
         />
       )}
@@ -6726,6 +6802,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         }}
         onCancel={() => setConfirmNoAuto(null)}
       />
+      {renaming !== null && (
+        <RenameBodyDialog conn={conn} kind={renaming.kind} id={renaming.id} onClose={() => setRenaming(null)} />
+      )}
       <GiveBodyDialog
         conn={conn}
         myIdentity={myIdentity}

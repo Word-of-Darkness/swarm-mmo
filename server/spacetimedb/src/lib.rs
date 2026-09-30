@@ -5392,6 +5392,10 @@ macro_rules! rate_limited_reducer {
 mod emote;
 #[allow(unused_imports)]
 use emote::*;
+/// Body names. Declared here for the same reason as `emote`: it uses `player_reducer!`.
+mod body_name;
+#[allow(unused_imports)]
+use body_name::*;
 
 /// Pure, so the clamp is testable directly.
 fn clamp_attestation_ttl(ttl_ms: u64) -> u64 {
@@ -6266,6 +6270,7 @@ fn remove_base(ctx: &ReducerContext, base_id: u64) {
     }
 
     delete_emotes_for(ctx, EMOTE_KIND_BASE, base_id);
+    delete_body_name(ctx, NamedBody::Base(base_id));
     ctx.db.base().base_id().delete(base_id);
 
     if let Some(base) = base {
@@ -8127,6 +8132,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
         let scheds: Vec<u64> = ctx.db.planet_automation_schedule().planet_id().filter(pid).map(|s| s.scheduled_id).collect();
         for sid in scheds { ctx.db.planet_automation_schedule().scheduled_id().delete(sid); }
         delete_emotes_for(ctx, EMOTE_KIND_PLANET, pid);
+        delete_body_name(ctx, NamedBody::Planet(pid));
         ctx.db.planet().planet_id().delete(pid);
     }
 
@@ -8154,6 +8160,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
             .map(|s| s.scheduled_id).collect();
         for schedid in scheds { ctx.db.sun_automation_schedule().scheduled_id().delete(schedid); }
         delete_emotes_for(ctx, EMOTE_KIND_SUN, sid);
+        delete_body_name(ctx, NamedBody::Sun(sid));
         ctx.db.sun2().sun_id().delete(sid);
     }
 
@@ -8162,6 +8169,7 @@ fn destroy_galaxy(ctx: &ReducerContext, galaxy_id: u64) {
         if let Some(o) = bh.owner_id { affected.insert(o); }
     }
     delete_emotes_for(ctx, EMOTE_KIND_BLACK_HOLE, galaxy_id);
+    delete_body_name(ctx, NamedBody::BlackHole(galaxy_id));
     ctx.db.black_hole().galaxy_id().delete(galaxy_id);
     let gen_ids: Vec<u64> = ctx.db.galaxy_gen_schedule().iter().filter(|s| s.galaxy_id == galaxy_id).map(|s| s.scheduled_id).collect();
     for id in gen_ids { ctx.db.galaxy_gen_schedule().scheduled_id().delete(id); }
@@ -8313,6 +8321,8 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
 
     // Emotes: every body they could sit on is gone.
     delete_all_emotes(ctx);
+    // Body names, for the same reason.
+    delete_all_body_names(ctx);
 
     // Game logs (chat history is preserved).
     let ids: Vec<u64> = ctx.db.game_log2().iter().map(|l| l.log_id).collect();

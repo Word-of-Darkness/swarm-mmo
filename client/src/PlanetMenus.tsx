@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useT, useFmt } from "./i18n";
-import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift, Send, Target, Smile, Eraser } from "lucide-react";
+import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift, Send, Target, Smile, Eraser, Pencil } from "lucide-react";
 import { DbConnection } from "./generated";
 import type { EmoteTarget } from "./generated/types";
 import { EMOTES, usableEmotes } from "./emotes";
@@ -14,7 +14,8 @@ import { isTouchDevice } from "./useViewport";
 import { MAX_LEVEL, baseUpgradeCost, BLACK_HOLE_COLLAPSE_THRESHOLD, BLACK_HOLE_INSTABILITY_MS, megaprobesDueNextDay, msUntilBlackHoleCollapse, nextBlackHoleBite, requiredFriendlySuns, sunControlMet, UNREACHABLE_LOSS_PCT, CYAN } from "./constants";
 import { cssVar } from "./palette";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
-import { getAllianceHexes } from "./dbHelpers";
+import { getAllianceHexes, isVerifiedHex } from "./dbHelpers";
+import { bodyNameOf } from "./bodyNames";
 import { baseMenuControls, planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
@@ -359,6 +360,21 @@ export function AttackRadialMenu({
   );
 }
 
+/**
+ * The ring entry that opens the rename dialog, as a list so a ring can spread it. Absent
+ * for a guest rather than disabled: the server names bodies for verified accounts only,
+ * the same rule as usernames.
+ */
+function renameItems(
+  conn: DbConnection,
+  myIdentity: string,
+  t: ReturnType<typeof useT>,
+  onRename: () => void,
+): RadialMenuItem[] {
+  if (!isVerifiedHex(conn, myIdentity)) return [];
+  return [{ icon: <Pencil size={18} />, label: t("rim.rename"), action: onRename, testId: "radial-rename" }];
+}
+
 /** The ring entry that swaps a body's ring for the emote ring. Every own-body ring has it. */
 function emoteItem(t: ReturnType<typeof useT>, onEmote: () => void): RadialMenuItem {
   return { icon: <Smile size={18} />, label: t("rim.emote"), action: onEmote, testId: "radial-emote" };
@@ -377,6 +393,7 @@ export function PlanetRadialMenu({
   onSelect,
   onReinforce,
   onEmote,
+  onRename,
   selectedPlanetIds,
 }: {
   conn: DbConnection;
@@ -394,6 +411,7 @@ export function PlanetRadialMenu({
    *  long-press) is where the group reinforce lives. */
   onReinforce?: () => void;
   onEmote: () => void;
+  onRename: () => void;
   selectedPlanetIds: bigint[];
 }) {
   const t = useT();
@@ -470,6 +488,7 @@ export function PlanetRadialMenu({
     ...(onReinforce
       ? [{ icon: <Target size={18} />, label: t("radial.reinforce"), action: onReinforce, testId: "radial-reinforce" }]
       : []),
+    ...renameItems(conn, myIdentity, t, onRename),
     emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
@@ -479,7 +498,7 @@ export function PlanetRadialMenu({
     },
   ];
 
-  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={bodyNameOf(conn, "planet", planetId)} />;
 }
 
 export function BlackHoleRadialMenu({
@@ -493,6 +512,7 @@ export function BlackHoleRadialMenu({
   onGive,
   onSelect,
   onEmote,
+  onRename,
   selectedBlackHoleIds,
 }: {
   conn: DbConnection;
@@ -505,6 +525,7 @@ export function BlackHoleRadialMenu({
   onGive: (galaxyIds: bigint[]) => void;
   onSelect: (galaxyId: bigint) => void;
   onEmote: () => void;
+  onRename: () => void;
   selectedBlackHoleIds: bigint[];
 }) {
   const t = useT();
@@ -604,6 +625,7 @@ export function BlackHoleRadialMenu({
           },
         ]
       : []),
+    ...renameItems(conn, myIdentity, t, onRename),
     emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
@@ -613,7 +635,7 @@ export function BlackHoleRadialMenu({
     },
   ];
 
-  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={t("radial.blackHole")} />;
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={bodyNameOf(conn, "blackhole", galaxyId) ?? t("radial.blackHole")} />;
 }
 
 /**
@@ -637,6 +659,7 @@ export function BaseRadialMenu({
   onGive,
   onSelect,
   onEmote,
+  onRename,
   selectedBaseIds,
 }: {
   conn: DbConnection;
@@ -649,6 +672,7 @@ export function BaseRadialMenu({
   onGive: (baseIds: bigint[]) => void;
   onSelect: (baseId: bigint) => void;
   onEmote: () => void;
+  onRename: () => void;
   selectedBaseIds: bigint[];
 }) {
   const t = useT();
@@ -687,6 +711,7 @@ export function BaseRadialMenu({
           },
         ]
       : []),
+    ...renameItems(conn, myIdentity, t, onRename),
     emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
@@ -696,7 +721,7 @@ export function BaseRadialMenu({
     },
   ];
 
-  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={bodyNameOf(conn, "base", baseId)} />;
 }
 
 export function SunRadialMenu({
@@ -710,6 +735,7 @@ export function SunRadialMenu({
   onSelect,
   onReinforce,
   onEmote,
+  onRename,
   selectedSunIds,
 }: {
   conn: DbConnection;
@@ -723,6 +749,7 @@ export function SunRadialMenu({
   /** See `PlanetRadialMenu`. */
   onReinforce?: () => void;
   onEmote: () => void;
+  onRename: () => void;
   selectedSunIds: bigint[];
 }) {
   const t = useT();
@@ -749,6 +776,7 @@ export function SunRadialMenu({
     ...(onReinforce
       ? [{ icon: <Target size={18} />, label: t("radial.reinforce"), action: onReinforce, testId: "radial-reinforce" }]
       : []),
+    ...renameItems(conn, myIdentity, t, onRename),
     emoteItem(t, onEmote),
     {
       icon: isSelected ? <CheckCircle2 size={18} /> : <Circle size={18} />,
@@ -758,7 +786,7 @@ export function SunRadialMenu({
     },
   ];
 
-  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} />;
+  return <RadialMenu items={items} x={screenX} y={screenY} onClose={onClose} centerLabel={bodyNameOf(conn, "sun", sunId)} />;
 }
 
 /**

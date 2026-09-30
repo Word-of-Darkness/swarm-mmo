@@ -554,6 +554,7 @@ export const ru: Catalog = {
   "radial.unreachableDetail": "эта галактика всё ещё под защитой",
   /** Keyed `rim.` rather than `radial.` so LENGTH_LIMITS actually checks it. */
   "rim.give": "Отдать",
+  "rim.rename": "Имя",
   "rim.emote": "Эмоция",
   "rim.emoteShield": "Щит",
   "rim.emoteSwords": "Мечи",
@@ -644,6 +645,14 @@ export const ru: Catalog = {
   "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
     `Передать ${f.n(count)} ${noun} игроку ${name}. Зонды и уровни сохранятся. Любая автоматизация на них будет сброшена, и вернуть их сможет только ${name}.`,
   "give.confirm": "Передать",
+  "rename.title": "Дать имя",
+  "rename.placeholder": "имя",
+  "rename.hint": (f: Fmt, max: number) =>
+    `До ${f.n(max)} символов. Имена не повторяются. Оставьте поле пустым, чтобы убрать имя.`,
+  "rename.error.length": (f: Fmt, max: number) => `Имя может содержать не более ${f.n(max)} символов`,
+  "rename.error.taken": "Это имя уже занято",
+  "rename.error.verify": "Подтвердите почту, чтобы давать имена",
+  "rename.error.failed": "Не удалось сохранить имя. Попробуйте ещё раз.",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% меньше ${f.n(floor)} суперзондов, которые здесь стоит один мегазонд.`,

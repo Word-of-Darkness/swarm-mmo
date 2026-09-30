@@ -200,7 +200,7 @@ ${b.baseYield.map((row) => `<tr><td>${row.level}</td><td>${row.burns}</td><td>${
       heading: "Agujeros negros y prestigio",
       lead: "En el centro de cada galaxia hay un agujero negro. Colapsar uno es el final de partida, y destruye la galaxia que conquistaste para llegar hasta él.",
       body: `
-<p>Un agujero negro se dibuja como un disco negro rodeado de arcos de materia que cae, y se sigue viendo por mucho que te alejes. Empieza sin dueño y tiene una guarnición de <b>megasondas</b>.</p>
+<p>Un agujero negro se dibuja como un disco negro rodeado de arcos de materia que cae, y se sigue viendo por mucho que te alejes. Empieza sin dueño y tiene una guarnición de <b>megasondas</b>. Si lo posees, nombrarlo (véase <a href="/es/wiki/cosmetics">Créditos y skins</a>) también pone nombre a su galaxia, que se muestra en el disco de la galaxia en la vista más alejada.</p>
 <p>Mientras no se pueda lanzar nada hacia su galaxia desde fuera, el tiempo restante aparece bajo el recuento de la guarnición, y la galaxia aparece rodeada incluso alejándote lo bastante como para que dejen de dibujarse los cuerpos individuales. Eso dura ${b.gracePeriodDays} días en una galaxia que nace protegida; después, ese mismo lugar muestra en su lugar el peaje de frontera actual, que baja hasta el 0% conforme la galaxia envejece (ver <a href="/es/wiki/attacking">Ataque y captura</a>). Una galaxia creada sin frontera no tiene ni el anillo ni la cuenta atrás, y su etiqueta empieza directamente en la espera de la inestabilidad.</p>
 <p>En cuanto el peaje llega al 0%, la etiqueta pasa a contar el tiempo que falta para la inestabilidad, y después hasta el momento en que se agota la guarnición. Esa última cuenta aparece en ámbar, y en la vista más alejada una galaxia inestable se ve rodeada en ámbar. Sea cual sea de las tres la que muestre la etiqueta, a ese nivel de zoom también aparece en el centro del disco de la galaxia, donde el agujero negro ya no se dibuja.</p>
 <h2>Atacar</h2>
@@ -414,16 +414,16 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>En el dial: botón Enviar</td><td>Lanza la cantidad apuntada, en el hueco bajo el anillo</td></tr>
 <tr><td>En el dial: botón Auto</td><td>Cambia el dial para fijar automatización de ataque; su botón de envío se convierte en <b>Fijar</b></td></tr>
 <tr><td>En el dial: botón Fijar</td><td>Aplica el umbral apuntado como automatización, incluido el umbral con el que se abrió el dial</td></tr>
-<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / gesto / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
-<tr><td>Clic en base propia</td><td>Menú de base (mejorar / gesto / seleccionar)</td></tr>
+<tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / gesto / nombrar / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
+<tr><td>Clic en base propia</td><td>Menú de base (mejorar / gesto / nombrar / seleccionar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
 <tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>
 <tr><td>Mayús + arrastrar marco</td><td>Sumar el marco a la selección en vez de sustituirla</td></tr>
 <tr><td>Ctrl / Cmd + arrastrar</td><td>Marco sin activar el modo</td></tr>
 <tr><td>Arrastrar sol</td><td>Lanzar enjambre de sol</td></tr>
 <tr><td>Arrastrar sol &rarr; agujero negro</td><td>Atacar agujero negro (${b.megaProbeCost} supersondas = 1 megasonda)</td></tr>
-<tr><td>Clic en sol propio</td><td>Menú de sol (gesto / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
-<tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, gesto, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
+<tr><td>Clic en sol propio</td><td>Menú de sol (gesto / nombrar / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
+<tr><td>Clic en agujero negro propio</td><td>Menú de agujero negro (seleccionar, gesto, nombrar, o colapsar con ${b.collapseThreshold} megasondas y todos los soles de la galaxia en tus manos o las de un aliado)</td></tr>
 <tr><td>Clic en meteorito propio</td><td>Dial de gestos</td></tr>
 <tr><td>Escape</td><td>Cerrar el diálogo, panel o menú de arriba; después vaciar la selección; después apagar la selección por marco</td></tr>
 <tr><td>WASD / flechas</td><td>Mover la cámara</td></tr>
@@ -541,7 +541,10 @@ inicio desde el menú Compartir.</p>
 <h2>Gestos</h2>
 <p>Un gesto es un pequeño símbolo que fijas en uno de tus propios cuerpos: un planeta, un sol, una base, un meteorito o un agujero negro. Todos en el mapa lo ven justo encima del cuerpo durante <b>${b.emoteLifetimeMinutes} minutos</b>, y después se desvanece y desaparece.</p>
 <p>Abre el dial de tu propio planeta, sol, base o agujero negro y elige <b>Gesto</b> para escoger uno. Hacer clic en tu propio meteorito abre directamente el dial de gestos. El dial ofrece seis gestos gratis (escudo, espadas cruzadas, cara enfadada, cara riendo, signo de interrogación, signo de exclamación) más los que hayas comprado. Un cuerpo lleva como mucho un gesto a la vez; elegir otro lo sustituye y reinicia el tiempo, y <b>Limpiar</b> lo quita antes de tiempo. Puedes tener hasta <b>${b.emoteMaxActive}</b> gestos a la vez en el mapa, y un gesto desaparece si el cuerpo que lo lleva cambia de dueño o sale del mapa.</p>
-<p>Otros tres, calavera, cerebro y bomba, se venden por créditos bajo <b>Gestos</b> en el panel Personalizar, y se suman al dial en cuanto los compras.</p>`,
+<p>Otros tres, calavera, cerebro y bomba, se venden por créditos bajo <b>Gestos</b> en el panel Personalizar, y se suman al dial en cuanto los compras.</p>
+<h2>Nombres</h2>
+<p>Abre el dial de tu propio planeta, sol, base o agujero negro y elige <b>Nombrar</b> para darle un nombre, de hasta <b>${b.maxBodyNameLength} caracteres</b>. Deja el campo vacío para quitar el nombre. Un nombre es único en todo el mundo sin distinguir mayúsculas de minúsculas, así que "Vega" y "VEGA" nunca pueden existir a la vez. Nombrar exige un correo verificado, igual que el nombre de usuario. Una cuenta de invitado no tiene la entrada Nombrar.</p>
+<p>Un nombre se queda con el cuerpo cuando cambia de dueño por captura o por un regalo a un compañero de clan; solo el dueño actual puede volver a cambiarlo. Aparece bajo el cuerpo en el mapa, como texto emergente cuando el puntero está sobre él, en el centro de su anillo, y en las listas del panel de enfoque y del Centro de mando. El nombre de un agujero negro también pone nombre a su galaxia, que se muestra en el disco de la galaxia en la vista más alejada (véase <a href="/es/wiki/black-holes">Agujeros negros</a>). El nombre desaparece con el cuerpo: una galaxia colapsada pierde todos los nombres que contenía, y una base pierde su nombre al desaparecer. Los meteoritos no se pueden nombrar.</p>`,
       related: ["meteorites", "energy-and-tech", "getting-started", "command-center"],
     },
     {

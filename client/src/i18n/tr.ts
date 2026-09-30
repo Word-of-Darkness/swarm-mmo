@@ -583,6 +583,7 @@ export const tr: Catalog = {
   "radial.lostInTransit": (f: Fmt, pct: number) => `yolda %${f.n(pct)} kaybolur`,
   "radial.unreachableDetail": "o galaksi hâlâ koruma süresinde",
   "rim.give": "Ver",
+  "rim.rename": "Adlandır",
   "rim.emote": "İfade",
   "rim.emoteShield": "Kalkan",
   "rim.emoteSwords": "Kılıçlar",
@@ -691,6 +692,14 @@ export const tr: Catalog = {
   "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
     `${f.n(count)} ${noun} ${name} adlı oyuncuya devredilecek. Sondalar ve seviyeler korunur. Üzerlerindeki otomasyon silinir ve onları yalnızca ${name} geri verebilir.`,
   "give.confirm": "Ver",
+  "rename.title": "Ad ver",
+  "rename.placeholder": "ad",
+  "rename.hint": (f: Fmt, max: number) =>
+    `En fazla ${f.n(max)} karakter. Her ad yalnızca bir kez kullanılabilir. Adı kaldırmak için boş bırak.`,
+  "rename.error.length": (f: Fmt, max: number) => `Bir ad en fazla ${f.n(max)} karakter olabilir`,
+  "rename.error.taken": "Bu ad zaten alınmış",
+  "rename.error.verify": "Ad vermek için e-postanı doğrula",
+  "rename.error.failed": "Ad kaydedilemedi. Tekrar dene.",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `%${f.n(pct)}, buradan bir mega sondanın tuttuğu ${f.n(floor)} süper sondanın altında.`,

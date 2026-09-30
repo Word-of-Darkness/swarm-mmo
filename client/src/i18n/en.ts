@@ -535,6 +535,7 @@ export const en = {
   /** Keyed `rim.` rather than `radial.` so LENGTH_LIMITS actually checks it: the budget
    *  is keyed on the prefix, and the older `radial.*` labels predate the check. */
   "rim.give": "Give",
+  "rim.rename": "Rename",
   "rim.emote": "Emote",
   "rim.emoteShield": "Shield",
   "rim.emoteSwords": "Swords",
@@ -641,6 +642,14 @@ export const en = {
   "give.confirmDetail": (f: Fmt, count: number, noun: string, name: string) =>
     `Hand ${f.n(count)} ${noun} to ${name}. Probes and levels carry over. Any automation on them is cleared, and only ${name} can give them back.`,
   "give.confirm": "Give",
+  "rename.title": "Name this body",
+  "rename.placeholder": "name",
+  "rename.hint": (f: Fmt, max: number) =>
+    `Up to ${f.n(max)} characters. Names are unique. Leave it empty to remove the name.`,
+  "rename.error.length": (f: Fmt, max: number) => `A name can have at most ${f.n(max)} characters`,
+  "rename.error.taken": "That name is already taken",
+  "rename.error.verify": "Verify your email to name bodies",
+  "rename.error.failed": "Could not save the name. Try again.",
 
   "flash.belowMegaprobeFloor": (f: Fmt, pct: number, floor: number) =>
     `${f.n(pct)}% is under the ${f.n(floor)} super-probes one megaprobe costs from here.`,

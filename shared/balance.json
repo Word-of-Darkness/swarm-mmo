@@ -293,12 +293,13 @@
     },
 
     "social": {
-      "doc": "Log retention, chat, clan name and username length, clan size, push device caps, and how long emotes last.",
+      "doc": "Log retention, chat, clan name, username and body name length, clan size, push device caps, and how long emotes last.",
       "values": {
         "MAX_LOGS_PER_PLAYER": { "type": "usize", "value": 50 },
         "MAX_CHAT_MESSAGE_LENGTH": { "type": "usize", "value": 200 },
         "MAX_CLAN_NAME_LENGTH": { "type": "usize", "value": 20 },
         "MAX_USERNAME_LENGTH": { "type": "usize", "value": 24 },
+        "MAX_BODY_NAME_LENGTH": { "type": "usize", "value": 24, "note": "Characters in the name an owner gives a planet, sun, base or black hole." },
         "MAX_CLAN_MEMBERS": { "type": "usize", "value": 10 },
         "EMOTE_LIFETIME_MINUTES": { "type": "u64", "value": 5 },
         "EMOTE_MAX_ACTIVE_PER_PLAYER": {
