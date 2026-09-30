@@ -1203,19 +1203,21 @@
     }
 
     #[test]
-    fn every_bulk_pairing_maps_to_a_launch_kind() {
-        // The wire discriminant and `LaunchKind` must stay in step, and the client sends
-        // these four numbers. A fifth vocabulary for the same four things is the bug this
-        // catches.
+    fn every_bulk_pairing_maps_from_its_wire_kind() {
+        // Every pairing the send dial offers a multi-select must have a bulk kind: one
+        // without falls back to one call per planet and trips the burst-rate gate, which is
+        // what a box-selected send at a base used to do.
         for (wire, kind) in [
-            (BULK_KIND_PLANET_PLANET, LaunchKind::PlanetPlanet),
-            (BULK_KIND_PLANET_SUN, LaunchKind::PlanetSun),
-            (BULK_KIND_SUN_SUN, LaunchKind::SunSun),
-            (BULK_KIND_SUN_BLACK_HOLE, LaunchKind::SunBlackHole),
+            (BULK_KIND_PLANET_PLANET, BulkPairing::PlanetPlanet),
+            (BULK_KIND_PLANET_SUN, BulkPairing::PlanetSun),
+            (BULK_KIND_SUN_SUN, BulkPairing::SunSun),
+            (BULK_KIND_SUN_BLACK_HOLE, BulkPairing::SunBlackHole),
+            (BULK_KIND_PLANET_BASE, BulkPairing::PlanetBase),
+            (BULK_KIND_PLANET_COMET, BulkPairing::PlanetComet),
         ] {
-            assert_eq!(bulk_launch_kind(wire), Ok(kind));
+            assert_eq!(bulk_pairing(wire), Ok(kind));
         }
-        assert!(bulk_launch_kind(4).is_err());
+        assert!(bulk_pairing(6).is_err());
     }
 
     #[test]
