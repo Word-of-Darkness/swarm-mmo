@@ -21,7 +21,8 @@ import { emoteAlpha, emoteGlyph, emoteTarget, targetBody } from "./emotes";
 import type { EmoteTarget } from "./generated/types";
 import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCaptureAt } from "./combat";
-import { collectMovements, type Movement } from "./movements";
+import { collectMovements, sunSwarmTargetOwner, swarmTargetOwner, type Movement } from "./movements";
+import { automationTargetPos, isFriendly, strategicRelation } from "./mapRelations";
 import {
   GRID_UNIT,
   BG_COLOR,
@@ -2751,17 +2752,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // has changed since the last frame (see the dirty-flag effect above).
       const derived = getDerived();
 
-      // Clan membership, shared by every pass that needs to classify an owner as
-      // self/ally/enemy: the zoomed-in automation-link pass, the zoomed-out strategic/
-      // logistics map, and (independently, since it predates this) the black-hole pass.
-      const zoomedPlayerClanMap = derived.playerClanMap;
-      const myClanId: number | undefined = zoomedPlayerClanMap.get(myIdentity);
-      // Anything not me and not in my clan — including unowned/unknown — is "enemy".
-      const strategicRelationOf = (ownerHex: string | null): StrategicRelation => {
-        if (!ownerHex) return "enemy";
-        if (ownerHex === myIdentity) return "self";
-        const ownerClan = zoomedPlayerClanMap.get(ownerHex);
-        return (myClanId !== undefined && ownerClan === myClanId) ? "ally" : "enemy";
+      // The self/ally/enemy classification shared by every pass that needs one: the
+      // zoomed-in automation-link pass, the black-hole pass and the zoomed-out strategic/
+      // logistics map. Anything not me and not in my clan, including unowned, is "enemy".
+      const strategicRelationOf = (ownerHex: string | null | undefined): StrategicRelation =>
+        strategicRelation(ownerHex, myIdentity, derived.myGroup);
+      // The colour of a body owned by `ownerHex` (null: neutral), shared by every body the
+      // zoomed-out map draws: relation colours on the strategic map, player colours on the
+      // default and logistics maps.
+      const mapOwnerColor = (ownerHex: string | null, neutralColor: string): string => {
+        if (!ownerHex) return neutralColor;
+        if (strategicShown) return strategicColor(strategicRelationOf(ownerHex), colourMode);
+        if (ownerHex === myIdentity) return myColor;
+        return playerColors.get(ownerHex)?.color || pal.alert;
       };
 
       // Influence discs: the tinted circle that says "tech applies here". Suns and bases in
@@ -2849,16 +2852,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const seen = blackHolesSeenRef.current;
       const stillPresent = new Set<bigint>();
       // In strategic mode the zoomed-out map recolors owners by relation (self/ally/
-      // enemy) rather than by player color. This pass runs before that branch, so it
-      // classifies owners itself from the same cached clan map.
-      const bhStrategic = isZoomedOut && currentMapMode === "strategic";
-      const bhClanMap = derived.playerClanMap;
-      const bhMyClanId = bhClanMap.get(myIdentity);
-      const bhRelationOf = (ownerHex: string): StrategicRelation => {
-        if (ownerHex === myIdentity) return "self";
-        const ownerClan = bhClanMap.get(ownerHex);
-        return (bhMyClanId !== undefined && ownerClan === bhMyClanId) ? "ally" : "enemy";
-      };
+      // enemy) rather than by player color, through the same resolver every other body
+      // on that map uses.
       // Owner colour and garrison per galaxy, for the galaxy-disk pass below. Filled from
       // this loop rather than walked again there: the two want exactly the same colour,
       // including the strategic-mode recolouring, and the disk's countdown needs the same
@@ -2875,11 +2870,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           : SUN_BODY_RADIUS_PX;
 
         const isOwned = bh.ownerId != null;
-        const ownerHex = isOwned ? hexOf(bh.ownerId!) : "";
-        const isMine = isOwned && ownerHex === myIdentity;
-        const ringColor = bhStrategic
-          ? (isOwned ? strategicColor(bhRelationOf(ownerHex), colourMode) : pal.neutralRing)
-          : isMine ? myColor : isOwned ? (playerColors.get(ownerHex)?.color || pal.alert) : pal.neutralRing;
+        const ringColor = mapOwnerColor(hexOfOrNull(bh.ownerId), pal.neutralRing);
         bhByGalaxy?.set(bh.galaxyId, {
           color: ringColor,
           consumed: Number(bh.consumedMegaprobes),
@@ -3944,10 +3935,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Zoomed-out simplified grid view: colored squares per planet
       const squareSize = GRID_UNIT * 0.6;
 
-      // Position/owner lookups for strategic/logistics modes. `zoomedPlayerClanMap`/
-      // `myClanId`/`strategicRelationOf` are declared once, above the zoom branch, and
-      // reused here — see the comment there.
-      const { planetOwnerHexByPos, planetById, sunOwnerHexByPos, sunById, blackHoleById } = derived;
+      // Position/owner lookups for strategic/logistics modes. `strategicRelationOf` and
+      // `mapOwnerColor` are declared once, above the zoom branch, and reused here.
+      const { planetById, sunById } = derived;
 
       // Build set of planets/suns under hostile attack for strategic mode (blink
       // targets). A swarm only counts as a hostile attack — and so only blinks its
@@ -3956,32 +3946,23 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // an enemy ("the other way around"). Same-side swarms never blink, which
       // excludes reinforcement within a group (self/ally -> self/ally, including a
       // clanless player reinforcing their own planets) and enemy-vs-enemy fights.
-      const attackedPlanets = new Set<string>(); // posX,posY keys
-      const attackedSuns = new Set<string>();
+      //
+      // Keyed by position, one set for every kind: no two bodies share a cell, and each
+      // body pass looks itself up by its own position. Targets resolve by id through
+      // `swarmTargetOwner`/`sunSwarmTargetOwner`, so a swarm bound for a base, a
+      // comet or a black hole is judged by that body's real owner.
+      const attackedCells = new Set<string>(); // posX,posY keys
+      const friendlyOwner = (hex: string | null | undefined): boolean => isFriendly(strategicRelationOf(hex));
       if (currentMapMode === "strategic") {
-        // Is this owner hex friendly to me (myself or a clanmate)? Unowned/unknown
-        // owners count as enemy. Mirrors isFriendly(strategicRelationOf(hex)).
-        const isFriendlyOwner = (hex: string | null): boolean => {
-          if (!hex) return false;
-          if (hex === myIdentity) return true;
-          const clan = zoomedPlayerClanMap.get(hex);
-          return myClanId !== undefined && clan === myClanId;
+        const mark = (ownerHex: string, targetHex: string | null | undefined, x: number, y: number) => {
+          if (!targetHex) return; // unowned bodies are not attack targets here
+          if (friendlyOwner(ownerHex) !== friendlyOwner(targetHex)) attackedCells.add(`${x},${y}`);
         };
         for (const swarm of conn.db.swarm.iter()) {
-          const targetKey = `${swarm.targetX},${swarm.targetY}`;
-          const targetOwnerHex = planetOwnerHexByPos.get(targetKey);
-          if (!targetOwnerHex) continue; // unowned planets are not attack targets here
-          if (isFriendlyOwner(hexOf(swarm.ownerId)) !== isFriendlyOwner(targetOwnerHex)) {
-            attackedPlanets.add(targetKey);
-          }
+          mark(hexOf(swarm.ownerId), swarmTargetOwner(swarm, derived), swarm.targetX, swarm.targetY);
         }
         for (const swarm of conn.db.sun_swarm2.iter()) {
-          const targetKey = `${swarm.targetX},${swarm.targetY}`;
-          const targetOwnerHex = sunOwnerHexByPos.get(targetKey);
-          if (!targetOwnerHex) continue;
-          if (isFriendlyOwner(hexOf(swarm.ownerId)) !== isFriendlyOwner(targetOwnerHex)) {
-            attackedSuns.add(targetKey);
-          }
+          mark(hexOf(swarm.ownerId), sunSwarmTargetOwner(swarm, derived), swarm.targetX, swarm.targetY);
         }
       }
 
@@ -4074,21 +4055,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         pulse.flush();
       };
 
-      // Shared helper: resolve color for a zoomed-out entity based on map mode
-      const resolveEntityColor = (
-        isMine: boolean, isOwned: boolean, ownerHex: string, neutralColor: string
-      ): string => {
-        if (currentMapMode === "strategic") {
-          if (isMine) return strategicColor("self", colourMode);
-          if (isOwned) return strategicColor(strategicRelationOf(ownerHex), colourMode);
-          return neutralColor;
-        }
-        // default and logistics use the same color scheme
-        if (isMine) return myColor;
-        if (isOwned) return playerColors.get(ownerHex)?.color || pal.alert;
-        return neutralColor;
-      };
-
       // Planets are omitted entirely in the galaxy-cluster view (not streamed at that
       // zoom, and would be sub-pixel noise anyway) — only suns and black holes remain.
       const planetSquares = makeBatcher();
@@ -4108,7 +4074,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const isMine = identityIs(planet.ownerId, myIdentityKey);
         const ownerHex = isOwned ? hexOf(planet.ownerId!) : "";
 
-        const color = resolveEntityColor(isMine, isOwned, ownerHex, pal.neutralRing);
+        const color = mapOwnerColor(isOwned ? ownerHex : null, pal.neutralRing);
         let alpha: number;
         let shouldBlink = false;
 
@@ -4118,7 +4084,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           const norm = upgradeCost(planet.level) || 1;
           // Neutral grey planets render at the same brightness as the default minimap (0.6).
           alpha = isOwned ? Math.max(0.2, Math.min(1.0, planet.probeCount / norm)) : 0.6;
-          if (isOwned && attackedPlanets.has(`${planet.positionX},${planet.positionY}`)) {
+          if (isOwned && attackedCells.has(`${planet.positionX},${planet.positionY}`)) {
             shouldBlink = true;
           }
         } else if (currentMapMode === "logistics") {
@@ -4180,26 +4146,35 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // invisible at exactly the zoom a player uses to find one. Hexagon outline, matching
       // the zoomed-in body's shape rather than the square every other zoomed-out marker
       // used to share.
+      const drawnMapBases: { id: string; color: string; blink: boolean }[] = [];
       for (const base of conn.db.base.iter()) {
         const px = base.positionX * GRID_UNIT;
         const py = base.positionY * GRID_UNIT;
         const size = Math.max(GRID_UNIT * 0.9, 9 / cam.zoom);
         if (px + size < left || px - size > right || py + size < top || py - size > bottom) continue;
         const isOwned = base.ownerId != null;
-        const ownerHex = isOwned ? hexOf(base.ownerId!) : "";
-        const color = !isOwned
-          ? pal.meteorite
-          : ownerHex === myIdentity
-            ? myColor
-            : playerColors.get(ownerHex)?.color || pal.alert;
+        // A neutral base keeps the warning colour it shares with meteorites on every map.
+        const color = mapOwnerColor(hexOfOrNull(base.ownerId), pal.meteorite);
         ctx.save();
         tracePolygon(ctx, px, py, regularPolygonPoints(size / 2, 6));
         ctx.strokeStyle = color;
         ctx.lineWidth = 2 / cam.zoom;
+        // Under attack on the strategic map: the same pulse and glow as a blinking square,
+        // applied to the outline. Bases are few enough that the blur needs no cap.
+        const blink = currentMapMode === "strategic" && isOwned && attackedCells.has(`${base.positionX},${base.positionY}`);
+        drawnMapBases.push({ id: base.baseId.toString(), color, blink });
+        if (blink) {
+          ctx.globalAlpha = blinkAlpha;
+          ctx.lineWidth = (2 + blinkGlow * 2.5) / cam.zoom;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 6 + blinkGlow * 16;
+        }
         if (!isOwned || baseIsDormant(base)) ctx.setLineDash([6 / cam.zoom, 4 / cam.zoom]);
         ctx.stroke();
         ctx.restore();
       }
+      // Test hook in the same style as `__diskLabels`: the on-screen bases and their colours.
+      (window as unknown as { __mapBaseDraws?: typeof drawnMapBases }).__mapBaseDraws = drawnMapBases;
 
       // Draw suns as larger squares in zoomed-out view (sunSquareSize is computed up in
       // the black-hole pass, which matches it).
@@ -4217,14 +4192,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             py + GRID_UNIT < top || py - GRID_UNIT > bottom) continue;
 
         const isOwned = sun.ownerId != null;
-        const isMine = identityIs(sun.ownerId, myIdentityKey);
-        const ownerHex = isOwned ? hexOf(sun.ownerId!) : "";
-
-        const color = resolveEntityColor(isMine, isOwned, ownerHex, pal.neutralRing);
+        const color = mapOwnerColor(hexOfOrNull(sun.ownerId), pal.neutralRing);
         const alpha = isOwned ? 0.9 : 0.4;
         let shouldBlink = false;
 
-        if (currentMapMode === "strategic" && isOwned && attackedSuns.has(`${sun.positionX},${sun.positionY}`)) {
+        if (currentMapMode === "strategic" && isOwned && attackedCells.has(`${sun.positionX},${sun.positionY}`)) {
           shouldBlink = true;
         }
 
@@ -4236,9 +4208,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
 
       // --- Movement lines: attack lines (strategic) / supply lines (logistics) ---
       if (!isDiskView && (currentMapMode === "strategic" || currentMapMode === "logistics")) {
-        const isFriendly = (rel: StrategicRelation): boolean => rel === "self" || rel === "ally";
-        const senderColor = (hex: string): string =>
-          hex === myIdentity ? myColor : (playerColors.get(hex)?.color || pal.alert);
+        // A line takes its sender's colour: relation on the strategic map, player colour on
+        // the logistics map, through the same resolver as the bodies.
+        const senderColor = (hex: string): string => mapOwnerColor(hex, pal.alert);
 
         // Probe-count -> line opacity, mirroring the planet-square intensity (0.2 .. 1.0).
         const planetLineIntensity = (probeCount: number, srcX: number, srcY: number): number => {
@@ -4310,33 +4282,31 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Every in-flight swarm is an attack line, colored by sender relation.
           // Blink lines that are a hostile strike against you or an ally.
           for (const swarm of conn.db.swarm.iter()) {
-            const senderRel = strategicRelationOf(hexOf(swarm.ownerId));
-            const targetRel = strategicRelationOf(planetOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
-            const blink = senderRel === "enemy" && isFriendly(targetRel);
+            const senderHex = hexOf(swarm.ownerId);
+            const blink = !friendlyOwner(senderHex) && friendlyOwner(swarmTargetOwner(swarm, derived));
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
-              strategicColor(senderRel, colourMode), false, blink,
+              senderColor(senderHex), false, blink,
               planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
           }
           for (const swarm of conn.db.sun_swarm2.iter()) {
-            const senderRel = strategicRelationOf(hexOf(swarm.ownerId));
-            const targetRel = strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null);
-            const blink = senderRel === "enemy" && isFriendly(targetRel);
+            const senderHex = hexOf(swarm.ownerId);
+            const blink = !friendlyOwner(senderHex) && friendlyOwner(sunSwarmTargetOwner(swarm, derived));
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
-              strategicColor(senderRel, colourMode), false, blink,
+              senderColor(senderHex), false, blink,
               sunLineIntensity(swarm.probeCount));
           }
         } else {
           // Logistics: supply lines = friendly sender -> friendly target, in the sender's color.
           for (const swarm of conn.db.swarm.iter()) {
-            if (!isFriendly(strategicRelationOf(hexOf(swarm.ownerId)))) continue;
-            if (!isFriendly(strategicRelationOf(planetOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null))) continue;
+            if (!friendlyOwner(hexOf(swarm.ownerId))) continue;
+            if (!friendlyOwner(swarmTargetOwner(swarm, derived))) continue;
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
               senderColor(hexOf(swarm.ownerId)), false, false,
               planetLineIntensity(swarm.probeCount, swarm.sourceX, swarm.sourceY));
           }
           for (const swarm of conn.db.sun_swarm2.iter()) {
-            if (!isFriendly(strategicRelationOf(hexOf(swarm.ownerId)))) continue;
-            if (!isFriendly(strategicRelationOf(sunOwnerHexByPos.get(`${swarm.targetX},${swarm.targetY}`) ?? null))) continue;
+            if (!friendlyOwner(hexOf(swarm.ownerId))) continue;
+            if (!friendlyOwner(sunSwarmTargetOwner(swarm, derived))) continue;
             drawMapLine(swarm.sourceX, swarm.sourceY, swarm.targetX, swarm.targetY,
               senderColor(hexOf(swarm.ownerId)), false, false,
               sunLineIntensity(swarm.probeCount));
@@ -4344,28 +4314,24 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Existing automations as dashed lines (friendly-owned, source -> target).
           for (const a of conn.db.attack_automation.iter()) {
             const ownerHex = hexOf(a.ownerId);
-            if (!isFriendly(strategicRelationOf(ownerHex))) continue;
+            if (!friendlyOwner(ownerHex)) continue;
             const src = planetById.get(a.sourcePlanetId);
             if (!src) continue;
-            // A planet can auto-attack a sun instead of another planet (`targetSunId`
-            // set), in which case `targetPlanetId` is the unused sentinel and must not
-            // be looked up in `planetById`.
-            const tgt = a.targetSunId !== 0n
-              ? sunById.get(a.targetSunId)
-              : planetById.get(a.targetPlanetId);
+            // A planet can auto-attack a planet, a sun or a base; exactly one target id is set.
+            const tgt = automationTargetPos(a, derived);
             if (!tgt) continue;
             drawMapLine(src.x, src.y, tgt.x, tgt.y, senderColor(ownerHex), true, false, 1);
           }
           for (const a of conn.db.sun_attack_automation.iter()) {
             const ownerHex = hexOf(a.ownerId);
-            if (!isFriendly(strategicRelationOf(ownerHex))) continue;
+            if (!friendlyOwner(ownerHex)) continue;
             const src = sunById.get(a.sourceSunId);
             if (!src) continue;
             // `targetSunId` holds a GALAXY id on a black-hole relay, not a sun id (the
             // two are independent sequences) — resolve through `blackHoleById` instead.
             let tgt: { x: number; y: number } | undefined;
             if (a.targetBlackHole) {
-              const bh = blackHoleById.get(a.targetSunId);
+              const bh = derived.blackHoleById.get(a.targetSunId);
               tgt = bh ? { x: bh.positionX, y: bh.positionY } : undefined;
             } else {
               tgt = sunById.get(a.targetSunId);
