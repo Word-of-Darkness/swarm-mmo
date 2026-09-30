@@ -35,6 +35,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       lead: "Un repaso corto del juego para quien acaba de llegar.",
       body: `
 <p>Dale a <a href="${PLAY_PATH}?lang=es">Jugar</a> y apareces con un planeta natal rodeado de planetas sin dueño. Cada planeta que tienes produce sondas con el tiempo, y las sondas son lo que usas para tomar más planetas. La producción corre en el servidor, así que continúa, y tus planetas siguen siendo atacables, esté o no conectado tu navegador.</p>
+<p>Si vienes de OGame, Galcon u otro juego de estrategia espacial, las <a href="/es/juegos-de-estrategia-espacial">páginas de comparativa</a> dicen qué se traslada y qué no.</p>
 <h2>Tus primeros movimientos</h2>
 <ol>
 <li><b>Toma los planetas libres.</b> Arrastra desde tu planeta natal hasta uno sin dueño que tengas cerca y envía sondas. Cada planeta que tomas suma a tu producción, así que expándete pronto.</li>

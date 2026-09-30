@@ -35,6 +35,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       lead: "Ein kurzer Überblick über das Spiel für neue Spieler.",
       body: `
 <p>Drück auf <a href="${PLAY_PATH}?lang=de">Spielen</a>, und du startest mit einem Heimatplaneten, umgeben von neutralen Planeten. Jeder Planet in deinem Besitz produziert mit der Zeit Sonden, und mit Sonden nimmst du weitere Planeten ein. Die Produktion läuft auf dem Server, läuft also weiter, und deine Planeten bleiben angreifbar, egal ob dein Browser verbunden ist.</p>
+<p>Kommst du von OGame, Galcon oder einem anderen Weltraum-Strategiespiel, sagen die <a href="/de/weltraum-strategiespiele">Vergleichsseiten</a>, was mitkommt und was nicht.</p>
 <h2>Deine ersten Züge</h2>
 <ol>
 <li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>

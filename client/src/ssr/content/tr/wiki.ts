@@ -36,6 +36,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       lead: "Yeni oyuncular için oyunun kısa bir özeti.",
       body: `
 <p><a href="${PLAY_PATH}">Oyna</a>'ya bas, sahipsiz gezegenlerle çevrili bir ana gezegenle doğarsın. Sahip olduğun her gezegen zamanla sonda üretir ve daha fazla gezegeni sondalarla alırsın. Üretim sunucuda çalışır, yani devam eder; gezegenlerin, tarayıcın bağlı olsun ya da olmasın saldırıya açık kalır.</p>
+<p>OGame, Galcon ya da başka bir uzay strateji oyunundan geliyorsan, <a href="/tr/uzay-strateji-oyunlari">karşılaştırma sayfaları</a> neyin taşındığını, neyin taşınmadığını anlatır.</p>
 <h2>İlk hamlelerin</h2>
 <ol>
 <li><b>Sahipsizleri al.</b> Ana gezegeninden yakındaki sahipsiz bir gezegene sürükle ve sonda yolla. Aldığın her gezegen üretimine eklenir, o yüzden erken büyü.</li>

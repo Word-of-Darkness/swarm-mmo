@@ -32,6 +32,7 @@ export function wikiPages(b: Balance): WikiPage[] {
     lead: "A short overview of the game for new players.",
     body: `
 <p>Press <a href="${PLAY_PATH}">Play</a> and you spawn with one home planet surrounded by neutral ones. Every planet you own makes probes over time, and probes are how you take more planets. Production runs on the server, so it continues, and your planets stay attackable, whether or not your browser is connected.</p>
+<p>If you come from OGame, Galcon or another space strategy game, the <a href="/space-strategy-games">comparison pages</a> say what carries over and what does not.</p>
 <h2>Your first moves</h2>
 <ol>
 <li><b>Take the neutrals.</b> Drag from your home planet to a neutral one and send probes. Every planet you take adds to your production, so expand early.</li>

@@ -38,6 +38,7 @@ export function wikiPages(b: Balance): WikiPage[] {
       lead: "Un aperçu rapide du jeu pour les nouveaux joueurs.",
       body: `
 <p>Cliquez sur <a href="${PLAY_PATH}?lang=fr">Jouer</a> et vous apparaissez avec une planète natale entourée de planètes neutres. Chaque planète que vous possédez produit des sondes avec le temps, et les sondes servent à prendre d'autres planètes. La production tourne sur le serveur, donc elle continue, et vos planètes restent attaquables, que votre navigateur soit connecté ou non.</p>
+<p>Si vous venez d'OGame, de Galcon ou d'un autre jeu de stratégie spatiale, les <a href="/fr/jeux-de-strategie-spatiale">pages de comparaison</a> disent ce qui reste valable et ce qui ne l'est pas.</p>
 <h2>Vos premiers mouvements</h2>
 <ol>
 <li><b>Prenez les neutres.</b> Faites glisser depuis votre planète natale jusqu'à une planète neutre proche et envoyez des sondes. Chaque planète prise s'ajoute à votre production, donc étendez-vous tôt.</li>
