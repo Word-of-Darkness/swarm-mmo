@@ -5829,7 +5829,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             const raw = computeSendCount(maxProbes, quickPercent, 1);
             const count = lossFreePayload(raw, 1, planetLoss) ?? raw;
             if (count >= planetFloor && count <= maxProbes) {
-              conn.reducers.launchSwarm({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, probeCount: count });
+              ATTACK.planetPlanet.launch(conn, { sourceId: drag.sourcePlanetId, targetId, count });
             } else {
               showFlash(t("flash.belowBorderProbes", quickPercent, planetFloor), wx, wy);
             }
@@ -5902,7 +5902,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             ) ?? raw;
             // A sun attack needs at least one whole ARRIVING super-probe; skip otherwise.
             if (count >= sunFloor && count <= maxProbes) {
-              conn.reducers.launchSwarmAtSun({ sourcePlanetId: drag.sourcePlanetId, targetSunId, probeCount: count });
+              ATTACK.planetSun.launch(conn, { sourceId: drag.sourcePlanetId, targetId: targetSunId, count });
             } else {
               // The percentage rounded below one arriving super-probe, so nothing would land.
               showFlash(t("flash.belowSuperProbeFloor", quickPercent, sunFloor), wx, wy);
