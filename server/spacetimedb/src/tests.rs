@@ -275,6 +275,17 @@
     }
 
     #[test]
+    fn an_empty_base_expires_after_the_dormancy_window() {
+        let window = balance::BASE_DORMANT_EXPIRY_HOURS * 3_600_000;
+        let since = 1_000_000;
+        assert!(!base_dormant_expired(since, since));
+        assert!(!base_dormant_expired(since, since + window - 1));
+        assert!(base_dormant_expired(since, since + window));
+        // A clock that reads behind the anchor is not a reason to remove anything.
+        assert!(!base_dormant_expired(since, since - 1));
+    }
+
+    #[test]
     fn base_upgrades_are_never_free() {
         // `upgrade_cost(0)` is 0 and means "no level to buy". A base starts at level 1, so
         // the curve is never asked for level 0 — but a zero here would hand out a free level.
