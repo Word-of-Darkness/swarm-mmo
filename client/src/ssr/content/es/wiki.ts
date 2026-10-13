@@ -474,7 +474,7 @@ objetivo válido llegue bajo el dedo, que el dial se enganche a una marca, y un 
 <h2>Paneles</h2>
 <p>Los paneles laterales se abren debajo de la barra superior, así que sus botones siguen alcanzables mientras un panel está abierto, y abrir otro panel cambia directamente a él. <b>Escape</b> cierra lo que esté más arriba: primero un diálogo, luego un panel lateral, luego un menú radial abierto; si no hay nada abierto vacía la selección, y pulsarlo otra vez después de eso apaga la selección por marco.</p>
 <h2>Chat y rechazos</h2>
-<p>Haz clic en el nombre de quien envía un mensaje en el chat para abrir su ficha. Una ficha abierta desde la clasificación, el panel de clan o el chat vuelve a ese panel al cerrarla.</p>
+<p>Haz clic en el nombre de quien envía un mensaje en el chat para abrir su ficha. Una ficha abierta desde la clasificación, el panel de clan o el chat vuelve a ese panel al cerrarla. Las palabrotas e insultos en el chat global y en el de clan se sustituyen por asteriscos.</p>
 <p>Cuando el servidor rechaza algo que intentaste, como una invitación de clan a alguien ya invitado, una compra o un mensaje, aparece un aviso en la parte de abajo de la pantalla. Un mensaje de chat rechazado vuelve a aparecer en el campo de texto.</p>
 <h2>Instalar como aplicación</h2>
 <p>El icono de descarga de la barra superior instala SWARM en cualquier dispositivo compatible,
