@@ -473,7 +473,7 @@ Absetzziel, das unter den Finger kommt, das Einrasten des Rads auf eine Marke, u
 <h2>Panels</h2>
 <p>Seitliche Panels öffnen sich unterhalb der oberen Leiste, sodass deren Schaltflächen erreichbar bleiben, solange ein Panel offen ist, und ein weiteres Panel zu öffnen wechselt direkt dorthin. <b>Escape</b> schliesst das oberste Element: zuerst einen Dialog, dann ein Panel, dann ein offenes Menü; ist nichts offen, leert es die Auswahl, und ein erneutes Drücken schaltet danach die Rahmenauswahl aus.</p>
 <h2>Chat und Ablehnungen</h2>
-<p>Ein Klick auf den Namen eines Absenders im Chat öffnet dessen Spielerkarte. Eine Karte, die von der Rangliste, dem Clan-Panel oder dem Chat aus geöffnet wurde, kehrt beim Schliessen zu diesem Panel zurück.</p>
+<p>Ein Klick auf den Namen eines Absenders im Chat öffnet dessen Spielerkarte. Eine Karte, die von der Rangliste, dem Clan-Panel oder dem Chat aus geöffnet wurde, kehrt beim Schliessen zu diesem Panel zurück. Schimpfwörter und Beleidigungen im globalen Chat und im Clan-Chat werden durch Sternchen ersetzt.</p>
 <p>Lehnt der Server etwas ab, das du versucht hast, etwa eine Clan-Einladung an jemanden, der schon eingeladen ist, einen Kauf oder eine Nachricht, erscheint unten am Bildschirmrand eine Meldung. Eine abgelehnte Chat-Nachricht landet wieder im Eingabefeld.</p>
 <h2>Als App installieren</h2>
 <p>Das Download-Symbol in der oberen Leiste installiert SWARM auf jedem Gerät, das dies
