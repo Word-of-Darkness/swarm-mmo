@@ -834,6 +834,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // instant, so there is nothing to choose: the confirmation exists to say what appears
   // there, and that an empty base pays nothing and falls to any payload.
   const [raisePrompt, setRaisePrompt] = useState<{ x: number; y: number } | null>(null);
+  const [abandonPrompt, setAbandonPrompt] = useState<{ baseId: bigint; empty: boolean } | null>(null);
   // Guard for the handlers below that follow a reducer call with a toast asserting it
   // worked: without a socket that toast would be a lie, since the SDK queues the call on
   // a connection that is about to be discarded rather than rejecting it (see the
@@ -7010,6 +7011,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             setBasePopup(null);
           }}
           onGive={(ids) => handleGive("base", ids)}
+          onAbandon={(baseId, empty) => {
+            setAbandonPrompt({ baseId, empty });
+            setBasePopup(null);
+          }}
           onSelect={handleBaseSelectToggle}
           onEmote={() => openEmoteRing("base", basePopup.baseId, basePopup.screenX, basePopup.screenY)}
           onRename={() => openRename("base", basePopup.baseId)}
@@ -7134,6 +7139,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             setRaisePrompt(null);
           }}
           onCancel={() => setRaisePrompt(null)}
+        />
+      )}
+      {abandonPrompt !== null && (
+        <ConfirmDialog
+          open
+          title={t("canvas.abandonBaseTitle")}
+          detail={t(abandonPrompt.empty ? "canvas.abandonBaseDetailEmpty" : "canvas.abandonBaseDetailSupplied")}
+          confirmLabel={t("canvas.abandonBaseConfirm")}
+          onConfirm={() => {
+            if (!requireConnection()) return;
+            void reportOutcome(conn.reducers.abandonBase({ baseId: abandonPrompt.baseId }), { fail: t("fail.abandon") });
+            setAbandonPrompt(null);
+          }}
+          onCancel={() => setAbandonPrompt(null)}
         />
       )}
       {confirmGive !== null && (
