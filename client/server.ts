@@ -45,6 +45,7 @@ import {
   type LinkRow,
 } from "./src/socketIdentity.js";
 import { ServiceHealth } from "./src/serviceHealth.js";
+import { announcesNewGalaxies, parseEmailRecipients, type EmailRecipient } from "./src/galaxyAnnouncement.js";
 import { formatMemoryLine, formatHeapLimitLine, type CacheSizes } from "./src/memoryReport.js";
 import Stripe from "stripe";
 import { SALE_CONFIG } from "./src/packSale.js";
@@ -966,8 +967,6 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
   return results;
 }
 
-/** Fetch email recipients for player notifications via SQL JOIN.
- *  Returns only verified, non-unsubscribed players who have an email on file. */
 /**
  * Verified, subscribed players, with the language each reads the game in.
  *
@@ -975,35 +974,17 @@ async function fetchEmailAccountRows(email: string): Promise<EmailAccountRow[]> 
  * the new-galaxy announcement, which has no request in scope. An unset locale means the
  * player has never told us, which means English.
  */
-async function fetchPlayerEmailRecipients(): Promise<Array<{ email: string; locale: Locale }>> {
+async function fetchPlayerEmailRecipients(): Promise<EmailRecipient[]> {
   try {
     // email_unsubscribed now lives on player_private (the frozen player-row
     // column is stale after the split), so join it for the unsubscribe check.
-    return parseEmailRows(await sqlQuery(
+    return parseEmailRecipients(await sqlQuery(
       "SELECT pe.email, pp.locale FROM player_email2 pe JOIN player p ON pe.identity = p.identity JOIN player_private pp ON pe.identity = pp.identity WHERE p.verified = true AND pp.email_unsubscribed = false",
     ));
   } catch (err) {
     console.error(`[email] Failed to fetch recipients: ${describeConnectError(err)}`);
     return [];
   }
-}
-
-function parseEmailRows(data: unknown): Array<{ email: string; locale: Locale }> {
-  const out: Array<{ email: string; locale: Locale }> = [];
-  if (Array.isArray(data) && data.length > 0 && Array.isArray((data as Array<{rows?: unknown[]}>)[0].rows)) {
-    for (const row of (data as Array<{rows: unknown[]}>)[0].rows) {
-      const cells = row as Record<string, unknown>;
-      const email = Array.isArray(row) ? String(row[0]) : String(cells.email ?? "");
-      // The column is nullable and SpacetimeDB wraps an Option, so it can arrive as null,
-      // as a bare string, or as a one-element array. Anything that is not a published
-      // locale falls back rather than reaching a template.
-      const raw = Array.isArray(row) ? row[1] : cells.locale;
-      const tag = Array.isArray(raw) ? raw[0] : raw;
-      const locale = isLocale(tag) ? tag : DEFAULT_LOCALE;
-      if (email) out.push({ email, locale });
-    }
-  }
-  return out;
 }
 
 /**
@@ -1246,7 +1227,7 @@ function connectServiceAccount(): void {
         const key = newGalaxy.galaxyId.toString();
         if (galaxyEmailsSent.has(key)) return;
         rememberGalaxyEmail(key);
-        sendNewGalaxyEmails(conn);
+        sendNewGalaxyEmails(key);
       });
 
       // Push notifications for new game logs. Prime the subscription cache first so
@@ -1272,9 +1253,13 @@ function connectServiceAccount(): void {
     .build();
 }
 
-async function sendNewGalaxyEmails(_conn: DbConnection) {
+async function sendNewGalaxyEmails(galaxyId: string) {
   const apiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@swarm.game";
+  if (!announcesNewGalaxies(process.env.PUBLIC_URL)) {
+    console.log(`[email] galaxy ${galaxyId} ready; not announced, PUBLIC_URL is not the live site`);
+    return;
+  }
   if (!apiKey) {
     console.warn("RESEND_API_KEY not configured — skipping new-galaxy emails");
     return;
@@ -1284,6 +1269,7 @@ async function sendNewGalaxyEmails(_conn: DbConnection) {
 
   // Fetch emails directly via SQL JOIN — avoids identity encoding issues
   const recipients = await fetchPlayerEmailRecipients();
+  console.log(`[email] galaxy ${galaxyId} ready; announcing to ${recipients.length} recipient(s)`);
 
   for (const { email, locale } of recipients) {
     const t = makeT(locale);
