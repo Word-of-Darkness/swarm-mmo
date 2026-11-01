@@ -951,6 +951,8 @@ export const de: Catalog = {
   "fail.clanRole": "Die Rolle konnte nicht geändert werden.",
   "fail.clanKick": "Der Spieler konnte nicht aus dem Clan entfernt werden.",
   "fail.chatSend": "Nachricht nicht gesendet.",
+  "fail.chatTooFast": "Zu schnell gesendet. Warte ein paar Sekunden.",
+  "fail.chatDuplicate": "Diese Nachricht hast du gerade gesendet.",
   "fail.cosmetic": "Die Änderung konnte nicht übernommen werden.",
   "fail.emote": "Emote abgelehnt.",
   "fail.purchase": "Kauf abgelehnt. Es wurden keine Credits ausgegeben.",

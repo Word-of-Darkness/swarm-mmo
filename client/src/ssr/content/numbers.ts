@@ -87,6 +87,9 @@ import {
 import { sourceLevelFloor } from "../../launchSpec.js";
 import {
   BASE_DORMANT_EXPIRY_HOURS,
+  CHAT_BURST_MAX,
+  CHAT_DUPLICATE_WINDOW_MS,
+  CHAT_REGEN_MS,
   EMOTE_LIFETIME_MINUTES,
   EMOTE_MAX_ACTIVE_PER_PLAYER,
   MAX_BODY_NAME_LENGTH,
@@ -346,6 +349,13 @@ export function balance(locale: Locale) {
     meteoriteReward: n(METEORITE_REWARD_CREDITS),
     /** Minutes between meteorite landings in one galaxy. */
     meteoriteSpawnMinutes: n(METEORITE_SPAWN_INTERVAL_MS / 60_000),
+
+    /** Messages that can be sent back to back in chat before the cooldown bites. */
+    chatBurstMax: n(CHAT_BURST_MAX),
+    /** Seconds per message once the burst is spent. */
+    chatRegenSeconds: n(CHAT_REGEN_MS / 1000),
+    /** Seconds during which repeating your previous chat message is refused. */
+    chatDuplicateSeconds: n(CHAT_DUPLICATE_WINDOW_MS / 1000),
 
     /** Minutes an emote stays pinned on a body before it disappears. */
     emoteLifetimeMinutes: n(EMOTE_LIFETIME_MINUTES),

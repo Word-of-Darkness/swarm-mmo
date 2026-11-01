@@ -927,6 +927,8 @@ export const tr: Catalog = {
   "fail.clanRole": "Rol değiştirilemedi.",
   "fail.clanKick": "Oyuncu klandan çıkarılamadı.",
   "fail.chatSend": "Mesaj gönderilmedi.",
+  "fail.chatTooFast": "Çok hızlı gönderiyorsun. Birkaç saniye bekle.",
+  "fail.chatDuplicate": "Bu mesajı az önce gönderdin.",
   "fail.cosmetic": "Değişiklik uygulanamadı.",
   "fail.emote": "İfade reddedildi.",
   "fail.purchase": "Satın alma reddedildi. Kredi harcanmadı.",

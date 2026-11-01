@@ -1048,6 +1048,8 @@ export const en = {
   "fail.clanRole": "Could not change the role.",
   "fail.clanKick": "Could not remove the player from the clan.",
   "fail.chatSend": "Message not sent.",
+  "fail.chatTooFast": "Sending too fast. Wait a few seconds.",
+  "fail.chatDuplicate": "You just sent that message.",
   "fail.cosmetic": "Could not apply the change.",
   "fail.emote": "Emote refused.",
   "fail.purchase": "Purchase refused. No credits were spent.",
