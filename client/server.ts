@@ -17,6 +17,7 @@ import {
   patchNotesSince,
 } from "./src/ssr/content/patchNotes.js";
 import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
+import { lastmodFor } from "./src/ssr/lastmod.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
 import { logTitle, renderLogDetail } from "./src/logDetail.js";
 import { makeT } from "./src/i18n/t.js";
@@ -2245,7 +2246,9 @@ const SITEMAP_XML = (() => {
         )
         .join("\n");
       const changefreq = id.kind === "leaderboard" ? "hourly" : "weekly";
-      return `  <url>\n    <loc>${urlFor(locale, id)}</loc>\n${links}\n    <changefreq>${changefreq}</changefreq>\n  </url>`;
+      const date = lastmodFor(locale, id);
+      const lastmod = date ? `\n    <lastmod>${date}</lastmod>` : "";
+      return `  <url>\n    <loc>${urlFor(locale, id)}</loc>\n${links}${lastmod}\n    <changefreq>${changefreq}</changefreq>\n  </url>`;
     })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls}\n</urlset>\n`;
