@@ -526,6 +526,9 @@ export const fr: Catalog = {
   "email.newGalaxy.body": "Soyez parmi les premiers à réclamer un territoire avant qu'elle se remplisse.",
   "email.newGalaxy.cta": "Revenez et réclamez votre territoire!",
   "email.unsubscribe": "Se désabonner des notifications",
+  "email.verify.subject": "Votre code de vérification SWARM",
+  "email.verify.lead": "Saisissez ce code pour vérifier votre e-mail :",
+  "email.verify.expires": (f: Fmt, minutes: number) => `Ce code expire dans ${minutes} ${f.plural(minutes, "minute", "minutes")}.`,
 
   // ── Cosmétiques et magasin ──────────────────────────────────────────────────────
   "panel.cosmetics": "Personnaliser",
