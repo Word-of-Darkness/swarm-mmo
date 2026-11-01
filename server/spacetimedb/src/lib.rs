@@ -1332,8 +1332,8 @@ pub struct ChatMessage {
 /// chat. A token bucket of `CHAT_BURST_MAX` messages refilled one per `CHAT_REGEN_MS`, plus
 /// the previous message for duplicate rejection. A missing row means a full bucket.
 ///
-/// Private: the client mirrors the rule locally only to word the refusal, and nothing here
-/// needs to reach any other player. Not cleared by restart or elimination, like
+/// Private: the client only maps the `ERR_CHAT_*` refusal codes to a message, and nothing
+/// here needs to reach any other player. Not cleared by restart or elimination, like
 /// `PlayerActionMeter`.
 #[table(accessor = chat_rate, private)]
 #[derive(Clone, Debug, PartialEq)]
