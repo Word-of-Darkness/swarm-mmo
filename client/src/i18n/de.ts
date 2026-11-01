@@ -454,6 +454,9 @@ export const de: Catalog = {
   "email.newGalaxy.body": "Sichere dir ein Stück davon, bevor sie sich füllt.",
   "email.newGalaxy.cta": "Zurück ins Spiel und Gebiet beanspruchen!",
   "email.unsubscribe": "Benachrichtigungen abbestellen",
+  "email.verify.subject": "Dein SWARM-Bestätigungscode",
+  "email.verify.lead": "Gib diesen Code ein, um deine E-Mail zu bestätigen:",
+  "email.verify.expires": (f: Fmt, minutes: number) => `Dieser Code läuft in ${minutes} ${f.plural(minutes, "Minute", "Minuten")} ab.`,
 
   // ── Skins und Laden ────────────────────────────────────────────────────────────
   "panel.cosmetics": "Anpassen",
