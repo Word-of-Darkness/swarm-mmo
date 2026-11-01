@@ -146,6 +146,70 @@ test.describe("Focus panel", () => {
     await expect(panel(page)).toBeVisible();
   });
 
+  test("an off-screen movement stays listed after the game reconnects", async ({ page }) => {
+    test.setTimeout(90_000);
+    await enterGame(page, { freshIdentity: true });
+    const id = await identityOf(page);
+
+    // A move between two planets next to home, as in the test above.
+    expect(await grantPlanets(id, 2, 500)).toBe("");
+    const granted = await querySql(
+      `SELECT planet_id FROM planet WHERE owner_key = x'${id}' AND probe_count = 500`,
+    );
+    expect(granted.length).toBeGreaterThanOrEqual(2);
+    const [source, target] = granted.map((r) => Number(col(r, "planet_id", 0))).sort((a, b) => a - b);
+    expect(await callAsPlayer(page, "launch_swarm", [source, target, 100])).toBe("");
+
+    // The sun farthest from home, so that jumping the camera to it leaves the swarm well
+    // outside the viewport: from then on only the Focus panel's own subscription holds it.
+    const home = await querySql(`SELECT home_x, home_y FROM player WHERE identity = x'${id}'`);
+    const hx = Number(col(home[0], "home_x", 0));
+    const hy = Number(col(home[0], "home_y", 1));
+    const suns = await querySql("SELECT sun_id, position_x, position_y FROM sun2");
+    expect(suns.length, "the world generated no sun").toBeGreaterThan(0);
+    const far = suns
+      .map((r) => ({
+        id: Number(col(r, "sun_id", 0)),
+        d2: (Number(col(r, "position_x", 1)) - hx) ** 2 + (Number(col(r, "position_y", 2)) - hy) ** 2,
+      }))
+      .sort((a, b) => b.d2 - a.d2)[0];
+    expect(far.d2, "no sun far enough from home to leave it off-screen").toBeGreaterThan(60 ** 2);
+    expect(await callAsOwner("grant_sun", [far.id, id, 10])).toBe("");
+
+    await openPanel(page);
+    await panel(page).getByTestId("focus-body-tab-sun").click();
+    const sunRow = panel(page).getByTestId("focus-body-row");
+    await expect(sunRow, "the granted sun never appeared").toHaveCount(1, { timeout: 15000 });
+    // Centres the camera on the far sun; the panel stays open at this width.
+    await sunRow.click();
+
+    await panel(page).getByTestId("focus-movement-tab-move").click();
+    const rows = panel(page).getByTestId("focus-movement-row");
+    await expect(rows, "the off-screen movement was not listed").toHaveCount(1, { timeout: 15000 });
+
+    // Drop the socket and wait for the client to come back on a new connection. The panel
+    // stays open throughout, so nothing reopens it: the subscription has to re-arm itself.
+    await page.evaluate(() => {
+      const w = window as unknown as { __spacetimeDbConn?: { disconnect(): void; __dropped?: boolean } };
+      if (!w.__spacetimeDbConn) throw new Error("no live connection to drop");
+      w.__spacetimeDbConn.__dropped = true;
+      w.__spacetimeDbConn.disconnect();
+    });
+    await expect
+      .poll(
+        () => page.evaluate(() => {
+          const c = (window as unknown as { __spacetimeDbConn?: { isActive?: boolean; __dropped?: boolean } })
+            .__spacetimeDbConn;
+          return !!c && c.isActive === true && !c.__dropped;
+        }),
+        { timeout: 40_000 },
+      )
+      .toBe(true);
+
+    await expect(panel(page)).toBeVisible();
+    await expect(rows, "the off-screen movement vanished after the reconnect").toHaveCount(1, { timeout: 15000 });
+  });
+
   test.describe("on a narrow viewport", () => {
     test.use({ viewport: { width: 400, height: 800 } });
 
