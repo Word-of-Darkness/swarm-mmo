@@ -1,8 +1,6 @@
-// Pure parts of the new-galaxy email announcement sent by server.ts: who it goes to and
-// which deployment is allowed to send it at all.
+// Pure parts of the new-galaxy email announcement sent by server.ts.
 
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./i18n/locale.js";
-import { isIndexableHost } from "./ssr/site.js";
 
 export interface EmailRecipient {
   email: string;
@@ -35,18 +33,3 @@ export function parseEmailRecipients(data: unknown): EmailRecipient[] {
   return out;
 }
 
-/**
- * Whether the deployment at `publicUrl` may mail players about its new galaxies.
- *
- * Only the live site may. Staging runs the same image against its own database, so its
- * galaxies are not in the live game, and the unsubscribe link in its mail clears the flag
- * in the staging database rather than the live one.
- */
-export function announcesNewGalaxies(publicUrl: string | undefined): boolean {
-  if (!publicUrl) return false;
-  try {
-    return isIndexableHost(new URL(publicUrl).host);
-  } catch {
-    return false;
-  }
-}

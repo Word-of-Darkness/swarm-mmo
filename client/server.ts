@@ -45,7 +45,7 @@ import {
   type LinkRow,
 } from "./src/socketIdentity.js";
 import { ServiceHealth } from "./src/serviceHealth.js";
-import { announcesNewGalaxies, parseEmailRecipients, type EmailRecipient } from "./src/galaxyAnnouncement.js";
+import { parseEmailRecipients, type EmailRecipient } from "./src/galaxyAnnouncement.js";
 import { formatMemoryLine, formatHeapLimitLine, type CacheSizes } from "./src/memoryReport.js";
 import Stripe from "stripe";
 import { SALE_CONFIG } from "./src/packSale.js";
@@ -1256,10 +1256,6 @@ function connectServiceAccount(): void {
 async function sendNewGalaxyEmails(galaxyId: string) {
   const apiKey = process.env.RESEND_API_KEY;
   const fromEmail = process.env.RESEND_FROM_EMAIL || "noreply@swarm.game";
-  if (!announcesNewGalaxies(process.env.PUBLIC_URL)) {
-    console.log(`[email] galaxy ${galaxyId} ready; not announced, PUBLIC_URL is not the live site`);
-    return;
-  }
   if (!apiKey) {
     console.warn("RESEND_API_KEY not configured — skipping new-galaxy emails");
     return;
@@ -1268,13 +1264,16 @@ async function sendNewGalaxyEmails(galaxyId: string) {
   const resend = new Resend(apiKey);
 
   // Fetch emails directly via SQL JOIN — avoids identity encoding issues
+  // Every link points back at this deployment: the galaxy only exists in this server's
+  // database, and so does the unsubscribe flag the link clears.
+  const publicUrl = process.env.PUBLIC_URL || "http://localhost:8080";
   const recipients = await fetchPlayerEmailRecipients();
   console.log(`[email] galaxy ${galaxyId} ready; announcing to ${recipients.length} recipient(s)`);
 
   for (const { email, locale } of recipients) {
     const t = makeT(locale);
     const unsubscribeToken = createUnsubscribeToken(email);
-    const unsubscribeUrl = `${process.env.PUBLIC_URL || "http://localhost:8080"}/api/unsubscribe?token=${unsubscribeToken}`;
+    const unsubscribeUrl = `${publicUrl}/api/unsubscribe?token=${unsubscribeToken}`;
 
     try {
       await resend.emails.send({
@@ -1289,7 +1288,7 @@ async function sendNewGalaxyEmails(galaxyId: string) {
           <h2 style="color:#00e5ff;margin:0 0 16px;">SWARM</h2>
           <p style="color:#ccc;margin:0 0 12px;">${t("email.newGalaxy.lead")}</p>
           <p style="color:#ccc;margin:0 0 24px;">${t("email.newGalaxy.body")}</p>
-          <p style="color:#ccc;margin:0 0 24px;"><a href="https://www.swarm-mmo.com" style="color:#00e5ff;text-decoration:underline;">${t("email.newGalaxy.cta")}</a></p>
+          <p style="color:#ccc;margin:0 0 24px;"><a href="${publicUrl}" style="color:#00e5ff;text-decoration:underline;">${t("email.newGalaxy.cta")}</a></p>
           <hr style="border:none;border-top:1px solid #333;margin:24px 0;">
           <p style="color:#556;font-size:0.75rem;margin:0;"><a href="${unsubscribeUrl}" style="color:#556;">${t("email.unsubscribe")}</a></p>
         </div>`,

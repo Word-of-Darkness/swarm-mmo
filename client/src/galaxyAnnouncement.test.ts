@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { announcesNewGalaxies, parseEmailRecipients } from "./galaxyAnnouncement";
+import { parseEmailRecipients } from "./galaxyAnnouncement";
 
 /** One result set as the SpacetimeDB SQL endpoint returns it. */
 function sqlResult(rows: unknown[]): unknown {
@@ -33,22 +33,5 @@ describe("parseEmailRecipients", () => {
     expect(parseEmailRecipients(sqlResult([]))).toEqual([]);
     expect(parseEmailRecipients([])).toEqual([]);
     expect(parseEmailRecipients(null)).toEqual([]);
-  });
-});
-
-describe("announcesNewGalaxies", () => {
-  it("announces from the canonical site", () => {
-    expect(announcesNewGalaxies("https://www.swarm-mmo.com")).toBe(true);
-    expect(announcesNewGalaxies("https://swarm-mmo.com/")).toBe(true);
-  });
-
-  it("stays silent from staging, previews and local runs", () => {
-    // Staging runs the same image with its own database and its own Resend key. Its
-    // galaxies do not exist in the live game, and its unsubscribe links write to the
-    // staging database, so a player who unsubscribed from the live game kept receiving them.
-    expect(announcesNewGalaxies("https://swarm-mmo-staging.up.railway.app")).toBe(false);
-    expect(announcesNewGalaxies("http://localhost:8080")).toBe(false);
-    expect(announcesNewGalaxies(undefined)).toBe(false);
-    expect(announcesNewGalaxies("not a url")).toBe(false);
   });
 });
