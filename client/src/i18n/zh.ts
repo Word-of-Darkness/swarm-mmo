@@ -521,6 +521,9 @@ export const zh: Catalog = {
   "email.newGalaxy.body": "趁它还没被占满，先划下一块地盘。",
   "email.newGalaxy.cta": "回到游戏，占领属于你的疆域！",
   "email.unsubscribe": "退订通知邮件",
+  "email.verify.subject": "你的 SWARM 验证码",
+  "email.verify.lead": "输入此验证码以验证你的邮箱：",
+  "email.verify.expires": (_f: Fmt, minutes: number) => `此验证码将在 ${minutes} 分钟后失效。`,
 
   // ── 外观与商店 ─────────────────────────────────────────────────────────────────
   "panel.cosmetics": "个性化",

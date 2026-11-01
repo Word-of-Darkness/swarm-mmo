@@ -313,7 +313,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     nav: "Clans",
     title: "Clans & Alliances" + SUFFIX,
     description:
-      "Form or join a clan in Swarm MMO. Clan members are allies whose planets you reinforce instead of attack, and their suns both count toward a galaxy collapse and earn them prestige when it happens.",
+      "Form or join a clan in Swarm MMO. Clan members reinforce each other's planets instead of attacking, and their suns count toward a galaxy collapse.",
     heading: "Clans",
     body: `
 <p>Start a clan from the clan panel, or accept an invite from another player. Founding or joining a clan needs a verified email; a guest account cannot. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members. Leaving a clan, kicking a member and disbanding one all ask for confirmation first; disbanding also needs the <b>I understand this cannot be undone</b> box ticked.</p>
@@ -562,7 +562,7 @@ your finger, the dial locking onto a mark, and a send.</p>
     nav: "Logs & Notifications",
     title: "Logs & Notifications" + SUFFIX,
     description:
-      "The Logs panel records what happened to your planets, suns and black holes in Swarm MMO. Group your subscriptions, mute what you do not want, and turn on push notifications.",
+      "The Swarm MMO Logs panel records what happened to your planets, suns and black holes. Group subscriptions, mute what you do not want, enable push notifications.",
     heading: "Logs & Notifications",
     lead: "The Logs panel records what happened to the bodies you own, and which of it you are told about.",
     body: `
@@ -588,7 +588,7 @@ your finger, the dial locking onto a mark, and a send.</p>
     nav: "Credits & Cosmetics",
     title: "Credits & Cosmetics" + SUFFIX,
     description:
-      "Credits are Swarm MMO's optional premium currency for skins, emotes and recolors. Buy them, win them from meteorites and quests, or earn them by inviting players.",
+      "Credits are Swarm MMO's optional premium currency for skins, emotes and recolors. Buy them, win them from meteorites and quests, or earn them by invites.",
     heading: "Credits & Cosmetics",
     body: `
 <p>Credits buy cosmetics and tools for managing an empire you already have. They never grant probes, production or combat strength.</p>
