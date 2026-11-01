@@ -426,7 +426,7 @@ export const SCHEDULE_MAX_MINUTES: number = 1440;
 
 /**
  * Log retention, chat, clan name, username and body name length, clan size, push device caps,
- * and how long emotes last.
+ * how long emotes last, and the per-address cap on new guest accounts.
  */
 
 export const MAX_LOGS_PER_PLAYER: number = 50;
@@ -464,6 +464,14 @@ export const MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER: number = 10;
  * observed, and a hundredth of the 100 kB JSON body limit.
  */
 export const MAX_PUSH_ENDPOINT_LENGTH: number = 1024;
+
+/**
+ * New guest accounts one client address (an IPv4 address or an IPv6 /64) may create per
+ * 24-hour window (opened by its first creation) while the browser check is enforced. Verified
+ * accounts are exempt, like the one-guest-per-device cap. Enforced in play_as_guest from the
+ * address key Express attaches to the attestation.
+ */
+export const GUEST_CREATIONS_PER_IP_PER_DAY: number = 3;
 
 // ── boost ─────────────────────────────────────────────────────────────────────
 

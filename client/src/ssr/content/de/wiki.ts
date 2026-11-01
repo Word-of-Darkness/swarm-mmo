@@ -50,6 +50,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Erobere eine Sonne.</b> Schick mindestens ${b.superProbeCost} Sonden auf eine Sonne; je ${b.superProbeCost} werden bei der Ankunft zu 1 Supersonde (siehe <a href="/de/wiki/suns">Sonnen</a>).</li>
 </ol>
 <p>Quest-Credits funktionieren auf einem Gastkonto. Um Credits auszugeben, braucht es eine bestätigte E-Mail (siehe <a href="/de/wiki/cosmetics">Credits &amp; Skins</a>).</p>
+<p>Pro Netzwerk können höchstens <b>${b.guestCreationsPerIpPerDay}</b> neue Gastkonten pro Tag erstellt werden. Mit einer bestätigten E-Mail entfällt diese Grenze.</p>
 <h2>Tipps</h2>
 <p>Bei jedem Laden des Spiels wird ein Tipp zufällig ausgewählt und in der Bildschirmmitte gezeigt. <b>Nächster Tipp</b> geht die übrigen durch, <b>Schliessen</b> legt ihn bis zum nächsten Laden weg, und <b>Nicht mehr zeigen</b> beendet ihn dauerhaft. Das Kästchen im <b>Konto</b>-Panel schaltet ihn wieder ein.</p>
 <h2>Alles verlieren</h2>

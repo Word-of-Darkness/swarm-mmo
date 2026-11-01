@@ -50,6 +50,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Conquista un sol.</b> Envía al menos ${b.superProbeCost} sondas a un sol; cada ${b.superProbeCost} se convierten en 1 supersonda al llegar (véase <a href="/es/wiki/suns">Soles</a>).</li>
 </ol>
 <p>Los créditos de las misiones funcionan con una cuenta de invitado. Gastar créditos exige un correo verificado (véase <a href="/es/wiki/cosmetics">Créditos y skins</a>).</p>
+<p>Cada red puede crear como máximo <b>${b.guestCreationsPerIpPerDay}</b> cuentas de invitado nuevas al día. Con un correo verificado no se aplica este límite.</p>
 <h2>Consejos</h2>
 <p>Cada vez que carga el juego se saca un consejo al azar y se muestra en el centro de la pantalla. <b>Otro consejo</b> recorre los demás, <b>Cerrar</b> lo guarda hasta la siguiente carga, y <b>No volver a mostrar</b> lo desactiva. La casilla del panel <b>Cuenta</b> lo vuelve a activar.</p>
 <h2>Perderlo todo</h2>

@@ -53,6 +53,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Conquérir un soleil.</b> Envoyez au moins ${b.superProbeCost} sondes vers un soleil ; chaque groupe de ${b.superProbeCost} devient 1 supersonde à l'arrivée (voir <a href="/fr/wiki/suns">Soleils</a>).</li>
 </ol>
 <p>Les crédits de quête fonctionnent avec un compte invité. Dépenser des crédits demande un e-mail vérifié (voir <a href="/fr/wiki/cosmetics">Crédits et cosmétiques</a>).</p>
+<p>Chaque réseau peut créer au plus <b>${b.guestCreationsPerIpPerDay}</b> nouveaux comptes invités par jour. Avec un e-mail vérifié, cette limite ne s'applique pas.</p>
 <h2>Astuces</h2>
 <p>À chaque chargement du jeu, une astuce est tirée au hasard et affichée au centre de l'écran. <b>Astuce suivante</b> parcourt les autres, <b>Fermer</b> la range jusqu'au prochain chargement, et <b>Ne plus afficher</b> la désactive définitivement. La case à cocher du panneau <b>Compte</b> la réactive.</p>
 <h2>Tout perdre</h2>

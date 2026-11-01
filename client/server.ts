@@ -41,9 +41,11 @@ import {
   websocketTokenUrl,
   AttestationCache,
   socketsToPromote,
+  attestClaimAllowed,
   type AttestationRow,
   type LinkRow,
 } from "./src/socketIdentity.js";
+import { ipQuotaKey } from "./src/ipQuotaKey.js";
 import { ServiceHealth } from "./src/serviceHealth.js";
 import { formatMemoryLine, formatHeapLimitLine, type CacheSizes } from "./src/memoryReport.js";
 import Stripe from "stripe";
@@ -245,6 +247,25 @@ const TURNSTILE_HOSTNAMES = new Set(
 const TURNSTILE_ACTION = "play";
 // Cloudflare caps a token at 2048 characters; anything longer is not one.
 const TURNSTILE_MAX_TOKEN_LEN = 2048;
+
+// Diagnostic, off by default: log the raw proxy headers on game-socket upgrades and on
+// /api/attest. Production showed the two disagreeing about the client address (the upgrade
+// path logged Railway edge addresses, Express's `req.ip` the real client) although both take
+// the right-most X-Forwarded-For hop, so the header chain on upgrades has to be read off a
+// real deployment before `clientAddress` can be fixed. Remove once that fix has landed.
+const LOG_PROXY_HEADERS = booleanFromEnv("LOG_PROXY_HEADERS", false);
+
+function logProxyHeaders(where: string, headers: import("http").IncomingHttpHeaders, remote: string | undefined): void {
+  if (!LOG_PROXY_HEADERS) return;
+  console.log(
+    `Proxy headers (${where}): x-forwarded-for=${JSON.stringify(headers["x-forwarded-for"] ?? null)} `
+    + `x-real-ip=${JSON.stringify(headers["x-real-ip"] ?? null)} `
+    + `forwarded=${JSON.stringify(headers["forwarded"] ?? null)} remote=${remote ?? "none"}`,
+  );
+}
+// A SpacetimeDB token is a JWT of a few hundred characters (the service token is 386); this
+// only stops an oversized body from reaching the identity lookup.
+const SESSION_TOKEN_MAX_LEN = 4096;
 const TURNSTILE_VERIFY_URL =
   process.env.TURNSTILE_VERIFY_URL || "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const TURNSTILE_VERIFY_TIMEOUT_MS = 10_000;
@@ -1606,12 +1627,14 @@ app.get("/api/attest/config", (_req, res) => {
  * browser, so Express verifies and then writes the result to the database through a
  * service-only reducer — the same division of labour as the Stripe webhook.
  *
- * The body carries the caller's identity rather than its SpacetimeDB token, and the
- * identity is deliberately NOT authenticated here. Proving possession would mean an extra
- * `getIdentityFromToken` round trip per call, and it buys nothing: a Turnstile token is
- * single-use, so one solve yields exactly one attestation no matter whose identity is
- * named, and `cdata` already binds the solve to the identity claimed at render time.
- * Attesting an identity you do not control is a favour, not an attack.
+ * The caller proves it owns the identity it attests by sending its SpacetimeDB token as
+ * `sessionToken`. Without that, one machine could solve on behalf of a fleet of identities
+ * that play from elsewhere, which is what production saw in October 2026: one address posted
+ * thousands of accepted solves while opening almost no game sockets of its own.
+ *
+ * The attestation also carries a keyed hash of the caller's address (`ipQuotaKey`), which
+ * `play_as_guest` charges when the attestation is spent on a new guest account. That is the
+ * per-address cap; Turnstile alone prices an account at one solve, which is cheap to buy.
  */
 app.post("/api/attest", attestLimiter, async (req, res) => {
   if (!TURNSTILE_ENABLED) {
@@ -1623,13 +1646,47 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
     return;
   }
 
-  const { identity, token } = req.body ?? {};
+  logProxyHeaders(`attest req.ip=${req.ip}`, req.headers, req.socket.remoteAddress);
+  const { identity, token, sessionToken } = req.body ?? {};
   if (typeof identity !== "string" || !/^[0-9a-f]{1,64}$/i.test(identity)) {
     res.status(400).json({ code: "api.attest.rejected", error: "Invalid identity" });
     return;
   }
   if (typeof token !== "string" || !token || token.length > TURNSTILE_MAX_TOKEN_LEN) {
     res.status(403).json({ code: "api.attest.rejected", error: "Invalid token" });
+    return;
+  }
+  if (typeof sessionToken !== "string" || !sessionToken || sessionToken.length > SESSION_TOKEN_MAX_LEN) {
+    res.status(403).json({ code: "api.attest.rejected", error: "Browser check rejected", reason: "session-missing" });
+    return;
+  }
+  const claimed = identity.toLowerCase();
+
+  // Ownership before siteverify, so a request that could never be admitted does not spend
+  // the caller's solve. An unreachable SpacetimeDB is a 503, like siteverify being down.
+  let deviceHex: string;
+  try {
+    deviceHex = await getIdentityFromToken(sessionToken);
+  } catch (err) {
+    // `getIdentityFromToken` puts the HTTP status in its message; a 4xx is SpacetimeDB
+    // refusing the token, anything else is SpacetimeDB being unreachable.
+    if (err instanceof Error && /^websocket-token 4\d\d\b/.test(err.message)) {
+      res.status(403).json({ code: "api.attest.rejected", error: "Browser check rejected", reason: "session-invalid" });
+      return;
+    }
+    console.error("Attest: session token lookup failed:", err);
+    res.status(503).json({ code: "api.attest.unavailable", error: "Browser check unavailable" });
+    return;
+  }
+  // The cache answers for every link older than one refresh; only a claim it cannot confirm
+  // (a login moments ago) costs the SQL round trip.
+  const cachedPrimary = attestCache.primary(deviceHex);
+  const primaryHex = attestClaimAllowed(deviceHex, cachedPrimary, claimed)
+    ? cachedPrimary
+    : await resolvePrimaryIdentity(deviceHex);
+  if (!attestClaimAllowed(deviceHex, primaryHex, claimed)) {
+    console.warn(`Turnstile rejected — session-mismatch:claimed=${claimed} session=${deviceHex}`);
+    res.status(403).json({ code: "api.attest.rejected", error: "Browser check rejected", reason: "session-mismatch" });
     return;
   }
 
@@ -1680,8 +1737,8 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
         ? `action-mismatch:got=${result.action} want=${TURNSTILE_ACTION}`
         : typeof result.hostname !== "string" || !TURNSTILE_HOSTNAMES.has(result.hostname)
           ? `hostname-not-allowed:got=${result.hostname} allowed=${[...TURNSTILE_HOSTNAMES].join("|")}`
-          : result.cdata !== identity.toLowerCase()
-            ? `cdata-mismatch:got=${result.cdata} want=${identity.toLowerCase()}`
+          : result.cdata !== claimed
+            ? `cdata-mismatch:got=${result.cdata} want=${claimed}`
             : null;
   if (reason) {
     console.warn(`Turnstile rejected — ${reason}`);
@@ -1694,10 +1751,11 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
 
   try {
     await serviceCall(
-      "record_attestation",
-      requireService().reducers.recordAttestation({
-        identityHex: identity.toLowerCase(),
+      "record_attestation_from",
+      requireService().reducers.recordAttestationFrom({
+        identityHex: deviceHex,
         ttlMs: BigInt(ATTESTATION_TTL_MS),
+        ipKey: ipQuotaKey(req.ip ?? "", UNSUBSCRIBE_SECRET),
       }),
     );
   } catch (err) {
@@ -1712,8 +1770,8 @@ app.post("/api/attest", attestLimiter, async (req, res) => {
   // for why that promotion is capped to one recent anonymous socket, not every one at this
   // address.
   const nowMs = Date.now();
-  attestCache.mark(identity.toLowerCase(), nowMs + ATTESTATION_TTL_CLAMPED_MS, nowMs);
-  for (const match of socketsToPromote(candidatesFromLiveSockets(), attestCache.primary(identity.toLowerCase()), nowMs, req.ip)) {
+  attestCache.mark(claimed, nowMs + ATTESTATION_TTL_CLAMPED_MS, nowMs);
+  for (const match of socketsToPromote(candidatesFromLiveSockets(), attestCache.primary(claimed), nowMs, req.ip)) {
     match.live.budget.promote(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, nowMs);
   }
 
@@ -2974,6 +3032,7 @@ server.on("upgrade", (req, socket: Socket, head) => {
   // makes once per connect, and refusing it would block the token that leads to the
   // connection rather than the connection itself.
   if (isSubscribe) {
+    logProxyHeaders("upgrade", req.headers, socket.remoteAddress);
     const ip = clientAddress(req.headers["x-forwarded-for"], socket.remoteAddress);
     const subnet = subnetKey(ip);
     const now = Date.now();

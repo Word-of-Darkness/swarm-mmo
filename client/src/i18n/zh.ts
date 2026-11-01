@@ -628,6 +628,7 @@ export const zh: Catalog = {
   "landing.spawnTimedOut": "服务器没有响应，请再试一次。",
   "landing.guestNeedsAccount": "此浏览器阻止了访客游玩所需的设备校验。请用邮箱创建账号后游玩。",
   "landing.guestDeviceTaken": "此设备上已有一个访客账号。请用邮箱创建账号后游玩。",
+  "landing.guestNetworkLimit": "今天从此网络创建的访客账号过多。请用邮箱创建账号后游玩。",
   "landing.worldGenerating": "世界还在生成中，请稍后再试。",
   "landing.navHome": "首页",
   "landing.navHowToPlay": "玩法说明",

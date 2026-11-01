@@ -686,6 +686,7 @@ export const de: Catalog = {
   "landing.spawnTimedOut": "Der Server hat nicht geantwortet. Versuch es noch einmal.",
   "landing.guestNeedsAccount": "Dieser Browser blockiert die Geräteprüfung, die das Spielen als Gast benötigt. Erstelle ein Konto mit deiner E-Mail-Adresse, um zu spielen.",
   "landing.guestDeviceTaken": "Auf diesem Gerät gibt es schon ein Gastkonto. Erstelle ein Konto mit deiner E-Mail-Adresse, um zu spielen.",
+  "landing.guestNetworkLimit": "Über dieses Netzwerk wurden heute zu viele Gastkonten erstellt. Erstelle ein Konto mit deiner E-Mail-Adresse, um zu spielen.",
   "landing.worldGenerating": "Die Welt wird noch erzeugt. Versuch es gleich noch einmal.",
   "landing.navHome": "Start",
   "landing.navHowToPlay": "Spielanleitung",

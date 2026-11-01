@@ -633,6 +633,7 @@ export const fr: Catalog = {
   "landing.spawnTimedOut": "Le serveur n'a pas répondu. Réessayez.",
   "landing.guestNeedsAccount": "Ce navigateur bloque la vérification d'appareil dont le jeu invité a besoin. Créez un compte avec votre adresse pour jouer.",
   "landing.guestDeviceTaken": "Cet appareil a déjà un compte invité. Créez un compte avec votre adresse pour jouer.",
+  "landing.guestNetworkLimit": "Trop de comptes invités ont été créés depuis ce réseau aujourd’hui. Créez un compte avec votre adresse pour jouer.",
   "landing.worldGenerating": "Le monde est encore en cours de génération. Réessayez dans un instant.",
   "landing.navHome": "Accueil",
   "landing.navHowToPlay": "Comment jouer",

@@ -755,6 +755,7 @@ export const en = {
   "landing.spawnTimedOut": "The server did not answer. Try again.",
   "landing.guestNeedsAccount": "This browser blocks the device check that guest play needs. Create an account with your email to play.",
   "landing.guestDeviceTaken": "This device already has a guest account. Create an account with your email to play.",
+  "landing.guestNetworkLimit": "This network has created too many guest accounts today. Create an account with your email to play.",
   "landing.worldGenerating": "The world is still being generated. Please try again in a moment.",
   "landing.navHome": "Home",
   "landing.navHowToPlay": "How to Play",

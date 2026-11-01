@@ -47,6 +47,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Conquer a sun.</b> Send at least ${b.superProbeCost} probes at a sun; every ${b.superProbeCost} becomes 1 super-probe on arrival (see <a href="/wiki/suns">Suns</a>).</li>
 </ol>
 <p>Quest credits work on a guest account. Spending credits needs a verified email (see <a href="/wiki/cosmetics">Credits &amp; Cosmetics</a>).</p>
+<p>Each network can create at most <b>${b.guestCreationsPerIpPerDay}</b> new guest accounts per day. Signing in with a verified email skips this limit.</p>
 <h2>Tips</h2>
 <p>Each time the game loads, one tip is drawn at random and shown in the middle of the screen. <b>Next tip</b> steps through the rest, <b>Close</b> puts it away until the next load, and <b>Don't show again</b> stops it for good. The checkbox in the <b>Account</b> panel turns it back on.</p>
 <h2>Losing everything</h2>
