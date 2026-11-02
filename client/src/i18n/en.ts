@@ -375,12 +375,24 @@ export const en = {
   "quest.conquerPlanet.title": "Conquer a Planet",
   "quest.conquerPlanet.body":
     "Drag from your planet onto a target planet and release. A ring appears: drag it around to pick how many probes to send, then release to launch. (Shortcut: hold 0 while dragging to send everything.)",
+  "quest.conquerPlanet.bodyTouch":
+    "Drag from your planet onto a target planet and lift your finger. A ring appears: turn it to pick how many probes to send, then press Send.",
+  "quest.expand.title": "Expand",
+  "quest.expand.body": (f: Fmt, count: number) =>
+    `Take more neutral planets until you own ${f.n(count)}. The number on a planet is its garrison, and any swarm larger than that takes it.`,
+  "quest.gather.title": "Gather Probes",
+  "quest.gather.body":
+    "Drag from one of your planets onto another of yours, and the probes join its garrison. Every planet you own produces probes, so gathering them on one planet is the quick way to afford an upgrade.",
   "quest.upgradePlanet.title": "Upgrade a Planet",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
-    `Build one planet up to ${f.n(cost)} probes, then click it and pick Upgrade in its menu. The first level costs ${f.n(cost)} probes.`,
+    `Gather ${f.n(cost)} probes on one planet, then click or tap it and pick Upgrade in its menu. A planet that can afford an upgrade pulses. Higher levels produce faster.`,
   "quest.conquerSun.title": "Conquer a Sun",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
-    `Drag from one of your planets onto a sun, the same way you attack a planet. On arrival every ${f.n(cost)} probes becomes 1 super-probe and the rest is lost, so send at least ${f.n(cost)}. Beat the sun's defenders and it is yours.`,
+    `Drag from one of your planets onto a sun. On arrival every ${f.n(cost)} probes become 1 super-probe and the rest is lost. The number on a sun is how many super-probes defend it, and you need more than that.`,
+  "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
+    `Quest complete: ${title}. +${reward}`,
+  "quest.toast.unlocked": (_f: Fmt, names: string) =>
+    `New in the top bar: ${names}.`,
 
   // Tech upgrade names and what each level buys. The multipliers are computed from the
   // level, so the sentence takes the already-formatted figure.

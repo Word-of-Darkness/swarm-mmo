@@ -337,21 +337,27 @@ const REFERRAL_CODE_LEN: usize = balance::REFERRAL_CODE_LEN;
 const REFERRAL_CODE_ALPHABET: &[u8] = balance::REFERRAL_CODE_ALPHABET;
 
 // ── Tutorial quests ───────────────────────────────────────────────────────────
-// Three one-off objectives that walk a new player through taking a planet, upgrading it
-// and taking a sun. Completion is stored in `player_quest` and evaluated server-side (see
-// `evaluate_quests`); each pays QUEST_REWARD_CREDITS once per account.
-// Mirrored client-side as QUESTS in client/src/QuestPanel.tsx.
+// Five one-off objectives that walk a new player through taking a planet, taking a few
+// more, moving probes between their own planets, upgrading one and taking a sun. Completion
+// is stored in `player_quest` and evaluated server-side (see `evaluate_quests`); each pays
+// QUEST_REWARD_CREDITS once per account. Listed in the order the player meets them.
+// Mirrored client-side as QUESTS in client/src/quests.ts.
 const QUEST_CONQUER_PLANET: u8 = balance::QUEST_CONQUER_PLANET;
+const QUEST_EXPAND: u8 = balance::QUEST_EXPAND;
+const QUEST_GATHER: u8 = balance::QUEST_GATHER;
 const QUEST_UPGRADE_PLANET: u8 = balance::QUEST_UPGRADE_PLANET;
 const QUEST_CONQUER_SUN: u8 = balance::QUEST_CONQUER_SUN;
-const QUEST_KINDS: [u8; 3] = [QUEST_CONQUER_PLANET, QUEST_UPGRADE_PLANET, QUEST_CONQUER_SUN];
+const QUEST_KINDS: [u8; 5] =
+    [QUEST_CONQUER_PLANET, QUEST_EXPAND, QUEST_GATHER, QUEST_UPGRADE_PLANET, QUEST_CONQUER_SUN];
 /// Credits paid for each quest. Mirrored client-side as QUEST_REWARD_CREDITS in
 /// client/src/constants.ts.
 const QUEST_REWARD_CREDITS: u64 = balance::QUEST_REWARD_CREDITS;
 /// Planets a player must own for QUEST_CONQUER_PLANET: their home planet plus one taken.
-const QUEST_CONQUER_PLANET_COUNT: u32 = 2;
+const QUEST_CONQUER_PLANET_COUNT: u32 = balance::QUEST_CONQUER_PLANET_COUNT;
+/// Planets a player must own for QUEST_EXPAND.
+const QUEST_EXPAND_PLANET_COUNT: u32 = balance::QUEST_EXPAND_PLANET_COUNT;
 /// Planet level that completes QUEST_UPGRADE_PLANET.
-const QUEST_UPGRADE_PLANET_LEVEL: u32 = 2;
+const QUEST_UPGRADE_PLANET_LEVEL: u32 = balance::QUEST_UPGRADE_PLANET_LEVEL;
 
 /// Credit price of a skin (animation), keyed by animation id. Index 0 ("None")
 /// is free and never purchased. Tunable per skin.
@@ -1533,7 +1539,8 @@ pub struct PlayerQuest {
     pub quest_row_id: u64,
     #[index(btree)]
     pub player_id: Identity,
-    /// See the `QUEST_*` constants: 0 = conquer a planet, 1 = upgrade a planet, 2 = conquer a sun.
+    /// See the `QUEST_*` constants: 0 = conquer a planet, 1 = upgrade a planet, 2 = conquer a sun,
+    /// 3 = expand, 4 = gather.
     pub quest_kind: u8,
 }
 
@@ -4169,8 +4176,12 @@ fn complete_quest(ctx: &ReducerContext, player_id: Identity, kind: u8) {
 ///
 /// The single definition of the quest conditions, split out from `evaluate_quests` so it is
 /// unit-testable without a `ReducerContext`. `max_planet_level` is a closure because only the
-/// upgrade quest reads it and producing it costs a scan of the player's planets — the two
+/// level-backed quests read it and producing it costs a scan of the player's planets — the
 /// counter-backed quests must not pay for it.
+///
+/// QUEST_GATHER is completed by an event, a swarm landing on its owner's own planet (see
+/// `process_swarm_arrival`), which holdings cannot show, so it is never satisfied here. It
+/// can still close through `quests_to_complete` once a later quest is done.
 fn quest_satisfied(
     kind: u8,
     planet_count: u32,
@@ -4179,10 +4190,34 @@ fn quest_satisfied(
 ) -> bool {
     match kind {
         QUEST_CONQUER_PLANET => planet_count >= QUEST_CONQUER_PLANET_COUNT,
+        QUEST_EXPAND => planet_count >= QUEST_EXPAND_PLANET_COUNT,
         QUEST_UPGRADE_PLANET => max_planet_level() >= QUEST_UPGRADE_PLANET_LEVEL,
         QUEST_CONQUER_SUN => sun_count >= 1,
         _ => false,
     }
+}
+
+/// The quests to record now, given the ones already `done` and whether each one's own
+/// condition holds.
+///
+/// The tutorial is a sequence, so finishing a step also closes every step before it. That is
+/// what keeps the checklist from reopening for an account that finished the tutorial before
+/// a step was inserted ahead of its last one, and from asking a player who upgraded without
+/// ever gathering to go back and gather. Walked last to first so a step closed in this pass
+/// closes the ones before it in the same pass. `satisfied` is only asked about steps that
+/// nothing later has already closed, so the planet scan behind it is skipped where it can be.
+fn quests_to_complete(done: &HashSet<u8>, mut satisfied: impl FnMut(u8) -> bool) -> Vec<u8> {
+    let mut closed = Vec::new();
+    let mut later_done = false;
+    for &kind in QUEST_KINDS.iter().rev() {
+        if done.contains(&kind) {
+            later_done = true;
+        } else if later_done || satisfied(kind) {
+            closed.push(kind);
+            later_done = true;
+        }
+    }
+    closed
 }
 
 /// Re-check the outstanding quests for `player_id` and complete the ones now satisfied.
@@ -4205,16 +4240,13 @@ fn evaluate_quests(ctx: &ReducerContext, player_id: Identity) {
     // both counts live on `player_score` now (see `write_planet_count`).
     let planet_count = planet_count_of(ctx, player_id);
     let sun_count = sun_count_of(ctx, player_id);
-    for kind in QUEST_KINDS {
-        if done.contains(&kind) {
-            continue;
-        }
-        let satisfied = quest_satisfied(kind, planet_count, sun_count, || {
+    let closed = quests_to_complete(&done, |kind| {
+        quest_satisfied(kind, planet_count, sun_count, || {
             owned_planets(ctx, player_id).iter().map(|p| p.level).max().unwrap_or(0)
-        });
-        if satisfied {
-            complete_quest(ctx, player_id, kind);
-        }
+        })
+    });
+    for kind in closed {
+        complete_quest(ctx, player_id, kind);
     }
 }
 
@@ -5357,7 +5389,7 @@ pub fn client_connected(ctx: &ReducerContext) {
     // Backfill quests. Accounts that already held a planet, a level-2 planet or a sun before
     // quests existed never trigger a recount on their own, so without this they would sit on
     // an unclaimed quest until their holdings happened to change. `evaluate_quests` is
-    // idempotent and early-outs once all three are done, so this costs one index probe per
+    // idempotent and early-outs once all of them are done, so this costs one index probe per
     // connection thereafter.
     evaluate_quests(ctx, primary_identity(ctx, ctx.sender()));
 }
@@ -8306,6 +8338,11 @@ pub fn process_swarm_arrival(ctx: &ReducerContext, job: SwarmArrivalSchedule) {
             ctx, &PLANET_FLIP_LOGS, prev_owner, new_owner, swarm.owner_id,
             target.position_x, target.position_y,
         );
+    }
+    // Probes moved from one of the player's planets to another: the gather quest. No-op once
+    // claimed (see `complete_quest`).
+    if prev_owner == Some(swarm.owner_id) {
+        complete_quest(ctx, swarm.owner_id, QUEST_GATHER);
     }
 
     // Update planet_count for ownership changes (recount from DB for consistency)
