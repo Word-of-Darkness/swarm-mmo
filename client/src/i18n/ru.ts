@@ -408,6 +408,11 @@ export const ru: Catalog = {
   "quest.conquerSun.title": "Захватить солнце",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
     `Проведите от одной из своих планет к солнцу. По прибытии каждые ${f.n(cost)} зондов превращаются в 1 суперзонд, а остальное теряется. Число на солнце показывает, сколько суперзондов его защищает, и вам нужно больше.`,
+  "quest.skip": "Пропустить обучение",
+  "quest.skipTitle": "Пропустить обучение?",
+  "quest.skipDetail": (_f: Fmt, amount: string) =>
+    `Все задания будут отмечены выполненными, а оставшиеся награды, ${amount}, не будут выплачены. «Клан», «Техника», «Штаб» и «Скины» появятся сразу.`,
+  "quest.skipConfirm": "Пропустить обучение",
   "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
     `Задание выполнено: ${title}. +${reward}`,
   "quest.toast.unlocked": (_f: Fmt, names: string) =>
@@ -1116,6 +1121,7 @@ export const ru: Catalog = {
   "fail.clanLeave": "Не удалось покинуть клан.",
   "fail.clanDisband": "Не удалось распустить клан.",
   "fail.clanJoin": "Не удалось вступить в клан. Возможно, он заполнен.",
+  "fail.skipTutorial": "Не удалось пропустить обучение.",
   "fail.clanDecline": "Не удалось отклонить приглашение.",
   "fail.clanInvite": "Приглашение отклонено. Клан может быть заполнен, либо игрок уже приглашён или состоит в клане.",
   "fail.clanWithdraw": "Не удалось отозвать приглашение.",

@@ -44,7 +44,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Yükselt.</b> 10. seviyedeki bir gezegen, 1. seviyedekinin on katını üretir. Elinde tutmayı düşündüğün gezegenleri yükselt.</li>
 </ol>
 <h2>Görevler</h2>
-<p>Sol alt köşede duran beş tek seferlik görev aynı ilk hamleleri kapsar. Her biri bir kez <b>${b.questReward} kredi</b> öder ve beşi de bitince panel kaybolur. Harita geçerli görevin hedefini işaretler; sonraki bir görevi bitirmek öncekileri de tamamlar.</p>
+<p>Sol alt köşede duran beş tek seferlik görev aynı ilk hamleleri kapsar. Her biri bir kez <b>${b.questReward} kredi</b> öder ve beşi de bitince panel kaybolur. Harita geçerli görevin hedefini işaretler; sonraki bir görevi bitirmek öncekileri de tamamlar. Görevlerin altındaki <b>Eğitimi atla</b> düğmesi kalan tüm görevleri bitmiş sayar ve Klan, Teknoloji, Komuta Merkezi ile Özelleştir'i hemen açar; atlanan görevler ne şimdi ne sonra kredi öder.</p>
 <ol>
 <li><b>Bir gezegen fethet.</b> Ana gezegeninin yanında ikinci bir gezegene sahip ol.</li>
 <li><b>Genişle.</b> ${b.questExpandPlanets} gezegene sahip ol.</li>

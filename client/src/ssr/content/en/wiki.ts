@@ -40,7 +40,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Upgrade.</b> A level-10 planet makes ten times what a level-1 planet makes. Upgrade the planets you intend to hold.</li>
 </ol>
 <h2>Quests</h2>
-<p>Five one-off quests sit in the bottom-left corner and cover those first moves. Each pays <b>${b.questReward} credits</b> once, and the panel disappears when all five are done. The map marks the target of the current quest, and finishing a later quest completes the earlier ones.</p>
+<p>Five one-off quests sit in the bottom-left corner and cover those first moves. Each pays <b>${b.questReward} credits</b> once, and the panel disappears when all five are done. The map marks the target of the current quest, and finishing a later quest completes the earlier ones. The <b>Skip tutorial</b> button under the quests marks all remaining quests as done and unlocks Clan, Tech, Command Center and Customize at once, but skipped quests pay no credits, now or later.</p>
 <ol>
 <li><b>Conquer a planet.</b> Own a second planet alongside your home planet.</li>
 <li><b>Expand.</b> Own ${b.questExpandPlanets} planets.</li>

@@ -4619,6 +4619,22 @@
     }
 
     #[test]
+    fn a_fresh_skip_records_every_quest_in_order() {
+        assert_eq!(quests_to_skip(&done_set(&[])), QUEST_KINDS.to_vec());
+    }
+
+    #[test]
+    fn a_skip_records_only_what_is_missing() {
+        let done = done_set(&[QUEST_CONQUER_PLANET, QUEST_GATHER]);
+        assert_eq!(quests_to_skip(&done), vec![QUEST_EXPAND, QUEST_UPGRADE_PLANET, QUEST_CONQUER_SUN]);
+    }
+
+    #[test]
+    fn a_finished_tutorial_has_nothing_to_skip() {
+        assert!(quests_to_skip(&done_set(&QUEST_KINDS)).is_empty());
+    }
+
+    #[test]
     fn quest_kinds_are_distinct() {
         let unique: std::collections::HashSet<u8> = QUEST_KINDS.iter().copied().collect();
         assert_eq!(unique.len(), QUEST_KINDS.len());

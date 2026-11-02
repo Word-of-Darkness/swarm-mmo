@@ -364,6 +364,11 @@ export const es: Catalog = {
   "quest.conquerSun.title": "Conquista un sol",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
     `Arrastra desde uno de tus planetas hasta un sol. Al llegar, cada ${f.n(cost)} sondas se convierten en 1 supersonda y el resto se pierde. El número de un sol es cuántas supersondas lo defienden, y necesitas más que eso.`,
+  "quest.skip": "Saltar tutorial",
+  "quest.skipTitle": "¿Saltar el tutorial?",
+  "quest.skipDetail": (_f: Fmt, amount: string) =>
+    `Todas las misiones se marcan como completadas y sus recompensas restantes, ${amount}, no se pagan. Clan, Ciencia, Mando y Skins aparecen de inmediato.`,
+  "quest.skipConfirm": "Saltar tutorial",
   "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
     `Misión completada: ${title}. +${reward}`,
   "quest.toast.unlocked": (_f: Fmt, names: string) =>
@@ -937,6 +942,7 @@ export const es: Catalog = {
   "fail.clanLeave": "No se pudo abandonar el clan.",
   "fail.clanDisband": "No se pudo disolver el clan.",
   "fail.clanJoin": "No se pudo unir al clan. Puede que esté lleno.",
+  "fail.skipTutorial": "No se pudo saltar el tutorial.",
   "fail.clanDecline": "No se pudo rechazar la invitación.",
   "fail.clanInvite": "Invitación rechazada. Puede que el clan esté lleno o que el jugador ya esté invitado o en un clan.",
   "fail.clanWithdraw": "No se pudo cancelar la invitación.",

@@ -43,7 +43,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Mejora.</b> Un planeta de nivel 10 produce diez veces lo que uno de nivel 1. Mejora los planetas que pienses mantener.</li>
 </ol>
 <h2>Misiones</h2>
-<p>Hay cinco misiones de una sola vez en la esquina inferior izquierda que cubren esos primeros movimientos. Cada una paga <b>${b.questReward} créditos</b> una vez, y el panel desaparece cuando has hecho las cinco. El mapa marca el objetivo de la misión actual, y completar una misión posterior completa también las anteriores.</p>
+<p>Hay cinco misiones de una sola vez en la esquina inferior izquierda que cubren esos primeros movimientos. Cada una paga <b>${b.questReward} créditos</b> una vez, y el panel desaparece cuando has hecho las cinco. El mapa marca el objetivo de la misión actual, y completar una misión posterior completa también las anteriores. <b>Saltar tutorial</b> bajo las misiones da por hechas todas las restantes y desbloquea al instante Clan, Tecnología, Centro de mando y Personalizar, pero las misiones saltadas no pagan créditos, ni ahora ni después.</p>
 <ol>
 <li><b>Conquista un planeta.</b> Ten un segundo planeta además del natal.</li>
 <li><b>Expándete.</b> Ten ${b.questExpandPlanets} planetas.</li>

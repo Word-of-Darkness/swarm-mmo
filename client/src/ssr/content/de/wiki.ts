@@ -43,7 +43,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Werte auf.</b> Ein Planet auf Stufe 10 produziert zehnmal so viel wie einer auf Stufe 1. Werte die Planeten auf, die du halten willst.</li>
 </ol>
 <h2>Quests</h2>
-<p>Fünf einmalige Quests stehen unten links am Bildschirmrand und decken diese ersten Züge ab. Jede zahlt einmalig <b>${b.questReward} Credits</b>, und das Panel verschwindet, sobald alle fünf erledigt sind. Die Karte markiert das Ziel der aktuellen Quest, und wer eine spätere Quest abschliesst, hat die früheren damit ebenfalls erledigt.</p>
+<p>Fünf einmalige Quests stehen unten links am Bildschirmrand und decken diese ersten Züge ab. Jede zahlt einmalig <b>${b.questReward} Credits</b>, und das Panel verschwindet, sobald alle fünf erledigt sind. Die Karte markiert das Ziel der aktuellen Quest, und wer eine spätere Quest abschliesst, hat die früheren damit ebenfalls erledigt. Mit <b>Tutorial überspringen</b> unter den Quests setzt alle übrigen Quests auf erledigt und schaltet Clan, Technologie, Kommandozentrale und Anpassen sofort frei, doch übersprungene Quests zahlen keine Credits, auch später nicht.</p>
 <ol>
 <li><b>Erobere einen Planeten.</b> Besitze einen zweiten Planeten neben deinem Heimatplaneten.</li>
 <li><b>Expandiere.</b> Besitze ${b.questExpandPlanets} Planeten.</li>

@@ -46,7 +46,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Améliorez.</b> Une planète de niveau 10 produit dix fois plus qu'une planète de niveau 1. Améliorez les planètes que vous comptez garder.</li>
 </ol>
 <h2>Quêtes</h2>
-<p>Cinq quêtes ponctuelles se trouvent dans le coin inférieur gauche et couvrent ces premiers mouvements. Chacune rapporte <b>${b.questReward} crédits</b> une seule fois, et le panneau disparaît une fois les cinq terminées. La carte marque la cible de la quête en cours, et terminer une quête ultérieure valide aussi les précédentes.</p>
+<p>Cinq quêtes ponctuelles se trouvent dans le coin inférieur gauche et couvrent ces premiers mouvements. Chacune rapporte <b>${b.questReward} crédits</b> une seule fois, et le panneau disparaît une fois les cinq terminées. La carte marque la cible de la quête en cours, et terminer une quête ultérieure valide aussi les précédentes. <b>Passer le tutoriel</b> sous les quêtes marque toutes les quêtes restantes comme terminées et débloque aussitôt Clan, Technologie, Centre de commandement et Personnaliser, mais les quêtes passées ne rapportent aucun crédit, ni maintenant ni plus tard.</p>
 <ol>
 <li><b>Conquérir une planète.</b> Possédez une deuxième planète en plus de votre planète natale.</li>
 <li><b>S'étendre.</b> Possédez ${b.questExpandPlanets} planètes.</li>

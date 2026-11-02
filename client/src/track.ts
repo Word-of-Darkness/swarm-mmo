@@ -6,9 +6,10 @@
 //
 // The events, in funnel order: `play_click` (fired by the snippet itself on the SSR pages),
 // `game_start`, `first_send`, `first_capture`, one `quest_<key>` per tutorial quest in
-// QUESTS order, `tutorial_complete` and `sign_up`. The `first_*`, `quest_*` and
-// `tutorial_complete` ones are sent once per browser so the property counts players reaching
-// a step, not swarms launched. `tips_dismiss` (with `never_again`) is sent on every dismissal.
+// QUESTS order (or `tutorial_skipped` for a player who skips them), `tutorial_complete` and
+// `sign_up`. All but `play_click`, `game_start` and `sign_up` are sent once per browser so
+// the property counts players reaching a step, not swarms launched. `tips_dismiss` (with
+// `never_again`) is sent on every dismissal.
 import { safeLocal, type SafeStorage } from "./storage";
 
 type Gtag = (command: "event", name: string, params?: Record<string, unknown>) => void;

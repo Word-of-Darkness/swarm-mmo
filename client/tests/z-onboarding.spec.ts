@@ -17,8 +17,12 @@ import {
   QUEST_EXPAND,
   QUEST_EXPAND_PLANET_COUNT,
   QUEST_GATHER,
+  QUEST_REWARD_CREDITS,
   QUEST_UPGRADE_PLANET,
 } from "../src/balance.generated";
+
+/** Every quest, the set a skip records. */
+const QUEST_KINDS = [QUEST_CONQUER_PLANET, QUEST_EXPAND, QUEST_GATHER, QUEST_UPGRADE_PLANET, QUEST_CONQUER_SUN];
 
 /** The top-bar buttons the tutorial holds back. */
 const GATED = ["btn-clan", "btn-tech", "btn-command", "btn-skins"];
@@ -73,6 +77,32 @@ test.describe("Onboarding", () => {
     const marked = (await guide(page))!.id;
     const owner = await querySql(`SELECT owner_key FROM planet WHERE planet_id = ${marked}`);
     expect(hex(col(owner[0], "owner_key", 0))).toBe(UNOWNED_KEY);
+  });
+
+  test("skipping the tutorial unlocks the top bar and pays nothing", async ({ page }) => {
+    await enterGame(page, { freshIdentity: true, freshPlayer: true });
+    const me = await identityOf(page);
+
+    // Cancel first: nothing is recorded.
+    await page.getByTestId("quest-skip").click();
+    await expect(page.getByText("Skip the tutorial?")).toBeVisible();
+    const forfeit = QUEST_REWARD_CREDITS * QUEST_KINDS.length;
+    await expect(page.getByText(new RegExp(`remaining rewards, ${forfeit} credits, are not paid`))).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.waitForTimeout(1000);
+    expect(await questsDone(me)).toEqual([]);
+    await expect(page.getByTestId("quest-panel")).toBeVisible();
+
+    await page.getByTestId("quest-skip").click();
+    await page.getByRole("dialog").getByRole("button", { name: "Skip tutorial", exact: true }).click();
+    await expectQuestsDone(me, QUEST_KINDS);
+    await expect(page.getByTestId("quest-panel")).toHaveCount(0, { timeout: 10_000 });
+    for (const id of GATED) await expect(page.getByTestId(id)).toBeAttached();
+    await expect(page.getByTestId("toast").getByText(/New in the top bar/)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("toast").getByText(/Quest complete/)).toHaveCount(0);
+
+    const credits = await querySqlAsOwner(`SELECT credits FROM player_private WHERE identity = x'${me}'`);
+    expect(Number(col(credits[0], "credits", 0))).toBe(0);
   });
 
   test("the five quests close in play and unlock the top bar", async ({ page }) => {
