@@ -350,12 +350,24 @@ export const es: Catalog = {
   "quest.conquerPlanet.title": "Conquista un planeta",
   "quest.conquerPlanet.body":
     "Arrastra desde tu planeta hasta un planeta objetivo y suelta. Aparece un anillo: arrástralo para elegir cuántas sondas enviar y suelta para lanzarlas. (Atajo: mantén pulsado 0 mientras arrastras para enviarlo todo.)",
+  "quest.conquerPlanet.bodyTouch":
+    "Arrastra desde tu planeta hasta un planeta objetivo y levanta el dedo. Aparece un anillo: gíralo para elegir cuántas sondas enviar y pulsa Enviar.",
+  "quest.expand.title": "Expándete",
+  "quest.expand.body": (f: Fmt, count: number) =>
+    `Conquista más planetas neutrales hasta tener ${f.n(count)}. El número de un planeta es su guarnición, y cualquier enjambre mayor lo conquista.`,
+  "quest.gather.title": "Reúne sondas",
+  "quest.gather.body":
+    "Arrastra desde uno de tus planetas hasta otro tuyo y las sondas se suman a su guarnición. Todos tus planetas producen sondas, así que reunirlas en uno es la forma rápida de pagar una mejora.",
   "quest.upgradePlanet.title": "Mejora un planeta",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
-    `Lleva un planeta hasta ${f.n(cost)} sondas, haz clic en él y elige Mejorar en su menú. El primer nivel cuesta ${f.n(cost)} sondas.`,
+    `Reúne ${f.n(cost)} sondas en un planeta, haz clic o toca sobre él y elige Mejorar en su menú. Un planeta que puede pagar una mejora parpadea. Los niveles altos producen más rápido.`,
   "quest.conquerSun.title": "Conquista un sol",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
-    `Arrastra desde uno de tus planetas hasta un sol, igual que al atacar un planeta. Al llegar, cada ${f.n(cost)} sondas se convierten en 1 supersonda y el resto se pierde, así que envía al menos ${f.n(cost)}. Vence a los defensores del sol y será tuyo.`,
+    `Arrastra desde uno de tus planetas hasta un sol. Al llegar, cada ${f.n(cost)} sondas se convierten en 1 supersonda y el resto se pierde. El número de un sol es cuántas supersondas lo defienden, y necesitas más que eso.`,
+  "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
+    `Misión completada: ${title}. +${reward}`,
+  "quest.toast.unlocked": (_f: Fmt, names: string) =>
+    `Nuevo en la barra superior: ${names}.`,
 
   "tech.velocity": "Velocidad",
   "tech.construction": "Construcción",
