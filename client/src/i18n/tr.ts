@@ -529,6 +529,9 @@ export const tr: Catalog = {
   "email.newGalaxy.body": "Dolmadan önce payını kap.",
   "email.newGalaxy.cta": "Geri dön ve toprağını al!",
   "email.unsubscribe": "Bildirim aboneliğinden çık",
+  "email.verify.subject": "SWARM doğrulama kodun",
+  "email.verify.lead": "E-postanı doğrulamak için bu kodu gir:",
+  "email.verify.expires": (_f: Fmt, minutes: number) => `Bu kodun süresi ${minutes} dakika içinde doluyor.`,
 
   // ── Kaplamalar ve mağaza ───────────────────────────────────────────────────────
   "panel.cosmetics": "Özelleştir",

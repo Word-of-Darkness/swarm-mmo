@@ -504,6 +504,12 @@ export const ru: Catalog = {
   "email.newGalaxy.body": "Успейте застолбить участок, прежде чем всё будет занято.",
   "email.newGalaxy.cta": "Вернуться в игру и застолбить территорию!",
   "email.unsubscribe": "Отписаться от уведомлений",
+  "email.verify.subject": "Ваш код подтверждения SWARM",
+  "email.verify.lead": "Введите этот код, чтобы подтвердить email:",
+  "email.verify.expires": (f: Fmt, minutes: number) => {
+    const cat = f.pluralCat(minutes);
+    return `Код действует ${minutes} ${cat === "one" ? "минуту" : cat === "few" ? "минуты" : "минут"}.`;
+  },
 
   // ── Косметика и магазин ─────────────────────────────────────────────────────────
   "panel.cosmetics": "Настройка",
