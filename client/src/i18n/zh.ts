@@ -363,6 +363,11 @@ export const zh: Catalog = {
   "quest.conquerSun.title": "占领一颗恒星",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
     `从你的一颗行星拖到恒星上。抵达时每 ${f.n(cost)} 个探针合成 1 个超级探针，余数作废。恒星上的数字是守卫它的超级探针数量，你需要比它更多。`,
+  "quest.skip": "跳过教程",
+  "quest.skipTitle": "跳过教程？",
+  "quest.skipDetail": (_f: Fmt, amount: string) =>
+    `所有任务都将标记为完成，剩余的奖励（${amount}）不会发放。战团、科技、指挥和外观会立即出现。`,
+  "quest.skipConfirm": "跳过教程",
   "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
     `任务完成：${title}。+${reward}`,
   "quest.toast.unlocked": (_f: Fmt, names: string) =>
@@ -918,6 +923,7 @@ export const zh: Catalog = {
   "fail.clanLeave": "无法退出氏族。",
   "fail.clanDisband": "无法解散氏族。",
   "fail.clanJoin": "无法加入氏族。氏族可能已满。",
+  "fail.skipTutorial": "无法跳过教程。",
   "fail.clanDecline": "无法拒绝邀请。",
   "fail.clanInvite": "邀请被拒绝。氏族可能已满，或该玩家已被邀请或已在氏族中。",
   "fail.clanWithdraw": "无法取消邀请。",

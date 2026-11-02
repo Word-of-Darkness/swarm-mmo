@@ -363,6 +363,11 @@ export const fr: Catalog = {
   "quest.conquerSun.title": "Conquérir un soleil",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
     `Traînez depuis l'une de vos planètes vers un soleil. À l'arrivée, chaque lot de ${f.n(cost)} sondes devient 1 super-sonde et le reste est perdu. Le nombre sur un soleil est le nombre de super-sondes qui le défendent, et il vous en faut davantage.`,
+  "quest.skip": "Passer le tutoriel",
+  "quest.skipTitle": "Passer le tutoriel ?",
+  "quest.skipDetail": (_f: Fmt, amount: string) =>
+    `Toutes les quêtes sont marquées comme terminées et leurs récompenses restantes, ${amount}, ne sont pas versées. Clan, Tech, Commande et Skins apparaissent tout de suite.`,
+  "quest.skipConfirm": "Passer le tutoriel",
   "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
     `Quête terminée : ${title}. +${reward}`,
   "quest.toast.unlocked": (_f: Fmt, names: string) =>
@@ -937,6 +942,7 @@ export const fr: Catalog = {
   "fail.clanLeave": "Impossible de quitter le clan.",
   "fail.clanDisband": "Impossible de dissoudre le clan.",
   "fail.clanJoin": "Impossible de rejoindre le clan. Il est peut-être complet.",
+  "fail.skipTutorial": "Impossible de passer le tutoriel.",
   "fail.clanDecline": "Impossible de refuser l'invitation.",
   "fail.clanInvite": "Invitation refusée. Le clan est peut-être complet, ou le joueur est déjà invité ou dans un clan.",
   "fail.clanWithdraw": "Impossible d'annuler l'invitation.",

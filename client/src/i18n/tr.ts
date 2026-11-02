@@ -366,6 +366,11 @@ export const tr: Catalog = {
   "quest.conquerSun.title": "Bir güneş ele geçir",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
     `Gezegenlerinden birinden bir güneşe sürükle. Varışta her ${f.n(cost)} sonda 1 süper sondaya dönüşür, artan kaybolur. Güneşin üstündeki sayı onu savunan süper sonda sayısıdır; bundan fazlası gerekir.`,
+  "quest.skip": "Eğitimi atla",
+  "quest.skipTitle": "Eğitim atlansın mı?",
+  "quest.skipDetail": (_f: Fmt, amount: string) =>
+    `Tüm görevler tamamlandı olarak işaretlenir ve kalan ödülleri, ${amount}, ödenmez. Klan, Teknoloji, Komuta ve Kaplama hemen görünür.`,
+  "quest.skipConfirm": "Eğitimi atla",
   "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
     `Görev tamamlandı: ${title}. +${reward}`,
   "quest.toast.unlocked": (_f: Fmt, names: string) =>
@@ -937,6 +942,7 @@ export const tr: Catalog = {
   "fail.clanLeave": "Klandan ayrılınamadı.",
   "fail.clanDisband": "Klan dağıtılamadı.",
   "fail.clanJoin": "Klana katılınamadı. Klan dolu olabilir.",
+  "fail.skipTutorial": "Eğitim atlanamadı.",
   "fail.clanDecline": "Davet reddedilemedi.",
   "fail.clanInvite": "Davet reddedildi. Klan dolu olabilir ya da oyuncu zaten davetli veya bir klanda.",
   "fail.clanWithdraw": "Davet iptal edilemedi.",

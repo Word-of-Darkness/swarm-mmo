@@ -18,6 +18,10 @@ const BATCH_MS = 150;
  * analytics event per quest (`quest_<key>`, then `tutorial_complete`), and once the last
  * one is done, a second toast naming the top-bar panels that just appeared.
  *
+ * A skip (the `skip_tutorial` reducer) records every outstanding quest at once and pays
+ * nothing, so it gets neither the quest toast nor the per-quest events: only
+ * `tutorial_skipped`, `tutorial_complete` and the panels toast.
+ *
  * Only live completions count. The rows a fresh subscription delivers are history, and a
  * toast for each of them on every load would be noise. Renders nothing.
  */
@@ -25,19 +29,26 @@ export default function QuestEvents({ conn, myIdentity }: { conn: DbConnection; 
   const t = useT();
   useEffect(() => {
     let pending: number[] = [];
+    let skipped = false;
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     let unlockTimer: ReturnType<typeof setTimeout> | null = null;
 
     const flush = () => {
       flushTimer = null;
       const kinds = pending;
+      const wasSkip = skipped;
       pending = [];
+      skipped = false;
       // The furthest quest in the batch names the toast; the reward covers all of them.
       const latest = [...QUESTS].reverse().find((q) => kinds.includes(q.kind));
       if (!latest) return;
-      const credits = QUEST_REWARD_CREDITS * kinds.length;
-      showToast(t("quest.toast.complete", t(`quest.${latest.key}.title` as Key), `${credits} ${t("noun.credit", credits)}`));
-      for (const q of QUESTS) if (kinds.includes(q.kind)) trackOnce(`quest_${q.key}`);
+      if (wasSkip) {
+        trackOnce("tutorial_skipped");
+      } else {
+        const credits = QUEST_REWARD_CREDITS * kinds.length;
+        showToast(t("quest.toast.complete", t(`quest.${latest.key}.title` as Key), `${credits} ${t("noun.credit", credits)}`));
+        for (const q of QUESTS) if (kinds.includes(q.kind)) trackOnce(`quest_${q.key}`);
+      }
 
       const done = [...conn.db.player_quest2.iter()]
         .filter((q) => hexOf(q.playerId) === myIdentity)
@@ -45,15 +56,17 @@ export default function QuestEvents({ conn, myIdentity }: { conn: DbConnection; 
       if (questProgress(done).tutorialDone) {
         trackOnce("tutorial_complete");
         // After the quest toast has had its turn: there is one toast slot, and the
-        // second would otherwise replace the first before it could be read.
+        // second would otherwise replace the first before it could be read. A skip shows
+        // no quest toast, so it has nothing to wait for.
         const names = [t("rim.clan"), t("rim.tech"), t("rim.command"), t("rim.skins")].join(", ");
-        unlockTimer = setTimeout(() => showToast(t("quest.toast.unlocked", names)), TOAST_MS);
+        unlockTimer = setTimeout(() => showToast(t("quest.toast.unlocked", names)), wasSkip ? 0 : TOAST_MS);
       }
     };
 
     const onInsert = (ctx: EventContext, row: PlayerQuest) => {
       if (ctx.event.tag !== "Reducer" && ctx.event.tag !== "Transaction") return;
       if (hexOf(row.playerId) !== myIdentity) return;
+      if (ctx.event.tag === "Reducer" && ctx.event.value.reducer.name === "skip_tutorial") skipped = true;
       pending.push(row.questKind);
       if (flushTimer === null) flushTimer = setTimeout(flush, BATCH_MS);
     };

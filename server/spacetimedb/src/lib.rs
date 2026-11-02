@@ -1528,7 +1528,8 @@ pub struct PlayerUnlock {
 /// check flips back to "not done" as soon as the camera moves away from the player's own
 /// planets. Rows are only ever inserted, never deleted — each quest pays
 /// `QUEST_REWARD_CREDITS` once per account, so `restart_player` and `reset_world` leave them
-/// alone, the same way they leave credits and tech alone.
+/// alone, the same way they leave credits and tech alone. `skip_tutorial` also writes them,
+/// and pays nothing for the quests it records.
 ///
 /// Canonical name `player_quest2`: renamed to drop a dead `completed_at` column; see the
 /// note in `migrations.rs`.
@@ -4156,20 +4157,44 @@ fn completed_quest_kinds(ctx: &ReducerContext, player_id: Identity) -> HashSet<u
         .collect()
 }
 
-/// Record `kind` as complete for `player_id` and pay QUEST_REWARD_CREDITS.
+/// Record `kind` as done for `player_id`, paying nothing. Returns whether it was new.
 ///
-/// Idempotent: a kind the player already holds is a no-op, so no quest can pay twice however
-/// often the evaluators run.
-fn complete_quest(ctx: &ReducerContext, player_id: Identity, kind: u8) {
+/// Idempotent: a kind the player already holds is a no-op. Both ways a quest gets done go
+/// through here, so a recorded quest can never be recorded, or paid, a second time.
+fn record_quest(ctx: &ReducerContext, player_id: Identity, kind: u8) -> bool {
     if ctx.db.player_quest2().player_id().filter(player_id).any(|q| q.quest_kind == kind) {
-        return;
+        return false;
     }
     ctx.db.player_quest2().insert(PlayerQuest {
         quest_row_id: 0,
         player_id,
         quest_kind: kind,
     });
-    add_credits(ctx, player_id, QUEST_REWARD_CREDITS);
+    true
+}
+
+/// Record `kind` as complete for `player_id` and pay QUEST_REWARD_CREDITS, once.
+fn complete_quest(ctx: &ReducerContext, player_id: Identity, kind: u8) {
+    if record_quest(ctx, player_id, kind) {
+        add_credits(ctx, player_id, QUEST_REWARD_CREDITS);
+    }
+}
+
+/// The quests a skip records: every one not yet done, in tutorial order.
+fn quests_to_skip(done: &HashSet<u8>) -> Vec<u8> {
+    QUEST_KINDS.iter().copied().filter(|kind| !done.contains(kind)).collect()
+}
+
+/// Skip the tutorial: record every outstanding quest as done without paying its reward.
+///
+/// For a player who knows the game and wants the full top bar at once. The forfeit is
+/// permanent, since a recorded quest can never pay (see `record_quest`). A player whose
+/// tutorial is already done records nothing.
+fn skip_tutorial_as(ctx: &ReducerContext, sender: Identity) -> Result<(), String> {
+    for kind in quests_to_skip(&completed_quest_kinds(ctx, sender)) {
+        record_quest(ctx, sender, kind);
+    }
+    Ok(())
 }
 
 /// Whether quest `kind` is satisfied by a player's holdings.
@@ -5622,6 +5647,10 @@ use emote::*;
 mod body_name;
 #[allow(unused_imports)]
 use body_name::*;
+
+// Rate budget only, no attestation: a skip changes nothing in the world, it only records
+// quests as done and gives up their rewards.
+rate_limited_reducer!(pub fn skip_tutorial() => skip_tutorial_as);
 
 /// Pure, so the clamp is testable directly.
 fn clamp_attestation_ttl(ttl_ms: u64) -> u64 {

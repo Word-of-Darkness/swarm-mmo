@@ -5,7 +5,9 @@ import type { Key } from "./i18n";
 import { CheckCircle2, ChevronDown, ChevronUp, Circle } from "lucide-react";
 import { DbConnection } from "./generated";
 import OverlayChip from "./OverlayChip";
-import { pressable } from "./PanelUI";
+import { pressable, textButtonStyle } from "./PanelUI";
+import ConfirmDialog from "./ConfirmDialog";
+import { reportOutcome } from "./reportOutcome";
 import {
   CYAN,
   QUEST_REWARD_CREDITS,
@@ -34,7 +36,20 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
     return stored === null ? height <= PHONE_LANDSCAPE_MAX_HEIGHT : stored === "1";
   });
   const touch = isTouchDevice();
+  const [confirmingSkip, setConfirmingSkip] = useState(false);
+  const [skipping, setSkipping] = useState(false);
   if (tutorialDone) return null;
+
+  // What a skip gives up: the reward of every quest not yet done. Skipped quests are
+  // recorded as done, so they can never pay later either.
+  const forfeit = QUEST_REWARD_CREDITS * QUESTS.filter((q) => !done.has(q.kind)).length;
+  const skip = async () => {
+    setSkipping(true);
+    // On success the panel unmounts as the quest rows arrive, which closes the dialog.
+    const ok = await reportOutcome(conn.reducers.skipTutorial({}), { fail: t("fail.skipTutorial") });
+    setSkipping(false);
+    if (!ok) setConfirmingSkip(false);
+  };
 
   // Only the quest being worked on carries its instructions; the rest are one line each.
   const nextKind = current?.kind;
@@ -127,6 +142,24 @@ export default function QuestPanel({ conn, myIdentity }: { conn: DbConnection; m
           </div>
         );
       })}
+      {!collapsed && (
+        <button
+          data-testid="quest-skip"
+          onClick={() => setConfirmingSkip(true)}
+          style={{ ...textButtonStyle, marginTop: 8 }}
+        >
+          {t("quest.skip")}
+        </button>
+      )}
+      <ConfirmDialog
+        open={confirmingSkip}
+        title={t("quest.skipTitle")}
+        detail={t("quest.skipDetail", `${fmt.n(forfeit)} ${t("noun.credit", forfeit)}`)}
+        confirmLabel={t("quest.skipConfirm")}
+        busy={skipping}
+        onConfirm={() => void skip()}
+        onCancel={() => setConfirmingSkip(false)}
+      />
     </OverlayChip>
   );
 }

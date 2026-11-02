@@ -389,6 +389,11 @@ export const en = {
   "quest.conquerSun.title": "Conquer a Sun",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
     `Drag from one of your planets onto a sun. On arrival every ${f.n(cost)} probes become 1 super-probe and the rest is lost. The number on a sun is how many super-probes defend it, and you need more than that.`,
+  "quest.skip": "Skip tutorial",
+  "quest.skipTitle": "Skip the tutorial?",
+  "quest.skipDetail": (_f: Fmt, amount: string) =>
+    `All quests are marked as done and their remaining rewards, ${amount}, are not paid. Clan, Tech, Command Center and Customize appear right away.`,
+  "quest.skipConfirm": "Skip tutorial",
   "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
     `Quest complete: ${title}. +${reward}`,
   "quest.toast.unlocked": (_f: Fmt, names: string) =>
@@ -1058,6 +1063,7 @@ export const en = {
   "fail.clanLeave": "Could not leave the clan.",
   "fail.clanDisband": "Could not disband the clan.",
   "fail.clanJoin": "Could not join the clan. It may be full.",
+  "fail.skipTutorial": "Could not skip the tutorial.",
   "fail.clanDecline": "Could not decline the invite.",
   "fail.clanInvite": "Invite refused. The clan may be full, or the player is already invited or in a clan.",
   "fail.clanWithdraw": "Could not cancel the invite.",

@@ -364,6 +364,11 @@ export const de: Catalog = {
   "quest.conquerSun.title": "Eine Sonne erobern",
   "quest.conquerSun.body": (f: Fmt, cost: number) =>
     `Zieh von einem deiner Planeten auf eine Sonne. Bei der Ankunft werden je ${f.n(cost)} Sonden zu 1 Supersonde, der Rest geht verloren. Die Zahl auf einer Sonne ist die Anzahl ihrer Supersonden-Verteidiger, und du brauchst mehr als das.`,
+  "quest.skip": "Tutorial überspringen",
+  "quest.skipTitle": "Tutorial überspringen?",
+  "quest.skipDetail": (_f: Fmt, amount: string) =>
+    `Alle Quests werden als erledigt markiert, und ihre restlichen Belohnungen, ${amount}, werden nicht ausbezahlt. Clan, Technik, Befehle und Anpassen erscheinen sofort.`,
+  "quest.skipConfirm": "Tutorial überspringen",
   "quest.toast.complete": (_f: Fmt, title: string, reward: string) =>
     `Quest erledigt: ${title}. +${reward}`,
   "quest.toast.unlocked": (_f: Fmt, names: string) =>
@@ -961,6 +966,7 @@ export const de: Catalog = {
   "fail.clanLeave": "Der Clan konnte nicht verlassen werden.",
   "fail.clanDisband": "Der Clan konnte nicht aufgelöst werden.",
   "fail.clanJoin": "Beitritt fehlgeschlagen. Der Clan ist vielleicht voll.",
+  "fail.skipTutorial": "Das Tutorial konnte nicht übersprungen werden.",
   "fail.clanDecline": "Die Einladung konnte nicht abgelehnt werden.",
   "fail.clanInvite": "Einladung abgelehnt. Der Clan ist vielleicht voll, oder der Spieler ist schon eingeladen oder in einem Clan.",
   "fail.clanWithdraw": "Die Einladung konnte nicht zurückgezogen werden.",
