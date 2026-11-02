@@ -10,6 +10,7 @@
 // The two leaf modules rather than the i18n barrel, which re-exports the React hooks: this
 // module has to stay loadable without a component tree.
 import { makeT } from "./i18n/t.js";
+import { safeLocal } from "./storage";
 import { getLocale } from "./i18n/locale.js";
 
 const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -268,7 +269,13 @@ async function runAttest(): Promise<boolean> {
     const res = await fetch("/api/attest", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identity: currentIdentity, token }),
+      // `sessionToken` proves this browser owns `identity`; the server refuses a solve
+      // without it. `db.ts` saves the token in `onConnect`, before it starts attestation.
+      body: JSON.stringify({
+        identity: currentIdentity,
+        token,
+        sessionToken: safeLocal.getItem("spacetimedb_token") ?? "",
+      }),
     });
     if (!res.ok) {
       // Say why. The server returns a machine-readable `reason` naming which check failed,

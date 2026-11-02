@@ -51,6 +51,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>Bir güneş fethet.</b> Bir güneşe en az ${b.superProbeCost} sonda yolla; varışta her ${b.superProbeCost} sonda 1 süper sondaya dönüşür (bkz. <a href="/tr/wiki/suns">Güneşler</a>).</li>
 </ol>
 <p>Görev kredileri misafir hesapta da çalışır. Kredi harcamak için doğrulanmış bir e-posta gerekir (bkz. <a href="/tr/wiki/cosmetics">Krediler &amp; Kozmetikler</a>).</p>
+<p>Her ağ günde en fazla <b>${b.guestCreationsPerIpPerDay}</b> yeni misafir hesabı oluşturabilir. Doğrulanmış bir e-posta ile bu sınır uygulanmaz.</p>
 <h2>İpuçları</h2>
 <p>Oyun her yüklendiğinde rastgele bir ipucu seçilip ekranın ortasında gösterilir. <b>Sıradaki ipucu</b> kalanları gezdirir, <b>Kapat</b> onu bir sonraki yüklemeye kadar kaldırır, <b>Bir daha gösterme</b> ise tamamen kapatır. <b>Hesap</b> panelindeki kutu yeniden açar.</p>
 <h2>Her şeyi kaybetmek</h2>

@@ -639,6 +639,7 @@ export const tr: Catalog = {
   "landing.spawnTimedOut": "Sunucu yanıt vermedi. Yeniden dene.",
   "landing.guestNeedsAccount": "Bu tarayıcı, misafir oyun için gereken cihaz kontrolünü engelliyor. Oynamak için e-postanla bir hesap oluştur.",
   "landing.guestDeviceTaken": "Bu cihazda zaten bir misafir hesabı var. Oynamak için e-postanla bir hesap oluştur.",
+  "landing.guestNetworkLimit": "Bu ağdan bugün çok fazla misafir hesabı oluşturuldu. Oynamak için e-postanla bir hesap oluştur.",
   "landing.worldGenerating": "Dünya hâlâ oluşturuluyor. Birazdan tekrar dene.",
   "landing.navHome": "Ana sayfa",
   "landing.navHowToPlay": "Nasıl oynanır",

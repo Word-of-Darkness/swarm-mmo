@@ -5139,6 +5139,44 @@
         assert!(GUEST_DEVICE_TAKEN_ERR.contains(GUEST_DEVICE_TAKEN_MARKER));
         assert!(!GUEST_NEEDS_ACCOUNT_ERR.contains(GUEST_DEVICE_TAKEN_MARKER));
         assert!(!GUEST_DEVICE_TAKEN_ERR.contains(GUEST_NEEDS_ACCOUNT_MARKER));
+        assert!(GUEST_NETWORK_LIMIT_ERR.contains(GUEST_NETWORK_LIMIT_MARKER));
+        for other in [GUEST_NEEDS_ACCOUNT_ERR, GUEST_DEVICE_TAKEN_ERR] {
+            assert!(!other.contains(GUEST_NETWORK_LIMIT_MARKER));
+            assert!(!GUEST_NETWORK_LIMIT_ERR.contains(GUEST_NEEDS_ACCOUNT_MARKER));
+            assert!(!GUEST_NETWORK_LIMIT_ERR.contains(GUEST_DEVICE_TAKEN_MARKER));
+        }
+    }
+
+    // ─── per-address guest creation cap ───────────────────────────────────
+
+    #[test]
+    fn the_first_creation_opens_a_window() {
+        let now = Timestamp::from_micros_since_unix_epoch(5_000_000);
+        assert_eq!(creation_quota_step(None, now, 3, 1000), Some((now, 1)));
+    }
+
+    #[test]
+    fn creations_within_the_window_count_up_to_the_cap() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        let window = 24 * 60 * 60 * 1000;
+        assert_eq!(creation_quota_step(Some((t(0), 1)), t(10), 3, window), Some((t(0), 2)));
+        assert_eq!(creation_quota_step(Some((t(0), 2)), t(10), 3, window), Some((t(0), 3)));
+        assert_eq!(creation_quota_step(Some((t(0), 3)), t(10), 3, window), None);
+        // Still refused one millisecond before the window closes.
+        assert_eq!(creation_quota_step(Some((t(0), 3)), t(window - 1), 3, window), None);
+    }
+
+    #[test]
+    fn a_closed_window_starts_over() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        let window = 24 * 60 * 60 * 1000;
+        assert_eq!(creation_quota_step(Some((t(0), 3)), t(window), 3, window), Some((t(window), 1)));
+    }
+
+    #[test]
+    fn a_zero_cap_refuses_everything() {
+        let now = Timestamp::from_micros_since_unix_epoch(0);
+        assert_eq!(creation_quota_step(None, now, 0, 1000), None);
     }
 
     #[test]

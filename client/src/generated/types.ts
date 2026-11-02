@@ -334,6 +334,13 @@ export const GameLogRetired = __t.object("GameLogRetired", {
 });
 export type GameLogRetired = __Infer<typeof GameLogRetired>;
 
+export const GuestCreationQuota = __t.object("GuestCreationQuota", {
+  ipKey: __t.string(),
+  windowStart: __t.timestamp(),
+  count: __t.u32(),
+});
+export type GuestCreationQuota = __Infer<typeof GuestCreationQuota>;
+
 export const GuestDecaySchedule = __t.object("GuestDecaySchedule", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
@@ -349,6 +356,7 @@ export type GuestFingerprint = __Infer<typeof GuestFingerprint>;
 export const HumanAttestation = __t.object("HumanAttestation", {
   identity: __t.identity(),
   expiresAt: __t.timestamp(),
+  ipKey: __t.string(),
 });
 export type HumanAttestation = __Infer<typeof HumanAttestation>;
 

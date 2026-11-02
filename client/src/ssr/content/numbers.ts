@@ -92,6 +92,7 @@ import {
   CHAT_REGEN_MS,
   EMOTE_LIFETIME_MINUTES,
   EMOTE_MAX_ACTIVE_PER_PLAYER,
+  GUEST_CREATIONS_PER_IP_PER_DAY,
   MAX_BODY_NAME_LENGTH,
 } from "../../balance.generated.js";
 import { bcp47, type Locale } from "../i18n/locales.js";
@@ -369,6 +370,8 @@ export function balance(locale: Locale) {
     logsKept: n(MAX_LOGS_PER_PLAYER),
     /** Devices one account may have registered for push notifications at once. */
     pushDevices: n(MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER),
+    /** New guest accounts one network address may create per 24 hours. */
+    guestCreationsPerIpPerDay: n(GUEST_CREATIONS_PER_IP_PER_DAY),
   };
 }
 

@@ -637,6 +637,7 @@ export const es: Catalog = {
   "landing.spawnTimedOut": "El servidor no ha respondido. Inténtalo de nuevo.",
   "landing.guestNeedsAccount": "Este navegador bloquea la comprobación del dispositivo que necesita el modo invitado. Crea una cuenta con tu correo para jugar.",
   "landing.guestDeviceTaken": "Este dispositivo ya tiene una cuenta de invitado. Crea una cuenta con tu correo para jugar.",
+  "landing.guestNetworkLimit": "Desde esta red se han creado demasiadas cuentas de invitado hoy. Crea una cuenta con tu correo para jugar.",
   "landing.worldGenerating": "El mundo todavía se está generando. Inténtalo dentro de un momento.",
   "landing.navHome": "Inicio",
   "landing.navHowToPlay": "Cómo se juega",

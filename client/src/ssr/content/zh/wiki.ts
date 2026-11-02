@@ -48,6 +48,7 @@ export function wikiPages(b: Balance): WikiPage[] {
 <li><b>征服一颗恒星。</b>向一颗恒星派出至少 ${b.superProbeCost} 个探针；抵达时每 ${b.superProbeCost} 个折算成 1 个超级探针（见<a href="/zh/wiki/suns">恒星</a>）。</li>
 </ol>
 <p>任务给的点数在访客账号上同样有效。花掉点数需要通过邮箱验证（见<a href="/zh/wiki/cosmetics">点数与外观</a>）。</p>
+<p>每个网络每天最多可创建 <b>${b.guestCreationsPerIpPerDay}</b> 个新的访客账号。使用已验证的邮箱则不受此限制。</p>
 <h2>提示</h2>
 <p>每次游戏加载时都会随机抽出一条提示，显示在屏幕中央。<b>下一条提示</b>可翻看其余提示，<b>关闭</b>把它收起到下次加载，<b>不再显示</b>则彻底关掉。<b>账号</b>面板里的复选框可以重新打开。</p>
 <h2>失去一切</h2>
