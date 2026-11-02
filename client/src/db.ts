@@ -446,7 +446,7 @@ export function connect() {
               // Start solving in the background now that we know which account this device
               // acts as. Spawning waits on the first solve (see `spawnAsGuest`); by the time
               // a returning player touches anything it has long since finished.
-              startAttestation(primaryIdentity || rawIdentity);
+              startAttestation(primaryIdentity || rawIdentity, newToken);
               if (onConnectedCb) onConnectedCb(_conn, wasReconnect);
             })
             .onError(() => failInitialSubscription("Initial data"))
