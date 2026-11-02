@@ -146,7 +146,7 @@ test.describe("Focus panel", () => {
     await expect(panel(page)).toBeVisible();
   });
 
-  test("an off-screen movement stays listed after the game reconnects", async ({ page }) => {
+  test("an off-screen movement launched after the game reconnects is listed", async ({ page }) => {
     test.setTimeout(90_000);
     await enterGame(page, { freshIdentity: true });
     const id = await identityOf(page);
@@ -159,6 +159,15 @@ test.describe("Focus panel", () => {
     expect(granted.length).toBeGreaterThanOrEqual(2);
     const [source, target] = granted.map((r) => Number(col(r, "planet_id", 0))).sort((a, b) => a - b);
     expect(await callAsPlayer(page, "launch_swarm", [source, target, 100])).toBe("");
+    const launched = await querySql(`SELECT swarm_id FROM swarm WHERE owner_id = x'${id}'`);
+    expect(launched.length, "the swarm never launched").toBe(1);
+    const swarmId = String(col(launched[0], "swarm_id", 0));
+    const swarmCached = () => page.evaluate((sid) => {
+      /* eslint-disable @typescript-eslint/no-explicit-any -- generated row types */
+      const conn = (window as unknown as { __spacetimeDbConn?: any }).__spacetimeDbConn;
+      return !!conn && [...conn.db.swarm.iter()].some((r: any) => String(r.swarmId) === sid);
+      /* eslint-enable @typescript-eslint/no-explicit-any */
+    }, swarmId);
 
     // The sun farthest from home, so that jumping the camera to it leaves the swarm well
     // outside the viewport: from then on only the Focus panel's own subscription holds it.
@@ -183,6 +192,16 @@ test.describe("Focus panel", () => {
     // Centres the camera on the far sun; the panel stays open at this width.
     await sunRow.click();
 
+    // With the panel closed, only the viewport could still hold the swarm. It has to drop
+    // out of the cache here, or the rest of this test passes whether or not the panel
+    // re-subscribes after the reconnect.
+    await page.locator(".side-panel button[aria-label='Close']").click();
+    await expect(panel(page)).toBeHidden();
+    await expect
+      .poll(swarmCached, { message: "the swarm is still on screen after the camera jump", timeout: 15000 })
+      .toBe(false);
+
+    await openPanel(page);
     await panel(page).getByTestId("focus-movement-tab-move").click();
     const rows = panel(page).getByTestId("focus-movement-row");
     await expect(rows, "the off-screen movement was not listed").toHaveCount(1, { timeout: 15000 });
@@ -207,7 +226,15 @@ test.describe("Focus panel", () => {
       .toBe(true);
 
     await expect(panel(page)).toBeVisible();
-    await expect(rows, "the off-screen movement vanished after the reconnect").toHaveCount(1, { timeout: 15000 });
+
+    // A movement that starts after the reconnect. The row above is no proof on its own: the
+    // panel keeps rendering it from before the drop even when the new connection holds no
+    // such swarm. A new launch only reaches the cache through a live subscription, and the
+    // panel only lists it if it is still listening to the new connection's tables.
+    expect(await callAsPlayer(page, "launch_swarm", [source, target, 37])).toBe("");
+    await expect(rows, "a movement launched off-screen after the reconnect was not listed").toHaveCount(2, {
+      timeout: 15000,
+    });
   });
 
   test.describe("on a narrow viewport", () => {
