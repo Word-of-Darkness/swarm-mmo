@@ -487,6 +487,9 @@ export const en = {
   "email.newGalaxy.body": "Be among the first to stake a claim before it fills up.",
   "email.newGalaxy.cta": "Jump back in and claim your territory!",
   "email.unsubscribe": "Unsubscribe from notifications",
+  "email.verify.subject": "Your SWARM verification code",
+  "email.verify.lead": "Enter this code to verify your email:",
+  "email.verify.expires": (f: Fmt, minutes: number) => `This code expires in ${minutes} ${f.plural(minutes, "minute", "minutes")}.`,
 
   // ── Cosmetics and the store ────────────────────────────────────────────────────
   "panel.cosmetics": "Customize",
