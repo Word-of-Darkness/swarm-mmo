@@ -10,7 +10,6 @@
 // The two leaf modules rather than the i18n barrel, which re-exports the React hooks: this
 // module has to stay loadable without a component tree.
 import { makeT } from "./i18n/t.js";
-import { safeLocal } from "./storage";
 import { getLocale } from "./i18n/locale.js";
 
 const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -63,6 +62,13 @@ let inFlight: Promise<boolean> | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let consecutiveFailures = 0;
 let currentIdentity = "";
+/**
+ * The SpacetimeDB token of the connection `currentIdentity` came from, sent to
+ * `/api/attest` to prove this browser owns that identity. Handed over by `db.ts` with the
+ * identity rather than read back from localStorage: storage may be blocked (the token is
+ * then never saved), and another tab may have overwritten it with a different identity's.
+ */
+let currentSessionToken = "";
 /** Why the last solve did not pass. Surfaced to the UI; see `fail`. */
 let lastFailure = "";
 /** Which identity the live widget's `cData` was rendered with. See `solve`. */
@@ -249,6 +255,7 @@ async function runAttest(): Promise<boolean> {
   const cfg = await loadConfig();
   if (!cfg) return fail("config-unavailable");
   if (!currentIdentity) return fail("no-identity");
+  if (!currentSessionToken) return fail("no-session");
 
   const override = testOverride();
   if (override === "off") return true;
@@ -270,12 +277,8 @@ async function runAttest(): Promise<boolean> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // `sessionToken` proves this browser owns `identity`; the server refuses a solve
-      // without it. `db.ts` saves the token in `onConnect`, before it starts attestation.
-      body: JSON.stringify({
-        identity: currentIdentity,
-        token,
-        sessionToken: safeLocal.getItem("spacetimedb_token") ?? "",
-      }),
+      // without it.
+      body: JSON.stringify({ identity: currentIdentity, token, sessionToken: currentSessionToken }),
     });
     if (!res.ok) {
       // Say why. The server returns a machine-readable `reason` naming which check failed,
@@ -422,14 +425,16 @@ async function refreshLoop(ttlMs: number): Promise<void> {
 }
 
 /**
- * Begin attesting for `identity` and keep the pass fresh.
+ * Begin attesting for `identity` and keep the pass fresh. `sessionToken` is the token of the
+ * connection that resolved `identity`; see `currentSessionToken`.
  *
  * Called once the connection has resolved which account this device acts as. Re-solves on
  * an expiry-aware timer and when the tab becomes visible again — never on a fixed interval,
  * which browsers throttle in hidden tabs and which would wake phones for nothing.
  */
-export function startAttestation(identity: string): void {
+export function startAttestation(identity: string, sessionToken: string): void {
   currentIdentity = identity;
+  currentSessionToken = sessionToken;
   void attest(identity);
   if (typeof document !== "undefined" && !visibilityBound) {
     visibilityBound = true;
@@ -463,6 +468,7 @@ export function stopAttestation(): void {
   }
   widgetId = null;
   currentIdentity = "";
+  currentSessionToken = "";
   consecutiveFailures = 0;
   if (document.getElementById(OVERLAY_ID)) park();
 }
