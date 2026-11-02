@@ -912,6 +912,8 @@ export const zh: Catalog = {
   "fail.clanRole": "无法更改角色。",
   "fail.clanKick": "无法将该玩家移出氏族。",
   "fail.chatSend": "消息未发送。",
+  "fail.chatTooFast": "发送太快，请等几秒。",
+  "fail.chatDuplicate": "你刚刚发送过这条消息。",
   "fail.cosmetic": "无法应用更改。",
   "fail.emote": "表情设置失败。",
   "fail.purchase": "购买被拒绝，未花费点数。",

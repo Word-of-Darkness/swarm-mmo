@@ -398,8 +398,10 @@ export function connect() {
       // usable.
       tokenRetryCount = 0; // reset token retry counter
       // Every subscription belonged to the old connection and is already gone, so forget
-      // them rather than unsubscribing: the viewport re-subscribes on its next update,
-      // and the pinned/galaxy/Command Center slots re-arm on their next render.
+      // them rather than unsubscribing: the viewport re-subscribes on its next update, and
+      // the pinned/galaxy slots re-arm on their next render. The panel-owned slots (Command
+      // Center, Focus) re-arm because their effects depend on `conn`, which App replaces
+      // once this connection's phase 2 has applied.
       for (const slot of allSubscriptionSlots) slot.reset();
       currentBounds = INVALID_BOUNDS;
       currentTileChunks = null;

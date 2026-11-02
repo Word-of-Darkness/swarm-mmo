@@ -103,6 +103,15 @@ export const ChatMessage = __t.object("ChatMessage", {
 });
 export type ChatMessage = __Infer<typeof ChatMessage>;
 
+export const ChatRate = __t.object("ChatRate", {
+  identity: __t.identity(),
+  tokens: __t.u32(),
+  tickMs: __t.u64(),
+  lastContent: __t.string(),
+  lastSentMs: __t.u64(),
+});
+export type ChatRate = __Infer<typeof ChatRate>;
+
 export const Clan = __t.object("Clan", {
   clanId: __t.u64(),
   name: __t.string(),

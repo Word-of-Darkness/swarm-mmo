@@ -433,6 +433,21 @@ export const MAX_LOGS_PER_PLAYER: number = 50;
 
 export const MAX_CHAT_MESSAGE_LENGTH: number = 200;
 
+/**
+ * Chat messages one account may send back to back, global and clan chat combined, before the
+ * chat cooldown applies.
+ */
+export const CHAT_BURST_MAX: number = 5;
+
+/** Milliseconds per chat message regained after the burst is spent. */
+export const CHAT_REGEN_MS: number = 3000;
+
+/**
+ * A message identical to the sender's previous one is refused within this many milliseconds of
+ * it.
+ */
+export const CHAT_DUPLICATE_WINDOW_MS: number = 30000;
+
 export const MAX_CLAN_NAME_LENGTH: number = 20;
 
 export const MAX_USERNAME_LENGTH: number = 24;

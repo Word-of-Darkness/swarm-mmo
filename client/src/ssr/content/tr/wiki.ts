@@ -475,7 +475,7 @@ parmağının altına gelmesini, kadranın bir işarete kilitlenmesini ve bir yo
 <h2>Paneller</h2>
 <p>Yan paneller artık üst çubuğun altında açılır, böylece panel açıkken üst çubuğun düğmeleri erişilebilir kalır ve başka bir paneli açmak doğrudan ona geçer. <b>Escape</b> en üstte olanı kapatır: önce bir iletişim kutusu, sonra bir yan panel, sonra açık bir radyal menü; hiçbiri açık değilken seçimi temizler, ondan sonra tekrar basmak kutu seçim modunu kapatır.</p>
 <h2>Sohbet ve reddedilenler</h2>
-<p>Sohbette bir gönderenin adına tıklamak onun oyuncu kartını açar. Skor tablosundan, klan panelinden ya da sohbetten açılan bir kart, kapatıldığında o panele geri döner. Genel ve klan sohbetindeki küfürler ve hakaretler yıldız işaretleriyle değiştirilir.</p>
+<p>Sohbette bir gönderenin adına tıklamak onun oyuncu kartını açar. Skor tablosundan, klan panelinden ya da sohbetten açılan bir kart, kapatıldığında o panele geri döner. Genel ve klan sohbetindeki küfürler ve hakaretler yıldız işaretleriyle değiştirilir. Arka arkaya en fazla ${b.chatBurstMax} mesaj gönderebilirsin, sonrasında ${b.chatRegenSeconds} saniyede bir mesaj gönderebilirsin; genel ve klan sohbeti aynı sınırı paylaşır. Önceki mesajını ${b.chatDuplicateSeconds} saniye içinde tekrar göndermek reddedilir.</p>
 <p>Sunucu denediğin bir şeyi reddettiğinde, örneğin zaten davet edilmiş birine klan daveti, bir satın alma ya da bir mesaj, ekranın altında bir uyarı belirir. Reddedilen bir sohbet mesajı yazı kutusuna geri konur.</p>
 <h2>Uygulama olarak kurmak</h2>
 <p>Üst çubuktaki indirme simgesi, destekleyen bir cihazda SWARM'ı kurar ve tarayıcı adres çubuğu

@@ -931,6 +931,8 @@ export const fr: Catalog = {
   "fail.clanRole": "Impossible de changer le rôle.",
   "fail.clanKick": "Impossible de retirer le joueur du clan.",
   "fail.chatSend": "Message non envoyé.",
+  "fail.chatTooFast": "Envoi trop rapide. Attendez quelques secondes.",
+  "fail.chatDuplicate": "Vous venez d'envoyer ce message.",
   "fail.cosmetic": "Impossible d'appliquer la modification.",
   "fail.emote": "Émote refusée.",
   "fail.purchase": "Achat refusé. Aucun crédit n'a été dépensé.",

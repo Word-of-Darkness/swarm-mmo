@@ -253,6 +253,14 @@ pub const COMMAND_SCHEDULE_MAX_MINUTES: u32 = 1440;
 
 pub const MAX_LOGS_PER_PLAYER: usize = 50;
 pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
+/// Chat messages one account may send back to back, global and clan chat combined, before the
+/// chat cooldown applies.
+pub const CHAT_BURST_MAX: u32 = 5;
+/// Milliseconds per chat message regained after the burst is spent.
+pub const CHAT_REGEN_MS: u64 = 3000;
+/// A message identical to the sender's previous one is refused within this many milliseconds of
+/// it.
+pub const CHAT_DUPLICATE_WINDOW_MS: u64 = 30000;
 pub const MAX_CLAN_NAME_LENGTH: usize = 20;
 pub const MAX_USERNAME_LENGTH: usize = 24;
 /// Characters in the name an owner gives a planet, sun, base or black hole.
