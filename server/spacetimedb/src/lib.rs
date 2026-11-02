@@ -1328,6 +1328,28 @@ pub struct ChatMessage {
     pub timestamp: Timestamp,
 }
 
+/// Chat cooldown state, one row per account (primary identity), shared by global and clan
+/// chat. A token bucket of `CHAT_BURST_MAX` messages refilled one per `CHAT_REGEN_MS`, plus
+/// the previous message for duplicate rejection. A missing row means a full bucket.
+///
+/// Private: the client only maps the `ERR_CHAT_*` refusal codes to a message, and nothing
+/// here needs to reach any other player. Not cleared by restart or elimination, like
+/// `PlayerActionMeter`.
+#[table(accessor = chat_rate, private)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatRate {
+    #[primary_key]
+    pub identity: Identity,
+    /// Messages left as of `tick_ms`.
+    pub tokens: u32,
+    /// Millis since the epoch that `tokens` is stamped at.
+    pub tick_ms: u64,
+    /// The cleaned text of the last accepted message, lowercased.
+    pub last_content: String,
+    /// Millis since the epoch of the last accepted message.
+    pub last_sent_ms: u64,
+}
+
 /// Row id of the `chat_head` singleton. The table holds exactly this one row.
 const CHAT_HEAD_ID: u64 = 0;
 

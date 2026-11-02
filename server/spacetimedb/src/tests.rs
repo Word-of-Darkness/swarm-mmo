@@ -4959,6 +4959,47 @@
         assert!(clean_chat_content(&"a".repeat(MAX_CHAT_MESSAGE_LENGTH + 1)).is_err());
     }
 
+    fn send_chat_at(state: Option<ChatRate>, now_ms: u64, text: &str) -> Result<ChatRate, &'static str> {
+        chat_rate_decision(state.as_ref(), Identity::ZERO, now_ms, text)
+    }
+
+    #[test]
+    fn chat_rate_allows_a_burst_then_refuses() {
+        let mut state = None;
+        for i in 0..balance::CHAT_BURST_MAX {
+            state = Some(send_chat_at(state, 1_000, &format!("msg {i}")).expect("within burst"));
+        }
+        assert_eq!(send_chat_at(state, 1_000, "one more"), Err(ERR_CHAT_RATE_LIMITED));
+    }
+
+    #[test]
+    fn chat_rate_regains_one_message_per_interval() {
+        let mut state = None;
+        for i in 0..balance::CHAT_BURST_MAX {
+            state = Some(send_chat_at(state, 0, &format!("msg {i}")).unwrap());
+        }
+        let almost = balance::CHAT_REGEN_MS - 1;
+        assert_eq!(send_chat_at(state.clone(), almost, "x"), Err(ERR_CHAT_RATE_LIMITED));
+        let after = send_chat_at(state, balance::CHAT_REGEN_MS + 7, "x").expect("regained one");
+        assert_eq!(after.tokens, 0);
+        // The 7 ms past the interval carry over towards the next message.
+        assert_eq!(after.tick_ms, balance::CHAT_REGEN_MS);
+    }
+
+    #[test]
+    fn chat_rate_refuses_a_repeat_inside_the_window() {
+        let s = send_chat_at(None, 0, "gg").unwrap();
+        assert_eq!(send_chat_at(Some(s.clone()), 10, "GG"), Err(ERR_CHAT_DUPLICATE));
+        assert!(send_chat_at(Some(s.clone()), 10, "gg wp").is_ok());
+        assert!(send_chat_at(Some(s), balance::CHAT_DUPLICATE_WINDOW_MS, "gg").is_ok());
+    }
+
+    #[test]
+    fn chat_regen_caps_at_the_burst() {
+        assert_eq!(apply_chat_regen(0, 0, u64::MAX).0, balance::CHAT_BURST_MAX);
+        assert_eq!(apply_chat_regen(1, 0, 0), (1, 0));
+    }
+
     #[test]
     fn sanitize_display_name_trims_and_keeps_the_rest() {
         assert_eq!(sanitize_display_name("Low planets"), Some("Low planets".to_string()));
