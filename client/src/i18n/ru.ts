@@ -799,6 +799,10 @@ export const ru: Catalog = {
   "chat.tabGlobal": "Общий",
   "chat.tabClan": "Клан",
   "chat.send": "Отправить",
+  "chat.translateToggle": "Переводить сообщения",
+  "chat.translatedFrom": (_f: Fmt, language: string) => `Переведено, язык: ${language}`,
+  "chat.showOriginal": "Показать оригинал",
+  "chat.showTranslation": "Показать перевод",
 
   // Косметика и магазин.
   "skins.verifyToSpend":

@@ -306,6 +306,10 @@ export const zh: Catalog = {
   "chat.tabGlobal": "全服",
   "chat.tabClan": "战团",
   "chat.send": "发送",
+  "chat.translateToggle": "翻译消息",
+  "chat.translatedFrom": (_f: Fmt, language: string) => `译自${language}`,
+  "chat.showOriginal": "显示原文",
+  "chat.showTranslation": "显示译文",
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "更新日志",
   "patchNotes.readAll": "查看全部更新日志",

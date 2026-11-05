@@ -797,6 +797,10 @@ export const en = {
   "chat.tabGlobal": "Global",
   "chat.tabClan": "Clan",
   "chat.send": "Send",
+  "chat.translateToggle": "Translate messages",
+  "chat.translatedFrom": (_f: Fmt, language: string) => `Translated from ${language}`,
+  "chat.showOriginal": "Show original",
+  "chat.showTranslation": "Show translation",
 
   // Cosmetics and the store.
   "skins.verifyToSpend":

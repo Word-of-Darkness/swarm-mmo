@@ -306,6 +306,10 @@ export const fr: Catalog = {
   "chat.tabGlobal": "Global",
   "chat.tabClan": "Clan",
   "chat.send": "Envoyer",
+  "chat.translateToggle": "Traduire les messages",
+  "chat.translatedFrom": (_f: Fmt, language: string) => `Langue d’origine : ${language}`,
+  "chat.showOriginal": "Voir l’original",
+  "chat.showTranslation": "Voir la traduction",
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "Notes de mise à jour",
   "patchNotes.readAll": "Voir toutes les notes de mise à jour",

@@ -725,6 +725,10 @@ export const de: Catalog = {
   "chat.tabGlobal": "Global",
   "chat.tabClan": "Clan",
   "chat.send": "Senden",
+  "chat.translateToggle": "Nachrichten übersetzen",
+  "chat.translatedFrom": (_f: Fmt, language: string) => `Übersetzt aus: ${language}`,
+  "chat.showOriginal": "Original zeigen",
+  "chat.showTranslation": "Übersetzung zeigen",
 
   // Skins und Laden.
   "skins.verifyToSpend":
