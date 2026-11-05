@@ -1239,6 +1239,8 @@ export const en = {
   "focus.targets": "Targets",
   "focus.targetsFor": (_f: Fmt, body: string) => `Targets for ${body}`,
   "focus.selectBody": (_f: Fmt, body: string) => `Select ${body}`,
+  "focus.selectAll": (_f: Fmt, count: string, noun: string) => `Select all ${count} matching ${noun}`,
+  "focus.deselectAll": (_f: Fmt, count: string, noun: string) => `Deselect all ${count} matching ${noun}`,
   "focus.showOnMap": (_f: Fmt, body: string) => `${body}, show on map`,
   "focus.filters": "Filter",
   "focus.filters.active": "Filter (on)",

@@ -1118,6 +1118,8 @@ export const tr: Catalog = {
   "focus.targets": "Hedefler",
   "focus.targetsFor": (_f: Fmt, body: string) => `${body} için hedefler`,
   "focus.selectBody": (_f: Fmt, body: string) => `${body} seç`,
+  "focus.selectAll": (_f: Fmt, count: string, noun: string) => `Eşleşen ${count} ${noun} seç`,
+  "focus.deselectAll": (_f: Fmt, count: string, noun: string) => `Eşleşen ${count} ${noun} seçimini kaldır`,
   "focus.showOnMap": (_f: Fmt, body: string) => `${body}, harita üzerinde göster`,
   "focus.filters": "Filtre",
   "focus.filters.active": "Filtre (açık)",

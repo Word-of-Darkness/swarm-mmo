@@ -1119,6 +1119,8 @@ export const es: Catalog = {
   "focus.targets": "Objetivos",
   "focus.targetsFor": (_f: Fmt, body: string) => `Objetivos para ${body}`,
   "focus.selectBody": (_f: Fmt, body: string) => `Seleccionar ${body}`,
+  "focus.selectAll": (_f: Fmt, count: string, noun: string) => `Seleccionar todo el filtro: ${count} ${noun}`,
+  "focus.deselectAll": (_f: Fmt, count: string, noun: string) => `Deseleccionar todo el filtro: ${count} ${noun}`,
   "focus.showOnMap": (_f: Fmt, body: string) => `${body}, mostrar en el mapa`,
   "focus.filters": "Filtro",
   "focus.filters.active": "Filtro (activado)",

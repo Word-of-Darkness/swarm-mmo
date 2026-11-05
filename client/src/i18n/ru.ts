@@ -1331,6 +1331,8 @@ export const ru: Catalog = {
   "focus.targets": "Цели",
   "focus.targetsFor": (_f: Fmt, body: string) => `Цели для ${body}`,
   "focus.selectBody": (_f: Fmt, body: string) => `Выбрать ${body}`,
+  "focus.selectAll": (_f: Fmt, count: string, noun: string) => `Выбрать все найденные: ${count} ${noun}`,
+  "focus.deselectAll": (_f: Fmt, count: string, noun: string) => `Снять выбор со всех найденных: ${count} ${noun}`,
   "focus.showOnMap": (_f: Fmt, body: string) => `${body}, показать на карте`,
   "focus.filters": "Фильтр",
   "focus.filters.active": "Фильтр (включен)",
