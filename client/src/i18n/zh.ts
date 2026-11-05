@@ -1093,6 +1093,8 @@ export const zh: Catalog = {
   "focus.targets": "目标",
   "focus.targetsFor": (_f: Fmt, body: string) => `${body} 的目标`,
   "focus.selectBody": (_f: Fmt, body: string) => `选择 ${body}`,
+  "focus.selectAll": (_f: Fmt, count: string, noun: string) => `选择全部 ${count} 个匹配的${noun}`,
+  "focus.deselectAll": (_f: Fmt, count: string, noun: string) => `取消选择全部 ${count} 个匹配的${noun}`,
   "focus.showOnMap": (_f: Fmt, body: string) => `${body}，在地图上显示`,
   "focus.filters": "筛选",
   "focus.filters.active": "筛选（启用）",
