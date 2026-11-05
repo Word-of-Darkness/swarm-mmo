@@ -309,6 +309,10 @@ export const tr: Catalog = {
   "chat.tabGlobal": "Genel",
   "chat.tabClan": "Klan",
   "chat.send": "Gönder",
+  "chat.translateToggle": "Mesajları çevir",
+  "chat.translatedFrom": (_f: Fmt, language: string) => `Çevrildiği dil: ${language}`,
+  "chat.showOriginal": "Orijinali göster",
+  "chat.showTranslation": "Çeviriyi göster",
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "Yama Notları",
   "patchNotes.readAll": "Bütün yama notlarını gör",
