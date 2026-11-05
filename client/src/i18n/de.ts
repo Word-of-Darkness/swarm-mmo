@@ -814,6 +814,12 @@ export const de: Catalog = {
     "Rahmenauswahl: über leeren Raum ziehen, um eigene Planeten zu wählen (B), oder deine Sonnen oder Schwarzen Löcher, wenn der Rahmen keinen Planeten hält. Shift halten fügt zur Auswahl hinzu.",
   "canvas.boxSelectAddHelp":
     "Rahmenauswahl, hinzufügend: jeder Rahmen erweitert die Auswahl, statt sie zu ersetzen.",
+  "rim.linesAll": "Linien",
+  "rim.linesSwarms": "Schwärme",
+  "rim.linesNone": "Aus",
+  "canvas.linesAllHelp": "Linien: Automationen und Schwärme werden gezeichnet. Klicken blendet Automationslinien aus.",
+  "canvas.linesSwarmsHelp": "Linien: nur fliegende Schwärme werden gezeichnet. Klicken blendet alle Linien aus.",
+  "canvas.linesNoneHelp": "Linien: ausgeblendet. Schwärme zeigen nur Spitze und Anzahl. Klicken zeigt alle Linien.",
   "canvas.tapTargetToSend": "Ziel antippen zum Senden",
   "rim.zoomIn": "Rein",
   "rim.zoomOut": "Raus",

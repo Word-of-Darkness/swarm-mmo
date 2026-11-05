@@ -767,6 +767,12 @@ export const tr: Catalog = {
     "Kutu seçimi: kendi gezegenlerini seçmek için boşlukta sürükle (B), ya da kutu gezegen içermiyorsa kendi güneşlerini veya kara deliklerini. Seçime eklemek için Shift'i basılı tut.",
   "canvas.boxSelectAddHelp":
     "Kutu seçimi, ekleyerek: her kutu seçimi değiştirmek yerine ona ekler.",
+  "rim.linesAll": "Çizgiler",
+  "rim.linesSwarms": "Sürüler",
+  "rim.linesNone": "Gizli",
+  "canvas.linesAllHelp": "Çizgiler: otomasyonlar ve sürüler çizilir. Otomasyon çizgilerini gizlemek için tıklayın.",
+  "canvas.linesSwarmsHelp": "Çizgiler: yalnızca uçuştaki sürüler çizilir. Tüm çizgileri gizlemek için tıklayın.",
+  "canvas.linesNoneHelp": "Çizgiler: gizli. Sürüler yalnızca başı ve sayısıyla görünür. Tüm çizgileri göstermek için tıklayın.",
   "canvas.tapTargetToSend": "göndermek için bir hedefe dokun",
   "rim.zoomIn": "Yakınlaş",
   "rim.zoomOut": "Uzaklaş",

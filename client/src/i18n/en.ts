@@ -899,6 +899,12 @@ export const en = {
    *  the only way to add a box to a selection instead of replacing it. */
   "canvas.boxSelectAddHelp":
     "Box select, adding: each box adds to the selection instead of replacing it.",
+  "rim.linesAll": "Lines",
+  "rim.linesSwarms": "Swarms",
+  "rim.linesNone": "Hidden",
+  "canvas.linesAllHelp": "Lines: automations and swarms are drawn. Click to hide automation lines.",
+  "canvas.linesSwarmsHelp": "Lines: only swarms in flight are drawn. Click to hide all lines.",
+  "canvas.linesNoneHelp": "Lines: hidden. Swarms show only as their head and count. Click to show all lines.",
   "canvas.tapTargetToSend": "tap a target to send",
   "rim.zoomIn": "In",
   "rim.zoomOut": "Out",

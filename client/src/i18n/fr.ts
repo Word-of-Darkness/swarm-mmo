@@ -763,6 +763,12 @@ export const fr: Catalog = {
     "Sélection par cadre : traînez l'espace vide pour choisir vos planètes (B), ou vos soleils ou trous noirs si le cadre ne contient aucune planète. Maintenez Maj pour ajouter à la sélection.",
   "canvas.boxSelectAddHelp":
     "Sélection par cadre, en ajoutant : chaque cadre s'ajoute à la sélection au lieu de la remplacer.",
+  "rim.linesAll": "Lignes",
+  "rim.linesSwarms": "Essaims",
+  "rim.linesNone": "Masquées",
+  "canvas.linesAllHelp": "Lignes : automatisations et essaims affichés. Cliquer masque les lignes d'automatisation.",
+  "canvas.linesSwarmsHelp": "Lignes : seuls les essaims en vol sont affichés. Cliquer masque toutes les lignes.",
+  "canvas.linesNoneHelp": "Lignes : masquées. Les essaims ne montrent que leur tête et leur nombre. Cliquer affiche toutes les lignes.",
   "canvas.tapTargetToSend": "appuyez sur une cible pour envoyer",
   "rim.zoomIn": "Zoom+",
   "rim.zoomOut": "Zoom-",

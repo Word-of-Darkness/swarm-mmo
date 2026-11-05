@@ -764,6 +764,12 @@ export const es: Catalog = {
     "Selección por marco: arrastra sobre el vacío para elegir tus planetas (B), o tus soles o agujeros negros si el marco no contiene un planeta. Mantén Mayús para añadir a la selección.",
   "canvas.boxSelectAddHelp":
     "Selección por marco, añadiendo: cada marco se suma a la selección en vez de reemplazarla.",
+  "rim.linesAll": "Líneas",
+  "rim.linesSwarms": "Enjambres",
+  "rim.linesNone": "Ocultas",
+  "canvas.linesAllHelp": "Líneas: se dibujan automatizaciones y enjambres. Pulsa para ocultar las líneas de automatización.",
+  "canvas.linesSwarmsHelp": "Líneas: solo se dibujan los enjambres en vuelo. Pulsa para ocultar todas las líneas.",
+  "canvas.linesNoneHelp": "Líneas: ocultas. Los enjambres solo muestran su cabeza y su cantidad. Pulsa para mostrar todas las líneas.",
   "canvas.tapTargetToSend": "toca un objetivo para enviar",
   "rim.zoomIn": "Acercar",
   "rim.zoomOut": "Alejar",
