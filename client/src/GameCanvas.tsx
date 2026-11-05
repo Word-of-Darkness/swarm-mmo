@@ -172,6 +172,7 @@ import { PLANET_GAUGE } from "./planetGauge";
 import { BASE_HEXAGON, COMET_OCTAGON, regularPolygonPoints, tracePolygon } from "./bodyShapes";
 import { questProgress } from "./quests";
 import { questTarget, type GuideBody, type GuideTarget } from "./questGuide";
+import { applyBulkSelection } from "./bulkSelection";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -675,6 +676,9 @@ export interface GameCanvasHandle {
   quoteSend: (sourceKind: SourceKind, sourceId: bigint, targetKind: BodyKind, targetId: bigint) => SendQuote | null;
   /** Add a body to the selection or take it out, as a Ctrl-click does. */
   toggleSelected: (kind: "planet" | "sun" | "base", id: bigint) => void;
+  /** Add many bodies of one kind to the selection (dropping the other kinds, as a single
+   *  select does), or take them out. One update for the lot. */
+  setSelected: (kind: "planet" | "sun" | "base", ids: readonly bigint[], on: boolean) => void;
   /** Whether a body is in the selection, and how many bodies the selection holds. */
   isSelected: (kind: "planet" | "sun" | "base", id: bigint) => boolean;
   selectionSize: () => number;
@@ -2487,6 +2491,18 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (kind === "planet") handlePlanetSelectToggle(id);
       else if (kind === "sun") handleSunSelectToggle(id);
       else handleBaseSelectToggle(id);
+    },
+    setSelected(kind: "planet" | "sun" | "base", ids: readonly bigint[], on: boolean) {
+      applyBulkSelection({
+        planet: selectedPlanetIdsRef.current,
+        sun: selectedSunIdsRef.current,
+        blackhole: selectedBlackHoleIdsRef.current,
+        base: selectedBaseIdsRef.current,
+      }, kind, ids, on);
+      if (kind === "planet") setPlanetPopup(null);
+      else if (kind === "sun") setSunPopup(null);
+      else setBasePopup(null);
+      syncSelCounts();
     },
     isSelected(kind: "planet" | "sun" | "base", id: bigint) {
       const set = kind === "planet" ? selectedPlanetIdsRef.current
