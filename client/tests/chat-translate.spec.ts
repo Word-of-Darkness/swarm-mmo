@@ -4,6 +4,8 @@ import { enterGame } from "./helpers/test-utils";
 // The browser's own Translator and LanguageDetector, replaced with a fake: the real ones
 // need a downloaded model, and whether the bundled Chromium has them at all is not ours to
 // decide. The fake calls anything containing "Hallo" German and translates by tagging.
+// Setting `__blockCreate` makes it refuse to create a translator, the way Chrome refuses a
+// model download that did not follow a click.
 async function stubTranslation(page: Page) {
   await page.addInitScript(() => {
     const define = (name: string, value: unknown) =>
@@ -17,9 +19,14 @@ async function stubTranslation(page: Page) {
     });
     define("Translator", {
       availability: async () => "available",
-      create: async (o: { sourceLanguage: string; targetLanguage: string }) => ({
-        translate: async (text: string) => `[${o.sourceLanguage}>${o.targetLanguage}] ${text}`,
-      }),
+      create: async (o: { sourceLanguage: string; targetLanguage: string }) => {
+        if ((window as unknown as { __blockCreate?: boolean }).__blockCreate) {
+          throw new DOMException("Requires a user gesture", "NotAllowedError");
+        }
+        return {
+          translate: async (text: string) => `[${o.sourceLanguage}>${o.targetLanguage}] ${text}`,
+        };
+      },
     });
   });
 }
@@ -94,11 +101,19 @@ test.describe("Chat translation", () => {
     await reader.getByRole("button", { name: "Show translation" }).click();
     await expect(reader.getByText(translated, { exact: true })).toBeVisible();
 
-    // The setting is a browser preference and survives a reload.
+    // The setting is a browser preference and survives a reload. If the translator cannot
+    // be created then, the message stays as written, and the player's next click retries.
     await reader.reload();
     await expect(reader.locator("canvas").first()).toBeVisible({ timeout: 30000 });
+    const setBlocked = (blocked: boolean) =>
+      reader.evaluate((b) => { (window as unknown as { __blockCreate?: boolean }).__blockCreate = b; }, blocked);
+    await setBlocked(true);
     await openChat(reader);
     await expect(reader.getByTestId("chat-translate-toggle")).toBeChecked();
+    await expect(reader.getByText(german, { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(reader.getByText(translated, { exact: true })).toHaveCount(0);
+    await setBlocked(false);
+    await reader.getByRole("log").click({ position: { x: 5, y: 5 } });
     await expect(reader.getByText(translated, { exact: true })).toBeVisible({ timeout: 10000 });
 
     await senderCtx.close();

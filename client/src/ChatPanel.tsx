@@ -70,6 +70,10 @@ export default function ChatPanel({
   const translateTarget = targetLanguage(locale);
   // Bumped when a translation lands; the results themselves live in the shared cache.
   const [, setTranslationTick] = useState(0);
+  // Chrome downloads a language model only in answer to a click or key press. A message
+  // whose model was not ready is left as written and retried on the player's next one.
+  const [translationFailed, setTranslationFailed] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   // Messages the player switched back to the original, by `${tab}:${messageId}`.
   const [showOriginal, setShowOriginal] = useState<ReadonlySet<string>>(() => new Set());
   const languageNames = useMemo(() => {
@@ -121,11 +125,29 @@ export default function ChatPanel({
       const key = `${tab}:${msg.messageId}`;
       if (translator.peek(key, translateTarget)) continue;
       void translator.translate(key, msg.content, translateTarget).then((r) => {
-        if (!cancelled && r) setTranslationTick((n) => n + 1);
+        if (cancelled) return;
+        if (r) setTranslationTick((n) => n + 1);
+        else setTranslationFailed(true);
       });
     }
     return () => { cancelled = true; };
-  }, [translating, tab, messages, translateTarget, myIdentity]);
+  }, [translating, tab, messages, translateTarget, myIdentity, retryTick]);
+
+  // Any click or key press while the panel is open counts: the retry runs inside the
+  // browser's short window after a gesture, which is what lets the download start.
+  useEffect(() => {
+    if (!translationFailed || !open || !translating) return;
+    const retry = () => {
+      setTranslationFailed(false);
+      setRetryTick((n) => n + 1);
+    };
+    document.addEventListener("pointerdown", retry, true);
+    document.addEventListener("keydown", retry, true);
+    return () => {
+      document.removeEventListener("pointerdown", retry, true);
+      document.removeEventListener("keydown", retry, true);
+    };
+  }, [translationFailed, open, translating]);
 
   // Mark chat as seen when opening or when new messages arrive while open
   useEffect(() => {
