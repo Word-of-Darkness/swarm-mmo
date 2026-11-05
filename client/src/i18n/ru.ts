@@ -909,6 +909,12 @@ export const ru: Catalog = {
    *  the only way to add a box to a selection instead of replacing it. */
   "canvas.boxSelectAddHelp":
     "Рамочный выбор, добавление: каждая новая рамка добавляется к выбору, а не заменяет его.",
+  "rim.linesAll": "Линии",
+  "rim.linesSwarms": "Рои",
+  "rim.linesNone": "Скрыты",
+  "canvas.linesAllHelp": "Линии: показаны автоматизации и рои. Нажмите, чтобы скрыть линии автоматизаций.",
+  "canvas.linesSwarmsHelp": "Линии: показаны только рои в полёте. Нажмите, чтобы скрыть все линии.",
+  "canvas.linesNoneHelp": "Линии: скрыты. Рой виден только как точка с числом. Нажмите, чтобы показать все линии.",
   "canvas.tapTargetToSend": "коснитесь цели для отправки",
   "rim.zoomIn": "Ближе",
   "rim.zoomOut": "Дальше",

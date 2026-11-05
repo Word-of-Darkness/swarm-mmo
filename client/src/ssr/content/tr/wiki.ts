@@ -349,9 +349,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Elde tutmayı düşündüğün bir galaksi, ${b.instabilityDays}. günden itibaren kara deliğinde bir garnizon ister; bu, ödüllü bir çökertmenin istediği aynı stoktur (bkz. <a href="/tr/wiki/black-holes">Kara Delikler</a>).</p>
 <p>Dışarıdan ulaşabileceğin, içinde hâlâ yer olan en az bir galaksi her zaman vardır, yani yerleşik bir oyuncunun hedef bulmak için bir sınırın açılmasını beklemesi gerekmez (bkz. <a href="/tr/wiki/attacking">Saldırı &amp; Ele Geçirme</a>).</p>
 <h2>Haritalar</h2>
-<p>Uzaklaştırılmışken sağ alt köşedeki düğmelerle Varsayılan, Stratejik ve Lojistik haritalar arasında geçiş yap. Üçü de ücretsizdir.</p>
+<p>Uzaklaştırılmışken sağ alt köşedeki harita düğmesi geçerli haritayı gösterir; her tıklama bir sonrakine geçer: Varsayılan, Stratejik, Lojistik, sonra yine Varsayılan. Üçü de ücretsizdir.</p>
 <p><b>Stratejik harita:</b> cisimleri ilişkiye göre yeniden renklendirir (sen mavi, müttefikler yeşil, düşmanlar kırmızı), saldırı çizgilerini çizer ve saldırı altındaki her gezegeni, güneşi ya da üssü yanıp söndürür. Bu haritada seçim halkaların ve sürükleme çizgilerin gezegenlerinle aynı rengi kullanır. <b>Hesap</b> panelindeki <b>Renk görme</b> ayarı bu renkleri kırmızı-yeşil ya da mavi-sarı renk körlüğü için bir paletle, ya da yüksek kontrastla değiştirir.</p>
-<p><b>Lojistik harita:</b> ikmal hatlarını çizer ve otomasyonu eksik gezegenlerini yanıp söndürür, böylece boşluklar göze çarpar.</p>
+<p><b>Lojistik harita:</b> ikmal hatlarını çizer ve otomasyonu eksik gezegenlerini yanıp söndürür, böylece boşluklar göze çarpar. Otomasyonlar soluk çizgiler olarak görünür.</p>
+<p>Sağ alt köşedeki, her yakınlıkta görünen <b>Çizgiler</b> düğmesi <b>Çizgiler</b>, <b>Sürüler</b> ve <b>Gizli</b> arasında döner. <b>Sürüler</b> otomasyon çizgilerini (kalıcı saldırılar ve güneş röleleri) gizler, ama yoldaki sürülerin çizgilerini bırakır. <b>Gizli</b> Stratejik ve Lojistik haritadaki saldırı ve ikmal çizgileri dahil bütün çizgileri kaldırır; yoldaki bir sürü yalnızca hareket eden nokta ve sonda sayısı olarak görünür. Saldırı altındaki cisimler yine yanıp söner. Seçim tarayıcında saklanır.</p>
 <h2>Odak paneli</h2>
 <p>Odak düğmesi, kamerayı doğrudan ortalamak yerine bir panel açar. <b>Hızlı odak</b>, düğmenin şimdiye kadar yaptığını yapar: en büyük varlığına ortala, en ağırı kara delik, ardından güneş ya da üs (ikisi de süper sonda tutar), ardından gezegen ya da göktaşı, aksi hâlde en çok sondası olan.</p>
 <p>Altında, sekmeler sahip olduğun her gezegeni, güneşi, kara deliği ve üsü, elinde tuttuğun her göktaşını, ve içinde bulunduğun her sonda hareketini listeler: gönderdiğin saldırılar ve takviyeler, kendi gezegenlerin arasında hareket eden sondalar, ve başkasından gelen destek ya da saldırılar. Bir cisme tıklamak kamerayı onun üzerine ortalar; bir harekete tıklamak, sondaları yol üzerinde nerede olurlarsa olsunlar, o anki konumlarına ortalar.</p>
@@ -427,6 +428,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / ifade / adlandır / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
 <tr><td>Kendi üsüne tıkla</td><td>Üs menüsü (yükselt / ifade / adlandır / seç / terk et)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni, güneşi ya da kara deliği seçime ekle</td></tr>
+<tr><td>Çizgiler düğmesi</td><td>Çizgiler (hepsi), Sürüler (otomasyon çizgileri gizli) ve Gizli (hiç çizgi yok) arasında döner</td></tr>
 <tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>
 <tr><td>Shift + kutu sürükle</td><td>Kutuyu seçimin yerine koymak yerine ona ekle</td></tr>
 <tr><td>Ctrl / Cmd + sürükle</td><td>Modu açmadan kutuyla seç</td></tr>

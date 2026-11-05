@@ -347,9 +347,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>A galaxy you mean to keep needs a garrison on its black hole from day ${b.instabilityDays}, which is the same stockpile a rewarded collapse needs (see <a href="/wiki/black-holes">Black Holes</a>).</p>
 <p>There is always at least one galaxy with room in it that you can reach from outside, so an established player never has to wait for a border to open to have a target (see <a href="/wiki/attacking">Attacking &amp; Capture</a>).</p>
 <h2>Maps</h2>
-<p>Switch between the Default, Strategic and Logistics maps with the buttons in the bottom-right corner while zoomed out. All three are free.</p>
+<p>While zoomed out, the map button in the bottom-right corner shows the current map; each click moves on to the next: Default, Strategic, Logistics, then Default again. All three are free.</p>
 <p><b>Strategic map:</b> recolors everything by relation (blue for you, green for allies, red for enemies), draws attack lines, and blinks any planet, sun or base under attack. Your selection rings and drag lines use the same colour as your planets on this map. The <b>Colour vision</b> setting in the <b>Account</b> panel switches these to a palette for red-green or blue-yellow colour blindness, or to high contrast.</p>
-<p><b>Logistics map:</b> draws your supply lines and blinks your planets that are missing automations, so gaps in your coverage stand out.</p>
+<p><b>Logistics map:</b> draws your supply lines and blinks your planets that are missing automations, so gaps in your coverage stand out. Automations show up as faint lines.</p>
+<p>The <b>Lines</b> button in the bottom-right corner, shown at every zoom, cycles <b>Lines</b>, <b>Swarms</b> and <b>Hidden</b>. <b>Swarms</b> hides automation lines (standing attacks and sun relays) but keeps the lines of swarms in flight. <b>Hidden</b> removes every line, including the attack lines and supply lines of the Strategic and Logistics maps; a swarm in flight shows as its moving dot and probe count. Bodies under attack still blink. The choice is remembered in your browser.</p>
 <h2>Focus panel</h2>
 <p>The Focus button opens a panel rather than jumping the camera directly. <b>Quick focus</b> does what the button used to: centre on your largest holding, weighing a black hole heaviest, a sun or a base next (both hold super-probes), then a planet or a meteorite, and otherwise whichever has the most probes.</p>
 <p>Below it, tabs list every planet, sun, black hole and base you own, and every meteorite you hold, plus every probe movement you are part of: attacks and reinforcements you sent, probes moving between your own planets, and support or attacks arriving from someone else. Clicking a body centres the camera on it; clicking a movement centres on the probes at their current position, wherever they are along the line.</p>
@@ -425,6 +426,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / emote / rename / select), or the group send target with a selection live</td></tr>
 <tr><td>Click own base</td><td>Base menu (upgrade / emote / rename / select / abandon)</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
+<tr><td>Lines button</td><td>Cycles Lines (all), Swarms (automation lines hidden) and Hidden (no lines at all)</td></tr>
 <tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>
 <tr><td>Shift + box drag</td><td>Add the box to the selection instead of replacing it</td></tr>
 <tr><td>Ctrl / Cmd + drag</td><td>Box-select without switching the mode on</td></tr>

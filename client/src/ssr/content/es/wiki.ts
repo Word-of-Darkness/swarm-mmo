@@ -348,9 +348,10 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Una galaxia que quieras conservar necesita una guarnición en su agujero negro a partir del día ${b.instabilityDays}, la misma reserva que exige un colapso con recompensa (véase <a href="/es/wiki/black-holes">Agujeros negros</a>).</p>
 <p>Siempre hay al menos una galaxia con sitio libre a la que se puede llegar desde fuera, así que un jugador ya establecido nunca tiene que esperar a que se abra una frontera para tener un objetivo (véase <a href="/es/wiki/attacking">Ataque y captura</a>).</p>
 <h2>Mapas</h2>
-<p>Cambia entre los mapas Normal, Táctico y Logístico con los botones de la esquina inferior derecha mientras estás alejado. Los tres son gratuitos.</p>
+<p>Mientras estás alejado, el botón de mapa de la esquina inferior derecha muestra el mapa actual; cada clic pasa al siguiente: Normal, Táctico, Logístico y de nuevo Normal. Los tres son gratuitos.</p>
 <p><b>Mapa táctico:</b> recolorea los objetos según la relación (azul tú, verde aliados, rojo enemigos), dibuja líneas de ataque y hace parpadear cualquier planeta, sol o base que esté siendo atacado. En este mapa, tus anillos de selección y líneas de arrastre usan el mismo color que tus planetas. El ajuste <b>Visión del color</b> del panel <b>Cuenta</b> cambia estos colores a una paleta para daltonismo rojo-verde o azul-amarillo, o a alto contraste.</p>
-<p><b>Mapa logístico:</b> dibuja tus líneas de suministro y hace parpadear tus planetas sin automatización, para que se vean los huecos.</p>
+<p><b>Mapa logístico:</b> dibuja tus líneas de suministro y hace parpadear tus planetas sin automatización, para que se vean los huecos. Las automatizaciones aparecen como líneas tenues.</p>
+<p>El botón <b>Líneas</b> de la esquina inferior derecha, visible con cualquier zoom, recorre <b>Líneas</b>, <b>Enjambres</b> y <b>Ocultas</b>. <b>Enjambres</b> oculta las líneas de automatización (ataques permanentes y relés de sol) pero mantiene las de los enjambres en vuelo. <b>Ocultas</b> quita todas las líneas, incluidas las de ataque y suministro de los mapas Táctico y Logístico; un enjambre en vuelo se ve solo como su punto en movimiento y el número de sondas. Los cuerpos atacados siguen parpadeando. La elección se guarda en tu navegador.</p>
 <h2>Panel de enfoque</h2>
 <p>El botón Enfocar abre un panel en lugar de mover la cámara directamente. <b>Enfoque rápido</b> hace lo que hacía antes el botón: centrar la cámara en tu mayor posesión, dando más peso a un agujero negro, luego a un sol o una base (ambos llevan supersondas), luego a un planeta o un meteorito y, si no, el que tenga más sondas.</p>
 <p>Debajo, unas pestañas listan cada planeta, sol, agujero negro y base que posees, y cada meteorito que tengas, además de cada movimiento de sondas en el que participas: ataques y refuerzos que enviaste, sondas que se mueven entre tus propios planetas, y apoyo o ataques que llegan de alguien más. Hacer clic en un cuerpo centra la cámara en él; hacer clic en un movimiento centra la cámara en las sondas, en su posición actual, estén donde estén en el trayecto.</p>
@@ -426,6 +427,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / gesto / nombrar / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Clic en base propia</td><td>Menú de base (mejorar / gesto / nombrar / seleccionar / abandonar)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
+<tr><td>Botón Líneas</td><td>Recorre Líneas (todas), Enjambres (sin líneas de automatización) y Ocultas (ninguna línea)</td></tr>
 <tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>
 <tr><td>Mayús + arrastrar marco</td><td>Sumar el marco a la selección en vez de sustituirla</td></tr>
 <tr><td>Ctrl / Cmd + arrastrar</td><td>Marco sin activar el modo</td></tr>
