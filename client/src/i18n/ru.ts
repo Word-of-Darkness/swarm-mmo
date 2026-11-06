@@ -814,6 +814,10 @@ export const ru: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Переведено, язык: ${language}`,
   "chat.showOriginal": "Показать оригинал",
   "chat.showTranslation": "Показать перевод",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Для перевода (язык: ${languages}) браузеру нужно один раз скачать модель.`,
+  "chat.translateNeedsDetector": "Для перевода браузеру нужно один раз скачать модель.",
+  "chat.translateDownload": "Скачать",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Загрузка модели перевода: ${percent}%`,
 
   // Косметика и магазин.
   "skins.verifyToSpend":

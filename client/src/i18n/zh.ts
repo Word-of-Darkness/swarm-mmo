@@ -310,6 +310,10 @@ export const zh: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `译自${language}`,
   "chat.showOriginal": "显示原文",
   "chat.showTranslation": "显示译文",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `翻译${languages}需要浏览器下载一次语言模型。`,
+  "chat.translateNeedsDetector": "翻译需要浏览器下载一次语言模型。",
+  "chat.translateDownload": "下载",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `正在下载翻译模型：${percent}%`,
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "更新日志",
   "patchNotes.readAll": "查看全部更新日志",

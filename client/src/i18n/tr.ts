@@ -313,6 +313,10 @@ export const tr: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Çevrildiği dil: ${language}`,
   "chat.showOriginal": "Orijinali göster",
   "chat.showTranslation": "Çeviriyi göster",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Çeviri için (${languages}) tarayıcının bir kerelik indirme yapması gerekiyor.`,
+  "chat.translateNeedsDetector": "Çeviri için tarayıcının bir kerelik indirme yapması gerekiyor.",
+  "chat.translateDownload": "İndir",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Çeviri modeli indiriliyor: %${percent}`,
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "Yama Notları",
   "patchNotes.readAll": "Bütün yama notlarını gör",

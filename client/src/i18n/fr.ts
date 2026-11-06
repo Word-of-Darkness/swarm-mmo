@@ -310,6 +310,10 @@ export const fr: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Langue d’origine : ${language}`,
   "chat.showOriginal": "Voir l’original",
   "chat.showTranslation": "Voir la traduction",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Traduire depuis : ${languages} demande un téléchargement unique dans votre navigateur.`,
+  "chat.translateNeedsDetector": "La traduction demande un téléchargement unique dans votre navigateur.",
+  "chat.translateDownload": "Télécharger",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Téléchargement du modèle de traduction : ${percent} %`,
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "Notes de mise à jour",
   "patchNotes.readAll": "Voir toutes les notes de mise à jour",
