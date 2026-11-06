@@ -100,13 +100,18 @@ test.describe("Connection Resilience", () => {
     // watchdog used to cover the whole initial load at a fixed length, so a link that needed
     // 18s was cut off on every attempt and each retry restarted the download from scratch.
     // The deadline now doubles after a timeout, so the second attempt (30s) gets through.
+    //
+    // Loading takes two round trips in sequence (the identity-link subscription, then the
+    // main one, which is only sent once the first has applied), and the lag below delays
+    // each reply. So an attempt needs about 2 x LAG_MS: 20s, past the first 15s deadline and
+    // inside the second 30s one. An 18s lag needed 36s and timed out on the retry too.
     test.setTimeout(120_000);
     const fp = "test" + Array.from({ length: 28 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
     await page.addInitScript((value) => {
       (window as unknown as { __testFingerprint?: string }).__testFingerprint = value;
     }, fp);
 
-    const LAG_MS = 18_000;
+    const LAG_MS = 10_000;
     await page.routeWebSocket(/127\.0\.0\.1:3001/, (ws) => {
       const server = ws.connectToServer();
       let fromServer = 0;
@@ -128,7 +133,7 @@ test.describe("Connection Resilience", () => {
       { timeout: 30_000 },
     ).toBe("1");
 
-    // The retry has 30s, which the 18s lag fits inside: the connection goes live and the
+    // The retry has 30s, which the ~20s load fits inside: the connection goes live and the
     // record is cleared, so the next session starts at 15s again.
     await expect.poll(async () => (await readConnection(page)).active, { timeout: 60_000 }).toBe(true);
     await expect.poll(
