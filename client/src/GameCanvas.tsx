@@ -110,6 +110,7 @@ import {
   buildBodyData,
   attackerAssaultLevel,
   defenderDefenceLevel,
+  jumpToll,
   launchToll,
   effectiveStats,
   launchInputs,
@@ -557,9 +558,10 @@ interface AttackSource {
   lossPct: number;
   /** The source owner's Assault level, 0 unless the launch point is in their own sun. */
   assault: number;
-  /** The payload jumps through a Warp Gate first and loses WARP_GATE_LOSS_PCT of itself.
-   *  `floor` already accounts for it; `lossPct` and `travelMs` are the exit gate's. */
-  jumped: boolean;
+  /** The border toll a Warp Gate jump pays into the exit gate's galaxy, after it loses
+   *  WARP_GATE_LOSS_PCT of itself; null when the payload does not jump. `floor` already
+   *  accounts for both; `lossPct` and `travelMs` are the exit gate's. */
+  jumpTollPct: number | null;
 }
 
 /** Where the source sits, which only the drawing passes need. */
@@ -609,13 +611,13 @@ type PayloadSource = {
   floor: number;
   outOfRange: boolean;
   lossPct: number;
-  jumped?: boolean;
+  jumpTollPct?: number | null;
 };
 
 /** What one source's payload of `count` lands as at the target. */
 function arrivingFrom(s: PayloadSource, count: number): number {
-  return s.jumped
-    ? arrivingAfterJump(count, s.lossPct, s.unitCost)
+  return s.jumpTollPct != null
+    ? arrivingAfterJump(count, s.jumpTollPct, s.lossPct, s.unitCost)
     : Math.floor(applyCrossGalaxyLoss(count, s.lossPct) / s.unitCost);
 }
 
@@ -630,9 +632,9 @@ function arrivingFrom(s: PayloadSource, count: number): number {
  */
 function trimmedSend(s: PayloadSource, percent: number): number {
   const raw = percent >= 100 ? s.max : computeSendCount(s.max, percent, 1);
-  // A jump halves the payload before the border, so the trim would not line up with what
-  // converts; the server spends a jumped payload as asked, and so does this.
-  if (s.jumped) return raw;
+  // A jump halves the payload and pays its own toll before the border, so the trim would not
+  // line up with what converts; the server spends a jumped payload as asked, and so does this.
+  if (s.jumpTollPct != null) return raw;
   return lossFreePayload(raw, s.unitCost, s.lossPct) ?? raw;
 }
 
@@ -1351,7 +1353,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         let assault = 0;
         // A jump, through `via` or straight into the target gate.
         const gateJump = descriptor.sourceKind === "base" && descriptor.targetKind === "base";
-        const jumped = descriptor.sourceKind === "base" && (via != null || gateJump);
+        // Set below for a jumping base: the toll into the exit gate's galaxy.
+        let jumpTollPct: number | null = null;
         if (descriptor.sourceKind === "base") {
           const source = conn.db.base.baseId.find(id);
           if (!source) continue;
@@ -1363,6 +1366,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           sourceOwnerId = source.ownerId;
           velMult = velocityMultiplier(derived, { positionX: sourceX, positionY: sourceY, ownerId: sourceOwnerId });
           sourceGalaxyId = galaxyIdContaining(conn.db.galaxy.iter(), sourceX, sourceY);
+          // A jump crosses from the source gate's galaxy into the exit gate's and pays that
+          // border like any launch from the source gate would. Mirror of `jump_toll`.
+          const exit = via ?? (gateJump ? target : null);
+          if (exit) jumpTollPct = jumpToll(derived, [...conn.db.galaxy.iter()], source, exit);
         } else if (descriptor.sourceKind === "planet") {
           const source = conn.db.planet.planetId.find(id);
           if (!source) continue;
@@ -1416,7 +1423,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const [convNear, convLevel] =
           descriptor.targetKind === "base" ? BASE_SPEC_INPUTS : [near, conversion];
         const directFloor = payloadFloor(descriptor.key, convNear, convLevel, lossPct) ?? Infinity;
-        const floor = jumped ? jumpedFloor(directFloor) : directFloor;
+        const floor = jumpTollPct != null ? jumpedFloor(directFloor, jumpTollPct) : directFloor;
         const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);
         // Out in the void there is no centre to measure from, and the server flies the
         // swarm at rim speed, the fastest there is.
@@ -1431,7 +1438,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // capture requirement both need it, and the requirement needs it because the
           // defender keeps producing while the swarm is in the air.
           travelMs: baseTravelMs / velMult,
-          jumped,
+          jumpTollPct,
           unitCost: unitCostFor(descriptor.key, convNear, convLevel),
           floor,
           outOfRange: max < floor,
@@ -1479,10 +1486,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // the border toll and the tier conversion are the only things between an arriving
       // count and a payload, and `payloadToDeliver` inverts both.
       const priced = (arriving: number, reason: ExactSendReason): ExactSendQuote => {
-        let probes = s.outOfRange ? null : payloadToDeliver(arriving, s.unitCost, s.lossPct, s.jumped ? Infinity : s.max);
-        // A jump halves the payload first, so the source pays the inverse of that too.
-        if (probes != null && s.jumped) {
-          probes = beforeJump(probes);
+        let probes = s.outOfRange ? null : payloadToDeliver(arriving, s.unitCost, s.lossPct, s.jumpTollPct != null ? Infinity : s.max);
+        // A jump halves the payload and pays its own toll first, so the source pays the
+        // inverse of that too.
+        if (probes != null && s.jumpTollPct != null) {
+          probes = beforeJump(probes, s.jumpTollPct);
           if (probes != null && probes > s.max) probes = null;
         }
         // Out of reach, or the payload lands under the launch floor the server gates on.
@@ -1622,8 +1630,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       if (descriptor.sourceKind === "base" && descriptor.targetKind !== "base" && sourceIds.length === 1) {
         const src = conn.db.base.baseId.find(sourceIds[0]);
         if (src && isWarpGate(src.modules)) {
+          // A gate in a galaxy whose border is closed takes nothing in, so it is not offered.
+          const galaxies = [...conn.db.galaxy.iter()];
           const gates = friendlyGates(conn.db.base.iter(), getDerived().myGroup, serverNow())
-            .filter((g) => g.id !== src.baseId);
+            .filter((g) => g.id !== src.baseId && jumpToll(getDerived(), galaxies, src, g) < UNREACHABLE_LOSS_PCT);
           const via = viaChoice !== undefined
             ? viaChoice
             : defaultJumpGate({ id: src.baseId, x: src.positionX, y: src.positionY }, target, gates);
@@ -7458,6 +7468,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       {attackSlider?.jump && (
         <JumpSelector
           jump={attackSlider.jump}
+          tollPct={attackSlider.sources[0]?.jumpTollPct ?? null}
           x={attackSlider.screenX}
           y={attackSlider.screenY}
           gateName={(g) => bodyNameOf(conn, "base", g.id) ?? t("build.baseFallback")}

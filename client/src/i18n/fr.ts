@@ -924,6 +924,7 @@ export const fr: Catalog = {
   "jump.none": "Aucun, vol direct",
   "jump.gate": (_f: Fmt, gate: string, owner: string) => `${gate} (${owner})`,
   "jump.loss": (f: Fmt, pct: number) => `${f.n(pct)}% sont perdus pendant le saut`,
+  "jump.lossToll": (f: Fmt, pct: number, toll: number) => `${f.n(pct)}% sont perdus pendant le saut, puis ${f.n(toll)}% à la frontière`,
   "logs.group.bases": "Bases",
   "log.baseRaised": "Base érigée",
   "log.baseLost": "La base n\u2019a plus de super-sondes et s\u2019est endormie",

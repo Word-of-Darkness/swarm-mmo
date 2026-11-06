@@ -1034,6 +1034,7 @@ export const en = {
   "jump.none": "None, fly direct",
   "jump.gate": (_f: Fmt, gate: string, owner: string) => `${gate} (${owner})`,
   "jump.loss": (f: Fmt, pct: number) => `${f.n(pct)}% is lost on the jump`,
+  "jump.lossToll": (f: Fmt, pct: number, toll: number) => `${f.n(pct)}% is lost on the jump, then ${f.n(toll)}% at the border`,
   "logs.group.bases": "Bases",
   "log.baseRaised": "Base raised",
   "log.baseLost": "Base ran out of super-probes and went dormant",

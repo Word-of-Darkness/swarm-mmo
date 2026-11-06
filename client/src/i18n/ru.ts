@@ -1052,6 +1052,7 @@ export const ru: Catalog = {
   "jump.none": "Нет, лететь напрямую",
   "jump.gate": (_f: Fmt, gate: string, owner: string) => `${gate} (${owner})`,
   "jump.loss": (f: Fmt, pct: number) => `При прыжке теряется ${f.n(pct)}%`,
+  "jump.lossToll": (f: Fmt, pct: number, toll: number) => `При прыжке теряется ${f.n(pct)}%, затем ${f.n(toll)}% на границе`,
   "logs.group.bases": "Базы",
   "log.baseRaised": "База возведена",
   "log.baseLost": "База потеряла суперзонды и уснула",
