@@ -311,6 +311,10 @@ export const es: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Traducido del ${language}`,
   "chat.showOriginal": "Ver original",
   "chat.showTranslation": "Ver traducción",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Para traducir del ${languages}, tu navegador necesita una descarga única.`,
+  "chat.translateNeedsDetector": "Para traducir, tu navegador necesita una descarga única.",
+  "chat.translateDownload": "Descargar",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Descargando modelo de traducción: ${percent} %`,
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "Notas del parche",
   "patchNotes.readAll": "Ver todas las notas del parche",

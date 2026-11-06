@@ -804,6 +804,10 @@ export const en = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Translated from ${language}`,
   "chat.showOriginal": "Show original",
   "chat.showTranslation": "Show translation",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Translating from ${languages} needs a one-time download in your browser.`,
+  "chat.translateNeedsDetector": "Translating needs a one-time download in your browser.",
+  "chat.translateDownload": "Download",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Downloading translation model: ${percent}%`,
 
   // Cosmetics and the store.
   "skins.verifyToSpend":

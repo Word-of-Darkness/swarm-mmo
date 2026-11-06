@@ -732,6 +732,10 @@ export const de: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Übersetzt aus: ${language}`,
   "chat.showOriginal": "Original zeigen",
   "chat.showTranslation": "Übersetzung zeigen",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Für Übersetzungen aus ${languages} lädt dein Browser einmalig ein Sprachmodell herunter.`,
+  "chat.translateNeedsDetector": "Für Übersetzungen lädt dein Browser einmalig ein Sprachmodell herunter.",
+  "chat.translateDownload": "Herunterladen",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Sprachmodell wird geladen: ${percent} %`,
 
   // Skins und Laden.
   "skins.verifyToSpend":
