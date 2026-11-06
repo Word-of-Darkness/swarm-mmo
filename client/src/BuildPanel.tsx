@@ -34,6 +34,7 @@ import {
 import { buildMenuRows, slotBar, type BuildRow } from "./targeting";
 import { baseSuperprobesNow } from "./derivedData";
 import { serverNow } from "./serverClock";
+import { useDbChange } from "./useDbChange";
 
 /**
  * The Build panel for one of your own bases: the slot bar, then one row per module line with
@@ -56,6 +57,8 @@ export default function BuildPanel({
 }) {
   const t = useT();
   const [confirm, setConfirm] = useState<BuildRow | null>(null);
+  // Re-render on base table changes, so the panel follows a build as the row updates.
+  useDbChange([conn.db.base]);
   const base = conn.db.base.baseId.find(baseId);
   if (!base) return null;
 
