@@ -165,15 +165,6 @@ export function beforeJump(needed: number): number | null {
   return count;
 }
 
-/** Short initials of the built steps, for the map label ("Re Sh"). Empty for legacy. */
-export function fitInitials(modules: number, names: (stepId: string) => string): string {
-  const fit = decodeFit(modules);
-  if (fit === null) return "";
-  return BASE_LINES.filter((l) => fit[l] > 0)
-    .map((l) => names(LINE_STEPS[l][fit[l] - 1]).slice(0, 2))
-    .join(" ");
-}
-
 /** The i18n key of a step's name. */
 export function stepNameKey(stepId: string): Key {
   return `module.${stepId}` as Key;
