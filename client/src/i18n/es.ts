@@ -443,6 +443,8 @@ export const es: Catalog = {
   // ── Clan ───────────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "No estás en ningún clan.",
+  "clan.energyNote":
+    "La energía, la tecnología y el prestigio nunca se comparten y siguen en tu propia cuenta. En cuanto te unes, tus mejoras también se aplican dentro del radio del sol o la base de un aliado del clan.",
   "clan.verifyToJoin": "Verifica tu correo electrónico para fundar o unirte a un clan.",
   "clan.namePlaceholder": "Nombre del clan",
   "clan.usernamePlaceholder": "Nombre de usuario",
