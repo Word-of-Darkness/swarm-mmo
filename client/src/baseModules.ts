@@ -20,6 +20,7 @@ import {
   WARP_GATE_LOSS_PCT,
 } from "./balance.generated";
 import { baseEnergyPerTick, baseRadius } from "./constants";
+import { applyCrossGalaxyLoss } from "./gameLogic";
 import { superprobesOf } from "./units";
 import type { Key } from "./i18n/types";
 
@@ -149,19 +150,23 @@ export function isWarpGate(modules: number): boolean {
   return stepOf(modules, "launch") >= 2;
 }
 
-/** What survives a jump. Mirror of `after_jump`. */
-export function afterJump(count: number): number {
+/**
+ * What survives a jump: the jump loss, then the border toll `tollPct` into the exit gate's
+ * galaxy. Mirror of `after_jump`.
+ */
+export function afterJump(count: number, tollPct: number): number {
   const kept = 100 - Math.min(100, WARP_GATE_LOSS_PCT);
-  return Math.floor((count * kept) / 100);
+  return applyCrossGalaxyLoss(Math.floor((count * kept) / 100), tollPct);
 }
 
-/** The smallest count that leaves at least `needed` after a jump. */
-export function beforeJump(needed: number): number | null {
+/** The smallest count that leaves at least `needed` after a jump at `tollPct`, or null
+ *  when nothing survives at any count. Mirror of `before_jump`. */
+export function beforeJump(needed: number, tollPct: number): number | null {
   const kept = 100 - Math.min(100, WARP_GATE_LOSS_PCT);
-  if (kept === 0) return null;
-  let count = Math.ceil((needed * 100) / kept);
-  while (count > 0 && afterJump(count - 1) >= needed) count--;
-  while (afterJump(count) < needed) count++;
+  if (kept === 0 || tollPct >= 100) return null;
+  let count = Math.ceil((needed * 10_000) / (kept * (100 - tollPct)));
+  while (count > 0 && afterJump(count - 1, tollPct) >= needed) count--;
+  while (afterJump(count, tollPct) < needed) count++;
   return count;
 }
 

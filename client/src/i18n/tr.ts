@@ -918,6 +918,7 @@ export const tr: Catalog = {
   "jump.none": "Yok, doğrudan uç",
   "jump.gate": (_f: Fmt, gate: string, owner: string) => `${gate} (${owner})`,
   "jump.loss": (f: Fmt, pct: number) => `Sıçramada %${f.n(pct)} kaybolur`,
+  "jump.lossToll": (f: Fmt, pct: number, toll: number) => `Sıçramada %${f.n(pct)}, ardından sınırda %${f.n(toll)} kaybolur`,
   "logs.group.bases": "Üsler",
   "log.baseRaised": "Üs kuruldu",
   "log.baseLost": "Üs süper sondalarını kaybetti ve uykuya geçti",

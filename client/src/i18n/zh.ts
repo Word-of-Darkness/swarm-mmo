@@ -902,6 +902,7 @@ export const zh: Catalog = {
   "jump.none": "无，直接飞行",
   "jump.gate": (_f: Fmt, gate: string, owner: string) => `${gate} (${owner})`,
   "jump.loss": (f: Fmt, pct: number) => `跃迁时损失 ${f.n(pct)}%`,
+  "jump.lossToll": (f: Fmt, pct: number, toll: number) => `跃迁时损失 ${f.n(pct)}%，随后在边境再损失 ${f.n(toll)}%`,
   "logs.group.bases": "基地",
   "log.baseRaised": "基地已建立",
   "log.baseLost": "基地超级探针耗尽并进入休眠",
