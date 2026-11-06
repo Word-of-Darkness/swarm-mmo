@@ -445,6 +445,8 @@ export const tr: Catalog = {
   // ── Klan ───────────────────────────────────────────────────────────────────────
   "panel.clan": "Klan",
   "clan.notInAClan": "Hiçbir klanda değilsin.",
+  "clan.energyNote":
+    "Enerji, teknoloji ve prestij asla paylaşılmaz ve kendi hesabında kalır. Katıldığın andan itibaren yükseltmelerin bir klan dostunun güneşinin veya üssünün yarıçapı içinde de işe yarar.",
   "clan.verifyToJoin": "Klan kurmak veya bir klana katılmak için e-postanı doğrula.",
   "clan.namePlaceholder": "Klan adı",
   "clan.usernamePlaceholder": "Kullanıcı adı",
