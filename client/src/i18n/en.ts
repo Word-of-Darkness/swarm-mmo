@@ -443,6 +443,8 @@ export const en = {
   // ── Clan panel ─────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "You are not in a clan.",
+  "clan.energyNote":
+    "Energy, tech and prestige are never shared and stay on your own account. Once you join, your upgrades also apply within the radius of a clan ally's sun or base.",
   "clan.verifyToJoin": "Verify your email to found or join a clan.",
   "clan.namePlaceholder": "Clan name",
   "clan.usernamePlaceholder": "Username",
@@ -804,6 +806,10 @@ export const en = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Translated from ${language}`,
   "chat.showOriginal": "Show original",
   "chat.showTranslation": "Show translation",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Translating from ${languages} needs a one-time download in your browser.`,
+  "chat.translateNeedsDetector": "Translating needs a one-time download in your browser.",
+  "chat.translateDownload": "Download",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Downloading translation model: ${percent}%`,
 
   // Cosmetics and the store.
   "skins.verifyToSpend":

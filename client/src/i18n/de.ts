@@ -415,6 +415,8 @@ export const de: Catalog = {
   // ── Clan-Panel ─────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "Du bist in keinem Clan.",
+  "clan.energyNote":
+    "Energie, Technik und Prestige werden nie geteilt und bleiben auf deinem eigenen Konto. Sobald du beitrittst, wirken deine Upgrades auch im Radius der Sonne oder Basis eines Clan-Verbündeten.",
   "clan.verifyToJoin": "Bestätige deine E-Mail-Adresse, um einen Clan zu gründen oder ihm beizutreten.",
   "clan.namePlaceholder": "Clanname",
   "clan.usernamePlaceholder": "Benutzername",
@@ -732,6 +734,10 @@ export const de: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Übersetzt aus: ${language}`,
   "chat.showOriginal": "Original zeigen",
   "chat.showTranslation": "Übersetzung zeigen",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Für Übersetzungen aus ${languages} lädt dein Browser einmalig ein Sprachmodell herunter.`,
+  "chat.translateNeedsDetector": "Für Übersetzungen lädt dein Browser einmalig ein Sprachmodell herunter.",
+  "chat.translateDownload": "Herunterladen",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Sprachmodell wird geladen: ${percent} %`,
 
   // Skins und Laden.
   "skins.verifyToSpend":

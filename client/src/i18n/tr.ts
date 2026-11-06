@@ -313,6 +313,10 @@ export const tr: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Çevrildiği dil: ${language}`,
   "chat.showOriginal": "Orijinali göster",
   "chat.showTranslation": "Çeviriyi göster",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Çeviri için (${languages}) tarayıcının bir kerelik indirme yapması gerekiyor.`,
+  "chat.translateNeedsDetector": "Çeviri için tarayıcının bir kerelik indirme yapması gerekiyor.",
+  "chat.translateDownload": "İndir",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Çeviri modeli indiriliyor: %${percent}`,
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "Yama Notları",
   "patchNotes.readAll": "Bütün yama notlarını gör",
@@ -445,6 +449,8 @@ export const tr: Catalog = {
   // ── Klan ───────────────────────────────────────────────────────────────────────
   "panel.clan": "Klan",
   "clan.notInAClan": "Hiçbir klanda değilsin.",
+  "clan.energyNote":
+    "Enerji, teknoloji ve prestij asla paylaşılmaz ve kendi hesabında kalır. Katıldığın andan itibaren yükseltmelerin bir klan dostunun güneşinin veya üssünün yarıçapı içinde de işe yarar.",
   "clan.verifyToJoin": "Klan kurmak veya bir klana katılmak için e-postanı doğrula.",
   "clan.namePlaceholder": "Klan adı",
   "clan.usernamePlaceholder": "Kullanıcı adı",

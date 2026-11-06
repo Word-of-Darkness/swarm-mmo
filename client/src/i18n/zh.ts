@@ -310,6 +310,10 @@ export const zh: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `译自${language}`,
   "chat.showOriginal": "显示原文",
   "chat.showTranslation": "显示译文",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `翻译${languages}需要浏览器下载一次语言模型。`,
+  "chat.translateNeedsDetector": "翻译需要浏览器下载一次语言模型。",
+  "chat.translateDownload": "下载",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `正在下载翻译模型：${percent}%`,
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "更新日志",
   "patchNotes.readAll": "查看全部更新日志",
@@ -438,6 +442,8 @@ export const zh: Catalog = {
   // ── 战团 ───────────────────────────────────────────────────────────────────────
   "panel.clan": "战团",
   "clan.notInAClan": "你还没有加入任何战团。",
+  "clan.energyNote":
+    "能量、科技和声望从不共享，始终属于你自己的账号。加入后，你的升级在战团盟友的恒星或基地半径内也会立即生效。",
   "clan.verifyToJoin": "验证邮箱后才能创建或加入战团。",
   "clan.namePlaceholder": "战团名称",
   "clan.usernamePlaceholder": "用户名",

@@ -310,6 +310,10 @@ export const fr: Catalog = {
   "chat.translatedFrom": (_f: Fmt, language: string) => `Langue d’origine : ${language}`,
   "chat.showOriginal": "Voir l’original",
   "chat.showTranslation": "Voir la traduction",
+  "chat.translateNeedsDownload": (_f: Fmt, languages: string) => `Traduire depuis : ${languages} demande un téléchargement unique dans votre navigateur.`,
+  "chat.translateNeedsDetector": "La traduction demande un téléchargement unique dans votre navigateur.",
+  "chat.translateDownload": "Télécharger",
+  "chat.translateDownloading": (_f: Fmt, percent: number) => `Téléchargement du modèle de traduction : ${percent} %`,
   // ── Patch notes ─────────────────────────────────────────────────────────────
   "patchNotes.heading": "Notes de mise à jour",
   "patchNotes.readAll": "Voir toutes les notes de mise à jour",
@@ -442,6 +446,8 @@ export const fr: Catalog = {
   // ── Clan ────────────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "Vous n'êtes dans aucun clan.",
+  "clan.energyNote":
+    "L'énergie, la technologie et le prestige ne sont jamais partagés et restent sur votre propre compte. Dès que vous rejoignez un clan, vos améliorations s'appliquent aussi dans le rayon du soleil ou de la base d'un allié du clan.",
   "clan.verifyToJoin": "Vérifiez votre e-mail pour fonder ou rejoindre un clan.",
   "clan.namePlaceholder": "Nom du clan",
   "clan.usernamePlaceholder": "Nom d'utilisateur",
