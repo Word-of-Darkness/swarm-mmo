@@ -415,6 +415,8 @@ export const de: Catalog = {
   // ── Clan-Panel ─────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "Du bist in keinem Clan.",
+  "clan.energyNote":
+    "Energie, Technik und Prestige werden nie geteilt und bleiben auf deinem eigenen Konto. Sobald du beitrittst, wirken deine Upgrades auch im Radius der Sonne oder Basis eines Clan-Verbündeten.",
   "clan.verifyToJoin": "Bestätige deine E-Mail-Adresse, um einen Clan zu gründen oder ihm beizutreten.",
   "clan.namePlaceholder": "Clanname",
   "clan.usernamePlaceholder": "Benutzername",
