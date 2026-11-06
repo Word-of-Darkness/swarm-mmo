@@ -535,6 +535,8 @@ export const en = {
   "radial.cancel": "Cancel",
   "radial.upgrade": "Upgrade",
   "radial.build": "Build",
+  "radial.mark": "Mark",
+  "radial.owner": "Owner",
   "radial.abandon": "Abandon",
   "radial.auto": "Auto",
   "radial.select": "Select",
@@ -1006,6 +1008,21 @@ export const en = {
   "build.legacyNote": (f: Fmt, energy: number, radius: number) =>
     `This base runs on the old rules: ${f.n(energy)} energy per minute, radius ${f.n(radius)}. Building the first module switches it to modules with all slots empty.`,
 
+  // ── Clan markers ───────────────────────────────────────────────────────────────
+  "marker.title": "Clan marker",
+  "marker.attack": "Attack",
+  "marker.defend": "Defend",
+  "marker.supply": "Supply",
+  "marker.clear": "Clear",
+  "log.title.clan_marker": "Clan Marker",
+  "log.clanMarker.attack": (_f: Fmt, name: string) => `${name} marked a body to attack`,
+  "log.clanMarker.defend": (_f: Fmt, name: string) => `${name} marked a body to defend`,
+  "log.clanMarker.supply": (_f: Fmt, name: string) => `${name} marked a body to supply`,
+  "clan.markers": "Markers",
+  "clan.markersEmpty": "No markers up.",
+  "clan.markerRow": (f: Fmt, kind: string, body: string, name: string, minutes: number) =>
+    `${kind}: ${body}, set by ${name}, ${f.n(minutes)} min left`,
+
   // ── Warp Gate jumps in the send dial ───────────────────────────────────────────
   "jump.label": "Jump via",
   "jump.none": "None, fly direct",
@@ -1153,6 +1170,7 @@ export const en = {
   "fail.abandon": "Abandon refused.",
   "fail.build": "Build refused.",
   "fail.jump": "Jump refused.",
+  "fail.marker": "Marker refused.",
   "fail.collapse": "Collapse refused. Nothing was destroyed.",
   "fail.give": "Handover refused. Nothing changed hands.",
   "fail.rent": "Command Center purchase refused. No credits were spent.",

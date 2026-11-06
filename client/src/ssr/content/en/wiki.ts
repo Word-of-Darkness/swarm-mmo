@@ -333,7 +333,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     body: `
 <p>Start a clan from the clan panel, or accept an invite from another player. Founding or joining a clan needs a verified email; a guest account cannot. Clan members count as <b>allies</b>, so swarms sent to their planets reinforce them rather than attack. The clan leader handles invites and can kick members. Leaving a clan, kicking a member and disbanding one all ask for confirmation first; disbanding also needs the <b>I understand this cannot be undone</b> box ticked.</p>
 <p>Collapsing a galaxy's <a href="/wiki/black-holes">black hole</a> requires holding <b>every sun</b> in it, and suns held by your clanmates count toward that. A clan takes a galaxy much faster than a solo player, and a contested galaxy is hard to take any other way.</p>
-<p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes to every member who holds a sun in that galaxy, and to the member who owned the black hole. A member who holds nothing there gains nothing, so it is worth each member taking a sun of their own rather than letting one of them hold all of them.</p>`,
+<p>The <a href="/wiki/prestige">prestige</a> level a collapse grants goes to every member who holds a sun in that galaxy, and to the member who owned the black hole. A member who holds nothing there gains nothing, so it is worth each member taking a sun of their own rather than letting one of them hold all of them.</p>
+<p>A clan member can put a <b>marker</b> on any planet, sun, base or black hole, their own or not: Attack, Defend or Supply. It shows as a coloured flag with its label on that body for every member of the clan, at every zoom, and stays up for ${b.clanMarkerMinutes} minutes. A body carries one marker per clan, and a new one replaces it. Each member can have ${b.clanMarkerMax} up at once; replacing your own does not count. You clear your own markers, and the clan leader can clear any of them. The other members get a log entry and a notification when one goes up, and the clan panel lists the active markers. Players outside the clan see nothing.</p>
+<p>A planet's relay automation can target any base, a clan ally's included.</p>`,
     related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
   },
   {
@@ -440,6 +442,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Send dial: Home / End</td><td>Move the aim to 0% or 100%</td></tr>
 <tr><td>Click own planet</td><td>Planet menu (upgrade / auto / emote / rename / select), or the group send target with a selection live</td></tr>
 <tr><td>Click own base</td><td>Base menu (build / upgrade / emote / rename / select / abandon)</td></tr>
+<tr><td>Click a body that is not yours, as a clan member</td><td>Small ring with <b>Mark</b> and <b>Owner</b>. Owner opens the owner's player card</td></tr>
+<tr><td>Mark (in a body's ring)</td><td>Opens the marker picker: <b>Attack</b>, <b>Defend</b> or <b>Supply</b>, and <b>Clear</b> where a marker of yours is up (the clan leader's Clear works on any of the clan's)</td></tr>
 <tr><td>Select in menu</td><td>Add planet, sun or black hole to selection</td></tr>
 <tr><td>Lines button</td><td>Cycles Lines (all), Swarms (automation lines hidden) and Hidden (no lines at all)</td></tr>
 <tr><td>Box button, or B</td><td>Box-select mode: drag empty space to select. B toggles it on and off; the button cycles off, replace, add</td></tr>
@@ -469,7 +473,7 @@ the ring only aims it; press <b>Send</b>, in the gap under the ring, to launch i
 <table>
 <thead><tr><th>Gesture</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>Tap a body</td><td>Your own: its menu. Anyone else's: the owner's player card</td></tr>
+<tr><td>Tap a body</td><td>Your own: its menu. Anyone else's: the owner's player card, or for a clan member a ring with <b>Mark</b> and <b>Owner</b></td></tr>
 <tr><td>Tap one of your own bodies, with a selection of the same kind live</td><td>Adds it to the selection, or removes it if it is already in (what Ctrl-click does on a mouse)</td></tr>
 <tr><td>Tap anything else, with a selection live</td><td>Sends the selection there</td></tr>
 <tr><td>Tap your own planet or sun, zoomed too far out to launch from it</td><td>Zooms in on it so you can launch (a mouse click does the same)</td></tr>

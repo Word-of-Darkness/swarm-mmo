@@ -600,6 +600,8 @@ export const tr: Catalog = {
   "radial.cancel": "Vazgeç",
   "radial.upgrade": "Yükselt",
   "radial.build": "İnşa et",
+  "radial.mark": "İşaretle",
+  "radial.owner": "Sahip",
   "radial.abandon": "Terk et",
   "radial.auto": "Oto",
   "radial.select": "Seç",
@@ -896,6 +898,21 @@ export const tr: Catalog = {
   "build.legacyNote": (f: Fmt, energy: number, radius: number) =>
     `Bu üs eski kurallara göre çalışıyor: dakikada ${f.n(energy)} enerji, yarıçap ${f.n(radius)}. İlk modülü inşa etmek onu modüllere geçirir ve tüm yuvalar boş olur.`,
 
+  // Clan markers
+  "marker.title": "Klan işareti",
+  "marker.attack": "Saldırı",
+  "marker.defend": "Savunma",
+  "marker.supply": "İkmal",
+  "marker.clear": "Temizle",
+  "log.title.clan_marker": "Klan işareti",
+  "log.clanMarker.attack": (_f: Fmt, name: string) => `${name} saldırı için bir gök cismi işaretledi`,
+  "log.clanMarker.defend": (_f: Fmt, name: string) => `${name} savunma için bir gök cismi işaretledi`,
+  "log.clanMarker.supply": (_f: Fmt, name: string) => `${name} ikmal için bir gök cismi işaretledi`,
+  "clan.markers": "İşaretler",
+  "clan.markersEmpty": "İşaret yok.",
+  "clan.markerRow": (f: Fmt, kind: string, body: string, name: string, minutes: number) =>
+    `${kind}: ${body}, ${name} koydu, ${f.n(minutes)} dk kaldı`,
+
   // Warp Gate jumps in the send dial
   "jump.label": "Şu kapıdan sıçra",
   "jump.none": "Yok, doğrudan uç",
@@ -1032,6 +1049,7 @@ export const tr: Catalog = {
   "fail.abandon": "Terk etme reddedildi.",
   "fail.build": "İnşa reddedildi.",
   "fail.jump": "Sıçrama reddedildi.",
+  "fail.marker": "İşaret reddedildi.",
   "fail.collapse": "Çöküş reddedildi. Hiçbir şey yok edilmedi.",
   "fail.give": "Devir reddedildi. Hiçbir şey el değiştirmedi.",
   "fail.rent": "Komuta Merkezi satın alımı reddedildi. Kredi harcanmadı.",

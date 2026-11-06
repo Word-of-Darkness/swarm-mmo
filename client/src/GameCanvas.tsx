@@ -20,7 +20,7 @@ import {
 } from "./db";
 import { AttackRadialMenu, BaseRadialMenu, EmoteRadialMenu, PlanetRadialMenu, SunRadialMenu } from "./PlanetMenus";
 import { emoteAlpha, emoteGlyph, emoteTarget, targetBody } from "./emotes";
-import type { EmoteTarget } from "./generated/types";
+import type { EmoteTarget, NamedBody } from "./generated/types";
 import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCaptureAt, arrivingToCaptureBase } from "./combat";
 import { SWARM_SPEED_RIM } from "./balance.generated";
@@ -131,10 +131,12 @@ import { serverNow, sampleFromEvent } from "./serverClock";
 import ConfirmDialog from "./ConfirmDialog";
 import BuildPanel from "./BuildPanel";
 import JumpSelector from "./JumpSelector";
+import { ForeignBodyRadialMenu, MarkerRadialMenu } from "./MarkerMenus";
+import { MARKER_COLOURS, markerKindOf, markerLabelKey } from "./clanMarkers";
 import { baseDefencePct, baseReach, beforeJump, fitInitials, hasShipyard, isWarpGate, stepNameKey } from "./baseModules";
 import GiveBodyDialog from "./GiveBodyDialog";
 import RenameBodyDialog from "./RenameBodyDialog";
-import { bodyNameOf, bodyOfNamed } from "./bodyNames";
+import { bodyNameOf, bodyOfNamed, namedBody } from "./bodyNames";
 import { canGive, giftKind } from "./gifting";
 import { BlackHoleRadialMenu } from "./PlanetMenus";
 import {
@@ -165,7 +167,7 @@ import { attackDescriptorFor, autoUpgradeToggle, dropVerdict, groupPreviewAnchor
 import { haptic } from "./haptics";
 import { safeAreaInsets } from "./safeArea";
 import { useActionLockout } from "./useActionLockout";
-import { getAllianceHexes } from "./dbHelpers";
+import { getMyClan, getAllianceHexes } from "./dbHelpers";
 import {
   IMPACT_SPARKS,
   addImpact,
@@ -301,6 +303,9 @@ const PLANET_LEVEL_DY = PROBE_PX(PLANET_RADIUS) / 2 + LEVEL_PX(PLANET_RADIUS) / 
 /** The module initials under a base's level: smaller than the level, one line below it. */
 const BASE_MODULE_FONT = `${Math.round(LEVEL_PX(PLANET_RADIUS) * 0.8)}px ${FONT_FAMILY}`;
 const BASE_MODULE_DY = LEVEL_PX(PLANET_RADIUS);
+/** Screen offsets of a clan marker's flag from its body's centre. */
+const MARKER_FLAG_DX = 10;
+const MARKER_FLAG_RISE = 34;
 const SUN_PROBE_FONT = PROBE_FONT(SUN_BODY_RADIUS_PX);
 // A black hole carries the same second, smaller line while its galaxy is still in its
 // grace period: days remaining, under the megaprobe count, sized and offset the same way
@@ -870,6 +875,16 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // The base whose Build panel is open, if any. Kept open across builds; it re-reads the
   // row from the subscription on every render.
   const [buildPanelBaseId, setBuildPanelBaseId] = useState<bigint | null>(null);
+  // The clan marker picker on one body, and the small ring a clan member gets on a body that
+  // is not theirs (Mark, Owner). Both clan members only.
+  const [markerPopup, setMarkerPopup] = useState<{ body: NamedBody; screenX: number; screenY: number } | null>(null);
+  const [foreignPopup, setForeignPopup] = useState<{
+    kind: BodyKind;
+    id: bigint;
+    ownerHex: string | null;
+    screenX: number;
+    screenY: number;
+  } | null>(null);
   // Guard for the handlers below that follow a reducer call with a toast asserting it
   // worked: without a socket that toast would be a lie, since the SDK queues the call on
   // a connection that is about to be discarded rather than rejecting it (see the
@@ -1030,8 +1045,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     menuOpenRef.current =
       planetPopup !== null || sunPopup !== null || basePopup !== null || blackHolePopup !== null ||
       emotePopup !== null || attackSlider !== null || confirmCollapse !== null ||
-      givePicker !== null || confirmGive !== null || renaming !== null;
-  }, [planetPopup, sunPopup, basePopup, blackHolePopup, emotePopup, attackSlider, confirmCollapse, givePicker, confirmGive, renaming]);
+      givePicker !== null || confirmGive !== null || renaming !== null ||
+      markerPopup !== null || foreignPopup !== null;
+  }, [planetPopup, sunPopup, basePopup, blackHolePopup, emotePopup, attackSlider, confirmCollapse, givePicker, confirmGive, renaming, markerPopup, foreignPopup]);
 
   // While a black-hole menu is open, subscribe to every sun in that galaxy. The
   // collapse gate counts galaxy-wide sun control, but the viewport chunk subscription
@@ -5321,6 +5337,50 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       }
       (window as unknown as { __hoverName?: string }).__hoverName = hoverName;
 
+      // ---- clan markers ------------------------------------------------------------
+      // A coloured flag with its label above the marked body, in screen space so it keeps
+      // one size at every zoom, the galaxy view included: a marker is a call to the clan,
+      // and it has to be findable from anywhere. The row carries the body's position, so a
+      // marked planet this client has not streamed in still gets its flag.
+      const seenMarkers: { body: string; kind: number }[] = [];
+      {
+        ctx.save();
+        ctx.font = `700 ${NAME_LABEL_PX}px ${FONT_FAMILY}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        for (const m of conn.db.clan_marker.iter()) {
+          const { kind: bodyKind, id } = bodyOfNamed(m.body);
+          seenMarkers.push({ body: `${bodyKind}:${id}`, kind: m.kind });
+          const [mx, my] = worldToScreen(m.positionX * GRID_UNIT, m.positionY * GRID_UNIT);
+          if (mx < -80 || mx > lw + 80 || my < -80 || my > lh + 80) continue;
+          const markerKind = markerKindOf(m.kind);
+          const colour = MARKER_COLOURS[markerKind];
+          const poleX = mx + MARKER_FLAG_DX;
+          const top = my - MARKER_FLAG_RISE;
+          ctx.strokeStyle = colour;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(poleX, my - 4);
+          ctx.lineTo(poleX, top);
+          ctx.stroke();
+          ctx.fillStyle = colour;
+          ctx.beginPath();
+          ctx.moveTo(poleX, top);
+          ctx.lineTo(poleX + 12, top + 5);
+          ctx.lineTo(poleX, top + 10);
+          ctx.closePath();
+          ctx.fill();
+          const label = tRef.current(markerLabelKey(markerKind));
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+          ctx.strokeText(label, poleX + 15, top + 5);
+          ctx.fillText(label, poleX + 15, top + 5);
+        }
+        ctx.restore();
+      }
+      (window as unknown as { __clanMarkers?: typeof seenMarkers }).__clanMarkers = seenMarkers;
+
       // ---- emotes ------------------------------------------------------------------
       // In screen space, so a glyph keeps one size at every zoom, and under the pointer
       // text. Not drawn in the galaxy view, which draws no bodies to put them on. A body
@@ -5814,6 +5874,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           if (sendSelectionAt("base", drag.sourceBaseId)) return;
           if (base && hexOfOrNull(base.ownerId) === myIdentity) {
             setBasePopup({ baseId: drag.sourceBaseId, screenX: e.clientX, screenY: e.clientY });
+          } else if (base && openForeignRing("base", drag.sourceBaseId, base.ownerId, e.clientX, e.clientY)) {
+            return;
           } else if (base?.ownerId && onPlayerSelect) {
             onPlayerSelect(hexOf(base.ownerId));
           }
@@ -5844,6 +5906,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // launch source): bring it to launching zoom rather than opening your own card.
           if (own && sun) {
             zoomToLaunch(sun.positionX * GRID_UNIT, sun.positionY * GRID_UNIT);
+          } else if (sun && openForeignRing("sun", drag.sourceSunId, sun.ownerId, e.clientX, e.clientY)) {
+            return;
           } else if (sun?.ownerId && onPlayerSelect) {
             onPlayerSelect(hexOf(sun.ownerId));
           }
@@ -5865,6 +5929,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // Only a zoomed-out tap reaches here with a planet of your own, as for suns above.
           if (own && planet) {
             zoomToLaunch(planet.positionX * GRID_UNIT, planet.positionY * GRID_UNIT);
+          } else if (planet && openForeignRing("planet", drag.sourcePlanetId, planet.ownerId, e.clientX, e.clientY)) {
+            return;
           } else if (planet?.ownerId && onPlayerSelect) {
             onPlayerSelect(hexOf(planet.ownerId));
           }
@@ -6778,6 +6844,29 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setEmotePopup({ target: emoteTarget(kind, id), screenX, screenY });
   };
 
+  // Swap a body's ring for the clan marker picker at the same spot. Comets cannot be marked:
+  // they expire within the hour anyway.
+  const openMarkerRing = (kind: BodyKind, id: bigint, screenX: number, screenY: number) => {
+    const body = namedBody(kind, id);
+    if (!body) return;
+    setPlanetPopup(null);
+    setSunPopup(null);
+    setBlackHolePopup(null);
+    setBasePopup(null);
+    setForeignPopup(null);
+    setMarkerPopup({ body, screenX, screenY });
+  };
+  // Whether the caller can mark bodies at all.
+  const inClan = getMyClan(conn, myIdentity) !== null;
+
+  // A click on a body that is not yours: a clan member gets a small ring (Mark, Owner);
+  // anyone else falls through to the owner's card as before. False when nothing opened.
+  function openForeignRing(kind: BodyKind, id: bigint, ownerId: Identity | undefined | null, sx: number, sy: number): boolean {
+    if (getMyClan(conn, myIdentity) === null || namedBody(kind, id) === null) return false;
+    setForeignPopup({ kind, id, ownerHex: hexOfOrNull(ownerId), screenX: sx, screenY: sy });
+    return true;
+  }
+
   const openRename = (kind: BodyKind, id: bigint) => {
     setPlanetPopup(null);
     setSunPopup(null);
@@ -7314,6 +7403,40 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }}
         />
       )}
+      {markerPopup && (
+        <MarkerRadialMenu
+          conn={conn}
+          body={markerPopup.body}
+          screenX={markerPopup.screenX}
+          screenY={markerPopup.screenY}
+          myIdentity={myIdentity}
+          onPick={(kind) => {
+            if (!requireConnection()) return;
+            void reportOutcome(conn.reducers.setClanMarker({ body: markerPopup.body, kind }), { fail: t("fail.marker") });
+            setMarkerPopup(null);
+          }}
+          onClear={() => {
+            if (!requireConnection()) return;
+            void reportOutcome(conn.reducers.clearClanMarker({ body: markerPopup.body }), { fail: t("fail.marker") });
+            setMarkerPopup(null);
+          }}
+          onClose={() => setMarkerPopup(null)}
+        />
+      )}
+      {foreignPopup && (
+        <ForeignBodyRadialMenu
+          screenX={foreignPopup.screenX}
+          screenY={foreignPopup.screenY}
+          centerLabel={bodyNameOf(conn, foreignPopup.kind, foreignPopup.id)}
+          onMark={() => openMarkerRing(foreignPopup.kind, foreignPopup.id, foreignPopup.screenX, foreignPopup.screenY)}
+          onOwner={
+            foreignPopup.ownerHex && onPlayerSelect
+              ? () => { onPlayerSelect(foreignPopup.ownerHex!); setForeignPopup(null); }
+              : undefined
+          }
+          onClose={() => setForeignPopup(null)}
+        />
+      )}
       {planetPopup && (
         <PlanetRadialMenu
           conn={conn}
@@ -7327,6 +7450,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onAutoUpgrade={handleAutoUpgrade}
           onSelect={handlePlanetSelectToggle}
           onEmote={() => openEmoteRing("planet", planetPopup.planetId, planetPopup.screenX, planetPopup.screenY)}
+          onMark={inClan ? () => openMarkerRing("planet", planetPopup.planetId, planetPopup.screenX, planetPopup.screenY) : undefined}
           onRename={() => openRename("planet", planetPopup.planetId)}
           onReinforce={
             // eslint-disable-next-line react-hooks/refs
@@ -7352,6 +7476,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onGive={(ids) => handleGive("sun", ids)}
           onSelect={handleSunSelectToggle}
           onEmote={() => openEmoteRing("sun", sunPopup.sunId, sunPopup.screenX, sunPopup.screenY)}
+          onMark={inClan ? () => openMarkerRing("sun", sunPopup.sunId, sunPopup.screenX, sunPopup.screenY) : undefined}
           onRename={() => openRename("sun", sunPopup.sunId)}
           onReinforce={
             // eslint-disable-next-line react-hooks/refs
@@ -7388,6 +7513,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           }}
           onSelect={handleBaseSelectToggle}
           onEmote={() => openEmoteRing("base", basePopup.baseId, basePopup.screenX, basePopup.screenY)}
+          onMark={inClan ? () => openMarkerRing("base", basePopup.baseId, basePopup.screenX, basePopup.screenY) : undefined}
           onRename={() => openRename("base", basePopup.baseId)}
           // See note above PlanetRadialMenu: selection lives in a ref read by the canvas
           // loop.
@@ -7407,6 +7533,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           onGive={(ids) => handleGive("blackhole", ids)}
           onSelect={handleBlackHoleSelectToggle}
           onEmote={() => openEmoteRing("blackhole", blackHolePopup.galaxyId, blackHolePopup.screenX, blackHolePopup.screenY)}
+          onMark={inClan ? () => openMarkerRing("blackhole", blackHolePopup.galaxyId, blackHolePopup.screenX, blackHolePopup.screenY) : undefined}
           onRename={() => openRename("blackhole", blackHolePopup.galaxyId)}
           selectedBlackHoleIds={selectedBlackHoleIds}
         />

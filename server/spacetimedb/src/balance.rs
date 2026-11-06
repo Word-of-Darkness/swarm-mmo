@@ -298,6 +298,11 @@ pub const MAX_USERNAME_LENGTH: usize = 24;
 pub const MAX_BODY_NAME_LENGTH: usize = 24;
 pub const MAX_CLAN_MEMBERS: usize = 10;
 pub const EMOTE_LIFETIME_MINUTES: u64 = 5;
+/// How long a clan marker (Attack, Defend, Supply) stays on a body before it expires.
+pub const CLAN_MARKER_LIFETIME_MINUTES: u64 = 60;
+/// Clan markers one player may have up at once. Replacing their own marker on a body does not
+/// count.
+pub const CLAN_MARKER_MAX_ACTIVE_PER_PLAYER: u32 = 5;
 /// Emotes one player may have showing at once. Replacing the emote on a body that already
 /// carries one does not count. Bounds the emote table, which every client subscribes to in
 /// full.
@@ -513,3 +518,4 @@ pub const LOG_TYPE_BASE_RAISED: &str = "base_raised";
 pub const LOG_TYPE_BASE_LOST: &str = "base_lost";
 pub const LOG_TYPE_BASE_EXPIRED: &str = "base_expired";
 pub const LOG_TYPE_BASE_MODULE: &str = "base_module";
+pub const LOG_TYPE_CLAN_MARKER: &str = "clan_marker";

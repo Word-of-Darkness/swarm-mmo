@@ -598,6 +598,8 @@ export const es: Catalog = {
   "radial.cancel": "Cancelar",
   "radial.upgrade": "Mejorar",
   "radial.build": "Construir",
+  "radial.mark": "Marcar",
+  "radial.owner": "Propietario",
   "radial.abandon": "Abandonar",
   "radial.auto": "Auto",
   "radial.select": "Elegir",
@@ -896,6 +898,21 @@ export const es: Catalog = {
   "build.legacyNote": (f: Fmt, energy: number, radius: number) =>
     `Esta base funciona con las reglas antiguas: ${f.n(energy)} de energía por minuto, radio ${f.n(radius)}. Al construir el primer módulo pasa a módulos con todas las ranuras vacías.`,
 
+  // Clan markers
+  "marker.title": "Marcador del clan",
+  "marker.attack": "Ataque",
+  "marker.defend": "Defensa",
+  "marker.supply": "Suministro",
+  "marker.clear": "Borrar",
+  "log.title.clan_marker": "Marcador del clan",
+  "log.clanMarker.attack": (_f: Fmt, name: string) => `${name} marcó un cuerpo para atacar`,
+  "log.clanMarker.defend": (_f: Fmt, name: string) => `${name} marcó un cuerpo para defender`,
+  "log.clanMarker.supply": (_f: Fmt, name: string) => `${name} marcó un cuerpo para abastecer`,
+  "clan.markers": "Marcadores",
+  "clan.markersEmpty": "No hay marcadores.",
+  "clan.markerRow": (f: Fmt, kind: string, body: string, name: string, minutes: number) =>
+    `${kind}: ${body}, puesto por ${name}, quedan ${f.n(minutes)} min`,
+
   // Warp Gate jumps in the send dial
   "jump.label": "Saltar por",
   "jump.none": "Ninguna, vuelo directo",
@@ -1032,6 +1049,7 @@ export const es: Catalog = {
   "fail.abandon": "Abandono rechazado.",
   "fail.build": "Construcción rechazada.",
   "fail.jump": "Salto rechazado.",
+  "fail.marker": "Marcador rechazado.",
   "fail.collapse": "Colapso rechazado. No se destruyó nada.",
   "fail.give": "Entrega rechazada. Nada cambió de manos.",
   "fail.rent": "Compra del Centro de mando rechazada. No se gastaron créditos.",

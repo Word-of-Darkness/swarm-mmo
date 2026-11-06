@@ -335,7 +335,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <p>Klan panelinden bir klan kur ya da başka bir oyuncunun davetini kabul et. Klan kurmak ya da bir klana katılmak doğrulanmış bir e-posta gerektirir; misafir hesabı yetmez. Klan üyeleri <b>müttefik</b> sayılır, yani gezegenlerine yollanan sürüler saldırmak yerine takviye eder. Davetleri klan lideri yönetir ve üyeleri atabilir. Bir klandan ayrılmak, bir üyeyi atmak ve klanı feshetmek artık önce onay ister; feshetmek ayrıca <b>Bunun geri alınamayacağını anlıyorum</b> kutusunun işaretlenmesini de gerektirir.</p>
 <p>Bir galaksinin <a href="/tr/wiki/black-holes">kara deliğini</a> çökertmek içindeki <b>her güneşi</b> tutmayı gerektirir ve klan arkadaşlarının tuttuğu güneşler de buna sayılır. Bir klan bir galaksiyi tek oyuncudan çok daha hızlı alabilir; çekişmeli bir galaksiyi başka türlü almak zordur.</p>
-<p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi, o galakside güneşi olan her üyeye gider, ayrıca kara deliği elinde tutan üyeye de gider. Orada hiçbir şeyi olmayan bir üye hiçbir şey kazanmaz, bu yüzden hepsinin güneşlerini tek bir üyede toplamak yerine kendi güneşini almaya değer.</p>`,
+<p>Bir çökertmenin verdiği <a href="/tr/wiki/prestige">prestij</a> seviyesi, o galakside güneşi olan her üyeye gider, ayrıca kara deliği elinde tutan üyeye de gider. Orada hiçbir şeyi olmayan bir üye hiçbir şey kazanmaz, bu yüzden hepsinin güneşlerini tek bir üyede toplamak yerine kendi güneşini almaya değer.</p>
+<p>Bir klan üyesi, kendisinin olsun olmasın, herhangi bir gezegene, güneşe, üsse ya da kara deliğe bir <b>işaret</b> koyabilir: Saldır, Savun ya da Besle. İşaret, o cisim üzerinde etiketiyle renkli bir bayrak olarak klanın her üyesine, her yakınlaştırma düzeyinde görünür ve ${b.clanMarkerMinutes} dakika durur. Bir cisim klan başına bir işaret taşır, yenisi eskisinin yerini alır. Her üyenin aynı anda ${b.clanMarkerMax} işareti olabilir; kendi işaretini değiştirmek bu sayıya girmez. Kendi işaretlerini kendin kaldırırsın, klan lideri ise herhangi birini kaldırabilir. Diğer üyeler bir işaret konunca günlük kaydı ve bildirim alır, klan paneli etkin işaretleri listeler. Klan dışındaki oyuncular hiçbir şey görmez.</p>
+<p>Bir gezegenin aktarma otomasyonu herhangi bir üsse, bir klan müttefikininkine de, yönlendirilebilir.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -442,6 +444,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Yollama kadranı: Şu kapıdan sıçra</td><td>Kendi <a href="/tr/wiki/bases">Sıçrama Kapısından</a> fırlatırken sürünün hangi beslenen dost kapıdan sıçrayacağını seçer; hedefe en yakın kapıyla başlar</td></tr>
 <tr><td>Kendi gezegenine tıkla</td><td>Gezegen menüsü (yükselt / oto / ifade / adlandır / seç), ya da seçimin varsa grup yollamasının hedefi</td></tr>
 <tr><td>Kendi üsüne tıkla</td><td>Üs menüsü (inşa et / yükselt / ifade / adlandır / seç / terk et)</td></tr>
+<tr><td>Senin olmayan bir cisme tıkla, klan üyesi olarak</td><td><b>İşaretle</b> ve <b>Sahip</b> düğmeli küçük bir halka. Sahip, sahibinin oyuncu kartını açar</td></tr>
+<tr><td>İşaretle (bir cismin halkasında)</td><td>İşaret seçiciyi açar: <b>Saldırı</b>, <b>Savunma</b> ya da <b>İkmal</b>, ayrıca senin bir işaretin duruyorsa <b>Temizle</b> (klan lideri klanın herhangi bir işaretini kaldırabilir)</td></tr>
 <tr><td>Menüden Seç</td><td>Gezegeni, güneşi ya da kara deliği seçime ekle</td></tr>
 <tr><td>Çizgiler düğmesi</td><td>Çizgiler (hepsi), Sürüler (otomasyon çizgileri gizli) ve Gizli (hiç çizgi yok) arasında döner</td></tr>
 <tr><td>Kutu düğmesi ya da B</td><td>Kutu seçim modu: seçmek için boş alanda sürükle. B modu açıp kapatır; düğme kapalı, değiştir, ekle arasında döner</td></tr>
@@ -471,7 +475,7 @@ yalnızca nişan alır; yola çıkarmak için, çentiğin altındaki boşlukta, 
 <table>
 <thead><tr><th>Hareket</th><th>Eylem</th></tr></thead>
 <tbody>
-<tr><td>Bir gövdeye dokun</td><td>Kendininkiyse menüsünü açar. Başkasınınsa sahibinin oyuncu kartını açar</td></tr>
+<tr><td>Bir gövdeye dokun</td><td>Kendininkiyse menüsünü açar. Başkasınınsa sahibinin oyuncu kartını açar, klan üyesi içinse <b>İşaretle</b> ve <b>Sahip</b> düğmeli bir halka</td></tr>
 <tr><td>Aynı türden bir seçim açıkken kendi gövdelerinden birine dokun</td><td>Seçime ekler, zaten seçiliyse çıkarır (farede Ctrl ile tıklamanın yaptığı)</td></tr>
 <tr><td>Seçim açıkken başka bir şeye dokun</td><td>Seçimi oraya yollar</td></tr>
 <tr><td>Fırlatamayacak kadar uzaklaştırılmışken kendi gezegenine ya da güneşine dokun</td><td>Fırlatabilmen için üzerine yakınlaştırır (fare tıklaması da aynısını yapar)</td></tr>

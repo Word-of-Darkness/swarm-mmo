@@ -417,6 +417,16 @@
         "MAX_BODY_NAME_LENGTH": { "type": "usize", "value": 24, "note": "Characters in the name an owner gives a planet, sun, base or black hole." },
         "MAX_CLAN_MEMBERS": { "type": "usize", "value": 10 },
         "EMOTE_LIFETIME_MINUTES": { "type": "u64", "value": 5 },
+        "CLAN_MARKER_LIFETIME_MINUTES": {
+          "type": "u64",
+          "value": 60,
+          "note": "How long a clan marker (Attack, Defend, Supply) stays on a body before it expires."
+        },
+        "CLAN_MARKER_MAX_ACTIVE_PER_PLAYER": {
+          "type": "u32",
+          "value": 5,
+          "note": "Clan markers one player may have up at once. Replacing their own marker on a body does not count."
+        },
         "EMOTE_MAX_ACTIVE_PER_PLAYER": {
           "type": "u32",
           "value": 10,
@@ -632,7 +642,8 @@
         "base_raised": { "value": "base_raised" },
         "base_lost": { "value": "base_lost" },
         "base_expired": { "value": "base_expired" },
-        "base_module": { "value": "base_module" }
+        "base_module": { "value": "base_module" },
+        "clan_marker": { "value": "clan_marker" }
       }
     }
   }

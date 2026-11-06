@@ -476,6 +476,7 @@ const LOG_TYPE_BASE_RAISED: &str = balance::LOG_TYPE_BASE_RAISED;
 const LOG_TYPE_BASE_LOST: &str = balance::LOG_TYPE_BASE_LOST;
 const LOG_TYPE_BASE_EXPIRED: &str = balance::LOG_TYPE_BASE_EXPIRED;
 const LOG_TYPE_BASE_MODULE: &str = balance::LOG_TYPE_BASE_MODULE;
+const LOG_TYPE_CLAN_MARKER: &str = balance::LOG_TYPE_CLAN_MARKER;
 const LOG_TYPE_CONQUERED: &str = balance::LOG_TYPE_CONQUERED;
 const LOG_TYPE_LOST: &str = balance::LOG_TYPE_LOST;
 const LOG_TYPE_CLAN_INVITE: &str = balance::LOG_TYPE_CLAN_INVITE;
@@ -5807,6 +5808,10 @@ use emote::*;
 mod body_name;
 #[allow(unused_imports)]
 use body_name::*;
+/// Clan markers. Declared here for the same reason as `emote`.
+mod clan_marker;
+#[allow(unused_imports)]
+use clan_marker::*;
 
 // Rate budget only, no attestation: a skip changes nothing in the world, it only records
 // quests as done and gives up their rewards.
@@ -9131,6 +9136,8 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     delete_all_emotes(ctx);
     // Body names, for the same reason.
     delete_all_body_names(ctx);
+    // Clan markers sit on bodies too.
+    delete_all_clan_markers(ctx);
 
     // Game logs (chat history is preserved).
     let ids: Vec<u64> = ctx.db.game_log2().iter().map(|l| l.log_id).collect();

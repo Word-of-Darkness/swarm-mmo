@@ -586,6 +586,9 @@ export function connect() {
               // (`setChatSubscription`).
               "SELECT * FROM chat_head",
               `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member2 ON clan_chat_message.clan_id = clan_member2.clan_id WHERE clan_member2.player_id = x'${primaryHex}'`,
+              // The caller's own clan's markers only, scoped the way clan chat is. Small:
+              // each member can have CLAN_MARKER_MAX_ACTIVE_PER_PLAYER up, for an hour.
+              `SELECT clan_marker.* FROM clan_marker JOIN clan_member2 ON clan_marker.clan_id = clan_member2.clan_id WHERE clan_member2.player_id = x'${primaryHex}'`,
             ]);
         })
         .onError(() => failInitialSubscription("Identity-link"))

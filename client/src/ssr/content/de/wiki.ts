@@ -334,7 +334,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <p>Gründe einen Clan im Clan-Panel, oder nimm die Einladung eines anderen Spielers an. Um einen Clan zu gründen oder ihm beizutreten, braucht es eine bestätigte E-Mail-Adresse; ein Gastkonto reicht nicht. Clanmitglieder gelten als <b>Verbündete</b>, Schwärme auf ihre Planeten verstärken diese also, statt sie anzugreifen. Der Clan-Anführer verwaltet die Einladungen und kann Mitglieder entfernen. Einen Clan zu verlassen, ein Mitglied zu entfernen und einen Clan aufzulösen fragen zuerst nach einer Bestätigung; beim Auflösen muss zusätzlich das Kästchen <b>Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann</b> angehakt sein.</p>
 <p>Das <a href="/de/wiki/black-holes">Schwarze Loch</a> einer Galaxie kollabieren zu lassen verlangt, <b>jede Sonne</b> darin zu halten, und Sonnen deiner Clankameraden zählen dafür mit. Ein Clan nimmt eine Galaxie viel schneller als ein Einzelspieler, und eine umkämpfte Galaxie ist anders kaum zu nehmen.</p>
-<p>Die <a href="/de/wiki/prestige">Prestige</a>-Stufe aus einem Kollaps geht an jedes Mitglied, das eine Sonne in dieser Galaxie hält, sowie an das Mitglied, dem das Schwarze Loch gehörte. Ein Mitglied, das dort nichts hält, bekommt nichts, es lohnt sich also, dass jedes Mitglied eine eigene Sonne nimmt, statt eines alle halten zu lassen.</p>`,
+<p>Die <a href="/de/wiki/prestige">Prestige</a>-Stufe aus einem Kollaps geht an jedes Mitglied, das eine Sonne in dieser Galaxie hält, sowie an das Mitglied, dem das Schwarze Loch gehörte. Ein Mitglied, das dort nichts hält, bekommt nichts, es lohnt sich also, dass jedes Mitglied eine eigene Sonne nimmt, statt eines alle halten zu lassen.</p>
+<p>Ein Clanmitglied kann auf jeden Planeten, jede Sonne, Basis oder jedes Schwarze Loch, eigen oder fremd, eine <b>Markierung</b> setzen: Angriff, Verteidigung oder Versorgung. Sie erscheint als farbige Flagge mit Beschriftung auf diesem Körper, für jedes Clanmitglied, bei jeder Zoomstufe, und bleibt ${b.clanMarkerMinutes} Minuten stehen. Ein Körper trägt pro Clan eine Markierung, eine neue ersetzt sie. Jedes Mitglied kann gleichzeitig ${b.clanMarkerMax} aktiv haben; das Ersetzen einer eigenen zählt nicht. Eigene Markierungen entfernst du selbst, der Clanleiter kann jede entfernen. Die übrigen Mitglieder erhalten einen Logeintrag und eine Benachrichtigung, und das Clan-Panel listet die aktiven Markierungen. Spieler ausserhalb des Clans sehen nichts.</p>
+<p>Die Weiterleitungs-Automatik eines Planeten kann jede Basis anvisieren, auch die eines Clan-Verbündeten.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -441,6 +443,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Am Senderad: Sprung über</td><td>Beim Start von einem eigenen <a href="/de/wiki/bases">Warptor</a> die Auswahl, über welches versorgte befreundete Tor der Schwarm springt; sie beginnt beim Tor, das dem Ziel am nächsten liegt</td></tr>
 <tr><td>Eigenen Planeten anklicken</td><td>Planetenmenü (Aufwerten / Auto / Emote / Name / Wählen), oder das Ziel einer Gruppensendung, wenn eine Auswahl aktiv ist</td></tr>
 <tr><td>Eigene Basis anklicken</td><td>Basismenü (Bauen / Aufwerten / Emote / Name / Wählen / Aufgeben)</td></tr>
+<tr><td>Fremden Körper anklicken, als Clanmitglied</td><td>Kleines Rad mit <b>Markieren</b> und <b>Eigentümer</b>. Besitzer öffnet die Spielerkarte des Besitzers</td></tr>
+<tr><td>Markieren (im Rad eines Körpers)</td><td>Öffnet die Markierungsauswahl: <b>Angriff</b>, <b>Verteidigung</b> oder <b>Versorgung</b>, und <b>Entfernen</b>, wo eine eigene Markierung steht (der Clanleiter kann jede Markierung des Clans entfernen)</td></tr>
 <tr><td>Wählen im Menü</td><td>Planet, Sonne oder Schwarzes Loch zur Auswahl hinzufügen</td></tr>
 <tr><td>Linien-Knopf</td><td>Schaltet weiter: Linien (alle), Schwärme (Automatik-Linien ausgeblendet) und Aus (gar keine Linien)</td></tr>
 <tr><td>Rahmen-Knopf, oder B</td><td>Rahmenauswahl: über leeren Raum ziehen. B schaltet den Modus ein und aus; der Knopf schaltet weiter: aus, ersetzen, hinzufügen</td></tr>
@@ -471,7 +475,7 @@ das Rad über dem Ziel, mit dem Prozentbogen, einer Marke
 <table>
 <thead><tr><th>Geste</th><th>Aktion</th></tr></thead>
 <tbody>
-<tr><td>Körper antippen</td><td>Eigener: dessen Menü. Fremder: die Spielerkarte des Besitzers</td></tr>
+<tr><td>Körper antippen</td><td>Eigener: dessen Menü. Fremder: die Spielerkarte des Besitzers, bei einem Clanmitglied ein Rad mit <b>Markieren</b> und <b>Eigentümer</b></td></tr>
 <tr><td>Einen eigenen Körper antippen, bei aktiver Auswahl derselben Art</td><td>Nimmt ihn in die Auswahl auf, oder entfernt ihn, wenn er schon drin ist (was Strg-Klick mit der Maus tut)</td></tr>
 <tr><td>Irgendetwas anderes antippen, bei aktiver Auswahl</td><td>Schickt die Auswahl dorthin</td></tr>
 <tr><td>Eigenen Planeten oder eigene Sonne antippen, zu weit herausgezoomt, um von dort zu starten</td><td>Zoomt darauf hinein, damit du starten kannst (ein Mausklick tut dasselbe)</td></tr>

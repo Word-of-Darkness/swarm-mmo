@@ -914,6 +914,52 @@
         );
     }
 
+    // ─── clan markers ─────────────────────────────────────────────────────
+
+    #[test]
+    fn a_player_can_have_five_markers_up_and_replacing_their_own_is_free() {
+        use crate::clan_marker::*;
+        assert_eq!(balance::CLAN_MARKER_MAX_ACTIVE_PER_PLAYER, 5);
+        for active in 0..5 {
+            assert!(marker_placement(active, false).is_ok());
+        }
+        assert!(marker_placement(5, false).is_err(), "a sixth marker");
+        // Replacing one of your own swaps a row for a row.
+        assert!(marker_placement(5, true).is_ok());
+    }
+
+    #[test]
+    fn only_the_three_marker_kinds_exist() {
+        use crate::clan_marker::*;
+        for kind in [MARKER_ATTACK, MARKER_DEFEND, MARKER_SUPPLY] {
+            assert!(marker_kind_valid(kind).is_ok());
+        }
+        assert!(marker_kind_valid(MARKER_KIND_COUNT).is_err());
+        assert_eq!(marker_log_key(MARKER_SUPPLY), "log.clanMarker.supply");
+        assert_ne!(marker_log_key(MARKER_ATTACK), marker_log_key(MARKER_DEFEND));
+    }
+
+    #[test]
+    fn the_setter_or_the_leader_clears_a_marker() {
+        use crate::clan_marker::*;
+        assert!(may_clear_marker(true, false));
+        assert!(may_clear_marker(false, true));
+        assert!(!may_clear_marker(false, false));
+    }
+
+    #[test]
+    fn a_marker_is_keyed_by_clan_and_body_and_expires_after_an_hour() {
+        use crate::clan_marker::*;
+        let who = Identity::from_byte_array([3; 32]);
+        let at = Timestamp::UNIX_EPOCH;
+        let a = marker_row(1, NamedBody::Sun(7), MARKER_ATTACK, who, at, (0, 0));
+        let b = marker_row(1, NamedBody::Planet(7), MARKER_ATTACK, who, at, (0, 0));
+        // Same id, different kind of body: two keys, so one cannot replace the other.
+        assert_eq!(a.body_key, NamedBody::Sun(7).key());
+        assert_ne!(a.body_key, b.body_key);
+        assert_eq!(CLAN_MARKER_LIFETIME_MS, 60 * 60 * 1000);
+    }
+
     #[test]
     fn base_economy_fixture_is_current() {
         // `base_energy_per_tick` and `base_drain` are formulas, so they exist on both sides;

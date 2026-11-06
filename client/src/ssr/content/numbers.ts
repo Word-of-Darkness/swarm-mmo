@@ -97,6 +97,8 @@ import { sourceLevelFloor } from "../../launchSpec.js";
 import {
   BASE_DORMANT_EXPIRY_HOURS,
   CHAT_BURST_MAX,
+  CLAN_MARKER_LIFETIME_MINUTES,
+  CLAN_MARKER_MAX_ACTIVE_PER_PLAYER,
   CHAT_DUPLICATE_WINDOW_MS,
   CHAT_REGEN_MS,
   EMOTE_LIFETIME_MINUTES,
@@ -312,6 +314,9 @@ export function balance(locale: Locale) {
     upgradeToLevel2AtMaxTerraforming: n(
       upgradeCostAtTerraforming(upgradeCost(1), MAX_UPGRADE_LEVEL),
     ),
+
+    clanMarkerMinutes: n(CLAN_MARKER_LIFETIME_MINUTES),
+    clanMarkerMax: n(CLAN_MARKER_MAX_ACTIVE_PER_PLAYER),
 
     /** Credits: what things cost and what the free sources pay. */
     commandCentreCredits: n(COMMAND_CENTER_COST_CREDITS),

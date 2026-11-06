@@ -561,6 +561,8 @@ export const ru: Catalog = {
   "radial.cancel": "Отмена",
   "radial.upgrade": "Улучшить",
   "radial.build": "Строить",
+  "radial.mark": "Метка",
+  "radial.owner": "Владелец",
   "radial.abandon": "Покинуть",
   "radial.auto": "Авто",
   "radial.select": "Выбрать",
@@ -1024,6 +1026,21 @@ export const ru: Catalog = {
   "build.legacyNote": (f: Fmt, energy: number, radius: number) =>
     `Эта база работает по старым правилам: ${f.n(energy)} энергии в минуту, радиус ${f.n(radius)}. Первый построенный модуль переведёт её на модули, все слоты будут пустыми.`,
 
+  // Clan markers
+  "marker.title": "Метка клана",
+  "marker.attack": "Атака",
+  "marker.defend": "Оборона",
+  "marker.supply": "Снабжение",
+  "marker.clear": "Убрать",
+  "log.title.clan_marker": "Метка клана",
+  "log.clanMarker.attack": (_f: Fmt, name: string) => `${name}: небесное тело помечено для атаки`,
+  "log.clanMarker.defend": (_f: Fmt, name: string) => `${name}: небесное тело помечено для обороны`,
+  "log.clanMarker.supply": (_f: Fmt, name: string) => `${name}: небесное тело помечено для снабжения`,
+  "clan.markers": "Метки",
+  "clan.markersEmpty": "Меток нет.",
+  "clan.markerRow": (f: Fmt, kind: string, body: string, name: string, minutes: number) =>
+    `${kind}: ${body}, метка от ${name}, осталось ${f.n(minutes)} мин`,
+
   // Warp Gate jumps in the send dial
   "jump.label": "Прыжок через",
   "jump.none": "Нет, лететь напрямую",
@@ -1217,6 +1234,7 @@ export const ru: Catalog = {
   "fail.abandon": "Не удалось покинуть базу.",
   "fail.build": "Строительство отклонено.",
   "fail.jump": "Прыжок отклонён.",
+  "fail.marker": "Метка отклонена.",
   "fail.collapse": "Коллапс отклонён. Ничего не уничтожено.",
   "fail.give": "Передача отклонена. Владелец не изменился.",
   "fail.rent": "Покупка командного центра отклонена. Кредиты не списаны.",

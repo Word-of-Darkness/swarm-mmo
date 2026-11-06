@@ -337,7 +337,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <p>Créez un clan depuis le panneau des clans, ou acceptez l'invitation d'un autre joueur. Fonder ou rejoindre un clan exige un e-mail vérifié ; un compte invité ne suffit pas. Les membres d'un clan comptent comme des <b>alliés</b>, donc les essaims envoyés vers leurs planètes les renforcent au lieu de les attaquer. Le chef de clan gère les invitations et peut exclure des membres. Quitter un clan, exclure un membre et dissoudre un clan demandent désormais tous une confirmation préalable ; dissoudre exige en plus de cocher la case <b>Je comprends que cette action est irréversible</b>.</p>
 <p>Faire s'effondrer le <a href="/fr/wiki/black-holes">trou noir</a> d'une galaxie exige de détenir <b>tous ses soleils</b>, et les soleils détenus par vos alliés de clan comptent pour ça. Un clan prend une galaxie bien plus vite qu'un joueur solo, et une galaxie disputée est difficile à prendre autrement.</p>
-<p>Le niveau de <a href="/fr/wiki/prestige">prestige</a> accordé par un effondrement revient à chaque membre qui détient un soleil dans cette galaxie, ainsi qu'au membre qui possédait le trou noir. Un membre qui n'y détient rien n'en gagne aucun, donc il vaut mieux que chaque membre prenne un soleil à son nom plutôt que d'en laisser un seul les détenir tous.</p>`,
+<p>Le niveau de <a href="/fr/wiki/prestige">prestige</a> accordé par un effondrement revient à chaque membre qui détient un soleil dans cette galaxie, ainsi qu'au membre qui possédait le trou noir. Un membre qui n'y détient rien n'en gagne aucun, donc il vaut mieux que chaque membre prenne un soleil à son nom plutôt que d'en laisser un seul les détenir tous.</p>
+<p>Un membre du clan peut poser un <b>marqueur</b> sur n'importe quelle planète, soleil, base ou trou noir, à lui ou non : Attaquer, Défendre ou Ravitailler. Il apparaît comme un drapeau coloré portant son libellé sur ce corps, pour tous les membres du clan, à tous les niveaux de zoom, et reste ${b.clanMarkerMinutes} minutes. Un corps porte un marqueur par clan, et un nouveau le remplace. Chaque membre peut en avoir ${b.clanMarkerMax} actifs à la fois ; remplacer le sien ne compte pas. Vous retirez vos propres marqueurs, et le chef du clan peut retirer n'importe lequel. Les autres membres reçoivent une entrée de journal et une notification lorsqu'un marqueur est posé, et le panneau du clan liste les marqueurs actifs. Les joueurs extérieurs au clan ne voient rien.</p>
+<p>L'automatisation de relais d'une planète peut viser n'importe quelle base, y compris celle d'un allié de clan.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -444,6 +446,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Cadran d'envoi : Sauter via</td><td>En lançant depuis votre propre <a href="/fr/wiki/bases">Portail de saut</a>, choisit par quel portail ami ravitaillé l'essaim saute ; il part du portail le plus proche de la cible</td></tr>
 <tr><td>Cliquer sur sa propre planète</td><td>Menu de planète (améliorer / auto / émote / nommer / sélectionner), ou la cible d'un envoi groupé si une sélection est active</td></tr>
 <tr><td>Cliquer sur sa propre base</td><td>Menu de base (construire / améliorer / émote / nommer / sélectionner / abandonner)</td></tr>
+<tr><td>Cliquer sur un corps qui n'est pas à vous, en tant que membre du clan</td><td>Petit anneau avec <b>Marquer</b> et <b>Propriétaire</b>. Propriétaire ouvre la carte du joueur propriétaire</td></tr>
+<tr><td>Marquer (dans l'anneau d'un corps)</td><td>Ouvre le sélecteur de marqueur : <b>Attaque</b>, <b>Défense</b> ou <b>Ravitaillement</b>, et <b>Effacer</b> là où un marqueur à vous est posé (le chef du clan peut retirer n'importe lequel du clan)</td></tr>
 <tr><td>Sélectionner dans le menu</td><td>Ajouter la planète, le soleil ou le trou noir à la sélection</td></tr>
 <tr><td>Bouton Lignes</td><td>Fait défiler Lignes (toutes), Essaims (lignes d'automatisation masquées) et Masquées (aucune ligne)</td></tr>
 <tr><td>Bouton Cadre, ou B</td><td>Mode sélection au cadre : glisser sur un espace vide pour sélectionner. B l'active et le désactive ; le bouton fait défiler désactivé, remplacer, ajouter</td></tr>
@@ -474,7 +478,7 @@ viser ; appuyez sur <b>Envoyer</b>, dans l'espace sous l'anneau, pour le lancer.
 <table>
 <thead><tr><th>Geste</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td>Toucher un corps</td><td>Le vôtre : son menu. Celui de quelqu'un d'autre : la fiche de son propriétaire</td></tr>
+<tr><td>Toucher un corps</td><td>Le vôtre : son menu. Celui de quelqu'un d'autre : la fiche de son propriétaire, ou, pour un membre du clan, un anneau avec <b>Marquer</b> et <b>Propriétaire</b></td></tr>
 <tr><td>Toucher un de vos corps, avec une sélection du même genre active</td><td>L'ajoute à la sélection, ou l'en retire s'il y est déjà (ce que fait Ctrl-clic à la souris)</td></tr>
 <tr><td>Toucher autre chose, avec une sélection active</td><td>Envoie la sélection à cet endroit</td></tr>
 <tr><td>Toucher votre propre planète ou soleil, trop dézoomé pour lancer depuis lui</td><td>Zoome dessus pour permettre le lancement (un clic de souris fait la même chose)</td></tr>

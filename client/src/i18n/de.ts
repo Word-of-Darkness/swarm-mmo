@@ -502,6 +502,8 @@ export const de: Catalog = {
   "radial.cancel": "Abbrechen",
   "radial.upgrade": "Aufwerten",
   "radial.build": "Bauen",
+  "radial.mark": "Markieren",
+  "radial.owner": "Eigentümer",
   "radial.abandon": "Aufgeben",
   "radial.auto": "Auto",
   "radial.select": "Wählen",
@@ -918,6 +920,21 @@ export const de: Catalog = {
   "build.legacyNote": (f: Fmt, energy: number, radius: number) =>
     `Diese Basis läuft noch nach den alten Regeln: ${f.n(energy)} Energie pro Minute, Radius ${f.n(radius)}. Das erste Modul stellt sie auf Module um, alle Plätze sind dann leer.`,
 
+  // Clan markers
+  "marker.title": "Clan-Markierung",
+  "marker.attack": "Angriff",
+  "marker.defend": "Verteidigung",
+  "marker.supply": "Versorgung",
+  "marker.clear": "Entfernen",
+  "log.title.clan_marker": "Clan-Markierung",
+  "log.clanMarker.attack": (_f: Fmt, name: string) => `${name} hat einen Himmelskörper als Angriffsziel markiert`,
+  "log.clanMarker.defend": (_f: Fmt, name: string) => `${name} hat einen Himmelskörper als Verteidigungsziel markiert`,
+  "log.clanMarker.supply": (_f: Fmt, name: string) => `${name} hat einen Himmelskörper als Versorgungsziel markiert`,
+  "clan.markers": "Markierungen",
+  "clan.markersEmpty": "Keine Markierungen gesetzt.",
+  "clan.markerRow": (f: Fmt, kind: string, body: string, name: string, minutes: number) =>
+    `${kind}: ${body}, gesetzt von ${name}, noch ${f.n(minutes)} Min.`,
+
   // Warp Gate jumps in the send dial
   "jump.label": "Sprung über",
   "jump.none": "Keiner, direkt fliegen",
@@ -1056,6 +1073,7 @@ export const de: Catalog = {
   "fail.abandon": "Aufgeben abgelehnt.",
   "fail.build": "Bauen abgelehnt.",
   "fail.jump": "Sprung abgelehnt.",
+  "fail.marker": "Markierung abgelehnt.",
   "fail.collapse": "Kollaps abgelehnt. Es wurde nichts zerstört.",
   "fail.give": "Übergabe abgelehnt. Nichts hat den Besitzer gewechselt.",
   "fail.rent": "Kauf der Kommandozentrale abgelehnt. Es wurden keine Credits ausgegeben.",

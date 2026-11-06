@@ -592,6 +592,8 @@ export const zh: Catalog = {
   "radial.cancel": "取消",
   "radial.upgrade": "升级",
   "radial.build": "建造",
+  "radial.mark": "标记",
+  "radial.owner": "所有者",
   "radial.abandon": "放弃",
   "radial.auto": "自动",
   "radial.select": "选中",
@@ -880,6 +882,21 @@ export const zh: Catalog = {
   "build.legacyNote": (f: Fmt, energy: number, radius: number) =>
     `该基地仍按旧规则运行：每分钟 ${f.n(energy)} 点能量，半径 ${f.n(radius)}。建造第一个模块后将改为模块制，所有槽位为空。`,
 
+  // Clan markers
+  "marker.title": "战团标记",
+  "marker.attack": "进攻",
+  "marker.defend": "防御",
+  "marker.supply": "补给",
+  "marker.clear": "清除",
+  "log.title.clan_marker": "战团标记",
+  "log.clanMarker.attack": (_f: Fmt, name: string) => `${name} 标记了一个需要进攻的天体`,
+  "log.clanMarker.defend": (_f: Fmt, name: string) => `${name} 标记了一个需要防御的天体`,
+  "log.clanMarker.supply": (_f: Fmt, name: string) => `${name} 标记了一个需要补给的天体`,
+  "clan.markers": "标记",
+  "clan.markersEmpty": "暂无标记。",
+  "clan.markerRow": (f: Fmt, kind: string, body: string, name: string, minutes: number) =>
+    `${kind}：${body}，由 ${name} 设置，剩余 ${f.n(minutes)} 分钟`,
+
   // Warp Gate jumps in the send dial
   "jump.label": "跃迁经过",
   "jump.none": "无，直接飞行",
@@ -1013,6 +1030,7 @@ export const zh: Catalog = {
   "fail.abandon": "放弃被拒绝。",
   "fail.build": "建造被拒绝。",
   "fail.jump": "跃迁被拒绝。",
+  "fail.marker": "标记被拒绝。",
   "fail.collapse": "坍缩被拒绝，未摧毁任何东西。",
   "fail.give": "转交被拒绝，所有权未变更。",
   "fail.rent": "指挥中心购买被拒绝，未花费点数。",

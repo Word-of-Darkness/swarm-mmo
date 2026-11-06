@@ -515,6 +515,15 @@ export const MAX_CLAN_MEMBERS: number = 10;
 
 export const EMOTE_LIFETIME_MINUTES: number = 5;
 
+/** How long a clan marker (Attack, Defend, Supply) stays on a body before it expires. */
+export const CLAN_MARKER_LIFETIME_MINUTES: number = 60;
+
+/**
+ * Clan markers one player may have up at once. Replacing their own marker on a body does not
+ * count.
+ */
+export const CLAN_MARKER_MAX_ACTIVE_PER_PLAYER: number = 5;
+
 /**
  * Emotes one player may have showing at once. Replacing the emote on a body that already
  * carries one does not count. Bounds the emote table, which every client subscribes to in
@@ -752,3 +761,4 @@ export const LOG_TYPE_BASE_RAISED: string = "base_raised";
 export const LOG_TYPE_BASE_LOST: string = "base_lost";
 export const LOG_TYPE_BASE_EXPIRED: string = "base_expired";
 export const LOG_TYPE_BASE_MODULE: string = "base_module";
+export const LOG_TYPE_CLAN_MARKER: string = "clan_marker";

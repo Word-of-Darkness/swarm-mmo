@@ -334,7 +334,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       body: `
 <p>Crea un clan desde el panel de clan, o acepta la invitación de otro jugador. Para fundar o unirte a un clan hace falta un correo verificado; una cuenta de invitado no basta. Los miembros del clan cuentan como <b>aliados</b>, así que los enjambres enviados a sus planetas los refuerzan en vez de atacarlos. El líder del clan lleva las invitaciones y puede expulsar a miembros. Salir de un clan, expulsar a un miembro y disolverlo piden ahora confirmación primero; disolverlo exige además marcar la casilla <b>Entiendo que esto no se puede deshacer</b>.</p>
 <p>Colapsar el <a href="/es/wiki/black-holes">agujero negro</a> de una galaxia exige tener <b>todos sus soles</b>, y los soles de tus compañeros de clan cuentan para eso. Un clan toma una galaxia mucho más deprisa que alguien en solitario, y una galaxia disputada es difícil de tomar de otro modo.</p>
-<p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va a cada miembro que tenga un sol en esa galaxia, y al miembro que fuera dueño del agujero negro. Un miembro que no tenga nada allí no gana nada, así que compensa que cada miembro tome un sol propio en vez de dejar que uno solo los tenga todos.</p>`,
+<p>El nivel de <a href="/es/wiki/prestige">prestigio</a> que da un colapso va a cada miembro que tenga un sol en esa galaxia, y al miembro que fuera dueño del agujero negro. Un miembro que no tenga nada allí no gana nada, así que compensa que cada miembro tome un sol propio en vez de dejar que uno solo los tenga todos.</p>
+<p>Un miembro del clan puede poner un <b>marcador</b> en cualquier planeta, sol, base o agujero negro, propio o no: Atacar, Defender o Abastecer. Aparece como una bandera de color con su etiqueta sobre ese cuerpo para todos los miembros del clan, con cualquier zoom, y dura ${b.clanMarkerMinutes} minutos. Un cuerpo lleva un marcador por clan, y uno nuevo lo sustituye. Cada miembro puede tener ${b.clanMarkerMax} activos a la vez; sustituir uno propio no cuenta. Tú quitas tus propios marcadores, y el líder del clan puede quitar cualquiera. Los demás miembros reciben una entrada de registro y una notificación cuando se pone uno, y el panel del clan lista los marcadores activos. Los jugadores ajenos al clan no ven nada.</p>
+<p>La automatización de relevo de un planeta puede apuntar a cualquier base, también la de un aliado de clan.</p>`,
       related: ["black-holes", "prestige", "strategy", "energy-and-tech", "notifications"],
     },
     {
@@ -441,6 +443,8 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <tr><td>Dial de envío: Saltar por</td><td>Al lanzar desde tu propia <a href="/es/wiki/bases">Puerta de salto</a>, elige por qué puerta amiga abastecida salta el enjambre; empieza en la más cercana al objetivo</td></tr>
 <tr><td>Clic en planeta propio</td><td>Menú de planeta (mejorar / auto / gesto / nombrar / seleccionar), o el objetivo de un envío en grupo si tienes una selección</td></tr>
 <tr><td>Clic en base propia</td><td>Menú de base (construir / mejorar / gesto / nombrar / seleccionar / abandonar)</td></tr>
+<tr><td>Clic en un cuerpo ajeno, como miembro del clan</td><td>Anillo pequeño con <b>Marcar</b> y <b>Propietario</b>. Dueño abre la tarjeta del jugador propietario</td></tr>
+<tr><td>Marcar (en el anillo de un cuerpo)</td><td>Abre el selector de marcador: <b>Ataque</b>, <b>Defensa</b> o <b>Suministro</b>, y <b>Borrar</b> donde haya un marcador tuyo (el líder del clan puede quitar cualquiera del clan)</td></tr>
 <tr><td>Seleccionar en el menú</td><td>Añadir planeta, sol o agujero negro a la selección</td></tr>
 <tr><td>Botón Líneas</td><td>Recorre Líneas (todas), Enjambres (sin líneas de automatización) y Ocultas (ninguna línea)</td></tr>
 <tr><td>Botón Marco, o B</td><td>Modo marco: arrastra sobre el vacío para seleccionar. B lo enciende y lo apaga; el botón recorre apagado, sustituir, sumar</td></tr>
@@ -471,7 +475,7 @@ anillo, para lanzarlo.</p>
 <table>
 <thead><tr><th>Gesto</th><th>Acción</th></tr></thead>
 <tbody>
-<tr><td>Tocar un cuerpo</td><td>El tuyo: su menú. El de cualquier otro: la ficha de su dueño</td></tr>
+<tr><td>Tocar un cuerpo</td><td>El tuyo: su menú. El de cualquier otro: la ficha de su dueño, o, si eres del clan, un anillo con <b>Marcar</b> y <b>Propietario</b></td></tr>
 <tr><td>Tocar uno de tus cuerpos, con una selección activa del mismo tipo</td><td>Lo añade a la selección, o lo quita si ya está en ella (lo que hace Ctrl-clic con un ratón)</td></tr>
 <tr><td>Tocar cualquier otra cosa, con una selección activa</td><td>Envía la selección hacia allí</td></tr>
 <tr><td>Tocar tu propio planeta o sol, con el zoom demasiado alejado para lanzar desde él</td><td>Hace zoom sobre él para que puedas lanzar (un clic de ratón hace lo mismo)</td></tr>
