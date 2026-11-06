@@ -443,6 +443,8 @@ export const en = {
   // ── Clan panel ─────────────────────────────────────────────────────────────────
   "panel.clan": "Clan",
   "clan.notInAClan": "You are not in a clan.",
+  "clan.energyNote":
+    "Energy, tech and prestige are never shared and stay on your own account. Once you join, your upgrades also apply within the radius of a clan ally's sun or base.",
   "clan.verifyToJoin": "Verify your email to found or join a clan.",
   "clan.namePlaceholder": "Clan name",
   "clan.usernamePlaceholder": "Username",

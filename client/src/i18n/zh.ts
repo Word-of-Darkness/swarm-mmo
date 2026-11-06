@@ -442,6 +442,8 @@ export const zh: Catalog = {
   // ── 战团 ───────────────────────────────────────────────────────────────────────
   "panel.clan": "战团",
   "clan.notInAClan": "你还没有加入任何战团。",
+  "clan.energyNote":
+    "能量、科技和声望从不共享，始终属于你自己的账号。加入后，你的升级在战团盟友的恒星或基地半径内也会立即生效。",
   "clan.verifyToJoin": "验证邮箱后才能创建或加入战团。",
   "clan.namePlaceholder": "战团名称",
   "clan.usernamePlaceholder": "用户名",
