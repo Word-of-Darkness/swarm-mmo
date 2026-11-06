@@ -45,6 +45,7 @@ export const Base = __t.object("Base", {
   raisedAt: __t.timestamp(),
   ownerKey: __t.identity(),
   superprobesHi: __t.u32(),
+  modules: __t.u16(),
 });
 export type Base = __Infer<typeof Base>;
 

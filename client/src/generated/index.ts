@@ -37,6 +37,7 @@ import {
 import AbandonBaseReducer from "./abandon_base_reducer";
 import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
 import AgeGalaxyReducer from "./age_galaxy_reducer";
+import BuildBaseModuleReducer from "./build_base_module_reducer";
 import BuyBoostReducer from "./buy_boost_reducer";
 import BuyCommandCenterReducer from "./buy_command_center_reducer";
 import BuyEmoteReducer from "./buy_emote_reducer";
@@ -63,7 +64,10 @@ import GrantPlanetsReducer from "./grant_planets_reducer";
 import GrantSunReducer from "./grant_sun_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
 import InviteToClanReducer from "./invite_to_clan_reducer";
+import JumpToGateReducer from "./jump_to_gate_reducer";
 import KickFromClanReducer from "./kick_from_clan_reducer";
+import LaunchBaseSwarmReducer from "./launch_base_swarm_reducer";
+import LaunchBaseSwarmAtBlackHoleReducer from "./launch_base_swarm_at_black_hole_reducer";
 import LaunchSunSwarmReducer from "./launch_sun_swarm_reducer";
 import LaunchSunSwarmAtBlackHoleReducer from "./launch_sun_swarm_at_black_hole_reducer";
 import LaunchSwarmReducer from "./launch_swarm_reducer";
@@ -680,6 +684,7 @@ const reducersSchema = __reducers(
   __reducerSchema("abandon_base", AbandonBaseReducer),
   __reducerSchema("accept_clan_invite", AcceptClanInviteReducer),
   __reducerSchema("age_galaxy", AgeGalaxyReducer),
+  __reducerSchema("build_base_module", BuildBaseModuleReducer),
   __reducerSchema("buy_boost", BuyBoostReducer),
   __reducerSchema("buy_command_center", BuyCommandCenterReducer),
   __reducerSchema("buy_emote", BuyEmoteReducer),
@@ -706,7 +711,10 @@ const reducersSchema = __reducers(
   __reducerSchema("grant_sun", GrantSunReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
   __reducerSchema("invite_to_clan", InviteToClanReducer),
+  __reducerSchema("jump_to_gate", JumpToGateReducer),
   __reducerSchema("kick_from_clan", KickFromClanReducer),
+  __reducerSchema("launch_base_swarm", LaunchBaseSwarmReducer),
+  __reducerSchema("launch_base_swarm_at_black_hole", LaunchBaseSwarmAtBlackHoleReducer),
   __reducerSchema("launch_sun_swarm", LaunchSunSwarmReducer),
   __reducerSchema("launch_sun_swarm_at_black_hole", LaunchSunSwarmAtBlackHoleReducer),
   __reducerSchema("launch_swarm", LaunchSwarmReducer),

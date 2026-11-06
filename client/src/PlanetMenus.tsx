@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { probesOf } from "./units";
 import { useT, useFmt } from "./i18n";
-import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift, Send, Target, Smile, Eraser, Pencil, Trash2 } from "lucide-react";
+import { X, ChevronsUp, Repeat, Circle, CheckCircle2, Sparkles, Gift, Send, Target, Smile, Eraser, Pencil, Trash2, Hammer } from "lucide-react";
 import { DbConnection } from "./generated";
 import type { EmoteTarget } from "./generated/types";
 import { EMOTES, usableEmotes } from "./emotes";
@@ -17,7 +17,7 @@ import { cssVar } from "./palette";
 import { computeProbes, countGalaxySunControl, formatGraceRemaining } from "./gameLogic";
 import { getAllianceHexes, isVerifiedHex } from "./dbHelpers";
 import { bodyNameOf } from "./bodyNames";
-import { baseMenuControls, planetMenuControls } from "./targeting";
+import { baseMenuControls, canBuildAny, planetMenuControls } from "./targeting";
 import { percentForDigitKey } from "./attackShortcuts";
 import { EXACT_SNAP, type ExactSendReason } from "./attackControls";
 import { canGive } from "./gifting";
@@ -671,7 +671,7 @@ export function BlackHoleRadialMenu({
 }
 
 /**
- * The ring for your own base. Close, Upgrade, Give, Abandon, Select.
+ * The ring for your own base. Close, Upgrade, Build, Give, Abandon, Select.
  *
  * No Auto entry at all, unlike a planet's ring: a base carries no automation of its own, so
  * there is nothing to grey out and the ring simply closes up around what is left. Feeding
@@ -688,6 +688,7 @@ export function BaseRadialMenu({
   myIdentity,
   onClose,
   onUpgrade,
+  onBuild,
   onGive,
   onAbandon,
   onSelect,
@@ -702,6 +703,8 @@ export function BaseRadialMenu({
   myIdentity: string;
   onClose: () => void;
   onUpgrade: (baseId: bigint) => void;
+  /** Opens the Build panel. Live while at least one module step fits. */
+  onBuild: (baseId: bigint) => void;
   onGive: (baseIds: bigint[]) => void;
   onAbandon: (baseId: bigint, empty: boolean) => void;
   onSelect: (baseId: bigint) => void;
@@ -721,6 +724,7 @@ export function BaseRadialMenu({
   const held = baseSuperprobesNow(base, serverNow());
   const { canUpgrade } = baseMenuControls({ level: base.level, superprobes: held, upgradeCost: cost });
   const isSelected = selectedBaseIds.includes(baseId);
+  const canBuild = canBuildAny({ level: base.level, modules: base.modules, supplied: held > 0 });
 
   const items: RadialMenuItem[] = [
     { icon: <X size={18} />, label: t("radial.close"), action: onClose },
@@ -733,6 +737,13 @@ export function BaseRadialMenu({
       action: canUpgrade ? () => onUpgrade(baseId) : undefined,
       disabled: !canUpgrade,
       testId: "radial-upgrade",
+    },
+    {
+      icon: <Hammer size={18} />,
+      label: t("radial.build"),
+      action: canBuild ? () => onBuild(baseId) : undefined,
+      disabled: !canBuild,
+      testId: "radial-build",
     },
     ...(canGive({ isMine: true, hasClanmates: getAllianceHexes(conn, myIdentity).size > 1 })
       ? [
