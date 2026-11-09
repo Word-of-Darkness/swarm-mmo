@@ -5377,11 +5377,12 @@
     // ─── command preset tests ─────────────────────────────────────────────
 
     #[test]
-    fn censor_chat_masks_profanity() {
-        let out = censor_chat("what the fuck");
-        assert!(!out.contains("fuck"), "{out}");
-        assert_eq!(out, "what the f***");
-        assert!(!censor_chat("you are a sh1t player").contains("sh1t"));
+    fn censor_chat_masks_slurs_and_severe_insults() {
+        assert_eq!(censor_chat("you are a bitch"), "you are a b****");
+        assert_eq!(censor_chat("shut up retard"), "shut up r*****");
+        assert_eq!(censor_chat("go kys"), "go k**");
+        // Leetspeak stays inside one word, so it is still caught.
+        assert!(!censor_chat("you n1gger").contains("n1gger"));
     }
 
     #[test]
@@ -5389,6 +5390,37 @@
         for clean in ["gg, nice attack", "assassin class", "Scunthorpe", "Grüezi mitenand", "你好"] {
             assert_eq!(censor_chat(clean), clean);
         }
+    }
+
+    /// Reports from players: each of these used to come out partly masked.
+    #[test]
+    fn censor_chat_has_no_false_positives_from_player_reports() {
+        for clean in [
+            // Matched "theass" across the space and the quote.
+            "what does the \"Assault\" upgrade do?",
+            "the “Assault” upgrade",
+            // Spanish: "di cuenta" across words, "apenas" and "darse" inside one word.
+            "me di cuenta",
+            "apenas tengo tropas",
+            "hay que darse prisa",
+            "EllGuzzTits",
+        ] {
+            assert_eq!(censor_chat(clean), clean);
+        }
+    }
+
+    /// Plain swearing is let through; only slurs and severe insults are masked.
+    #[test]
+    fn censor_chat_lets_mild_swearing_through() {
+        for mild in ["what the fuck", "big ass ship", "oh shit", "damn"] {
+            assert_eq!(censor_chat(mild), mild);
+        }
+    }
+
+    #[test]
+    fn censor_chat_masks_only_the_offending_word_and_keeps_the_rest_as_typed() {
+        assert_eq!(censor_chat("Grüezi  bitch\tdu  "), "Grüezi  b****\tdu  ");
+        assert_eq!(censor_chat("big bitch ship"), "big b**** ship");
     }
 
     #[test]
