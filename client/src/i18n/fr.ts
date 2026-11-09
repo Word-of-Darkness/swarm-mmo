@@ -641,6 +641,7 @@ export const fr: Catalog = {
   "radial.collapseCost": (f: Fmt, megaprobes: number, threshold: number) =>
     `${f.n(megaprobes)} / ${f.n(threshold)} mégasondes`,
   "radial.countingSuns": "comptage des soleils de cette galaxie en cours",
+  "radial.collapseNeedsOwner": "seul le propriétaire peut effondrer",
   "radial.sunControl": (f: Fmt, friendly: number, required: number) =>
     `${f.n(friendly)} / ${f.n(required)} soleils`,
 
@@ -1035,7 +1036,8 @@ export const fr: Catalog = {
   "fail.clanCreate": "Impossible de créer le clan. Le nom est peut-être déjà pris.",
   "fail.clanLeave": "Impossible de quitter le clan.",
   "fail.clanDisband": "Impossible de dissoudre le clan.",
-  "fail.clanJoin": "Impossible de rejoindre le clan. Il est peut-être complet.",
+  "fail.clanJoin": (f: Fmt, max: number) =>
+    `Impossible de rejoindre le clan. Un clan compte au plus ${f.n(max)} membres, et celui-ci est peut-être complet.`,
   "fail.skipTutorial": "Impossible de passer le tutoriel.",
   "fail.clanDecline": "Impossible de refuser l'invitation.",
   "fail.clanInvite": "Invitation refusée. Le clan est peut-être complet, ou le joueur est déjà invité ou dans un clan.",
@@ -1086,6 +1088,7 @@ export const fr: Catalog = {
   "select.count": (f: Fmt, n: number, noun: string) => `${f.n(n)} ${noun} sélectionnés`,
   "canvas.mapModeTitle": (_f: Fmt, label: string) => `Carte : ${label}`,
   "clan.sentInvites": "Invitations envoyées",
+  "clan.full": (f: Fmt, max: number) => `Le clan est complet (${f.n(max)} membres).`,
   "installPrompt.dontShow": "Ne plus afficher",
   "shortcuts.title": "Clavier et souris",
   "shortcuts.open": "Touches",
