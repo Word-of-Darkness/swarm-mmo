@@ -1128,6 +1128,11 @@ export const ru: Catalog = {
     return `${name}: отправлено ${f.n(+n)} ${noun}`;
   },
 
+  "log.repeat": (f: Fmt, sentence: string, n: string) => {
+    const word = f.pluralCat(+n) === "few" ? "раза" : "раз";
+    return `${sentence} (${f.n(+n)} ${word})`;
+  },
+
   "log.takenFrom": (_f: Fmt, name: string) => `Отнято у ${name}`,
   "log.lostTo": (_f: Fmt, name: string) => `Отошло к ${name}`,
   "log.capturedNeutralPlanet": "Захвачена ничья планета",

@@ -608,8 +608,9 @@ your finger, the dial locking onto a mark, and a send.</p>
 </ul>
 <p>Each group has a switch that mutes or restores everything in it at once. Open a group to set its entries individually.</p>
 <p>Muting stops the event being recorded at all, so nothing arrives in the panel and nothing is sent. Entries already stored come back when you turn the type on again; what happened while it was muted is gone.</p>
+<p>When the same player attacks, supports or launches at the same planet, sun, base or black hole of yours again, and the earlier entry is still unread with its latest event under ${b.logGroupMinutes} minutes old, the new event is added to that entry instead of getting its own. The entry shows the total number of probes, super-probes or megaprobes and how many times it happened, and moves to the top of the panel. Opening the Logs panel marks everything read, so the next event starts a new entry. Conquests, losses and Clan, Base and Command Center entries are never merged.</p>
 <h2>Push notifications</h2>
-<p>Below the subscriptions is a <b>Push notifications</b> switch, on browsers that support them. With it on, each recorded event also arrives as a notification on that device. It is per device, so enabling it on your phone leaves your desktop as it was, and a muted type sends nothing. Up to <b>${b.pushDevices}</b> devices can be registered at once; turning it on past that stops notifications on the one you enabled longest ago.</p>`,
+<p>Below the subscriptions is a <b>Push notifications</b> switch, on browsers that support them. With it on, the first event of a group arrives as a notification on that device, and each merged repeat quietly updates that notification, without sound or vibration, instead of sending another. It is per device, so enabling it on your phone leaves your desktop as it was, and a muted type sends nothing. Up to <b>${b.pushDevices}</b> devices can be registered at once; turning it on past that stops notifications on the one you enabled longest ago.</p>`,
     related: ["controls", "attacking", "black-holes", "clans"],
   },
   {

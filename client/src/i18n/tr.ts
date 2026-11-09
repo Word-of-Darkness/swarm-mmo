@@ -972,6 +972,8 @@ export const tr: Catalog = {
   "log.sentMegaprobes": (f: Fmt, name: string, n: string) =>
     `${name} ${f.n(+n)} mega sonda yolladı`,
 
+  "log.repeat": (f: Fmt, sentence: string, n: string) => `${sentence} (${f.n(+n)} kez)`,
+
   "log.takenFrom": (_f: Fmt, name: string) => `${name} elinden alındı`,
   "log.lostTo": (_f: Fmt, name: string) => `${name} karşısında kaybedildi`,
   "log.capturedNeutralPlanet": "Sahipsiz gezegen alındı",

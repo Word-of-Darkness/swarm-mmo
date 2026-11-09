@@ -973,6 +973,8 @@ export const fr: Catalog = {
   "log.sentMegaprobes": (f: Fmt, name: string, n: string) =>
     `${name} a envoyé ${f.n(+n)} ${f.plural(+n, "mégasonde", "mégasondes")}`,
 
+  "log.repeat": (f: Fmt, sentence: string, n: string) => `${sentence} (${f.n(+n)} fois)`,
+
   "log.takenFrom": (_f: Fmt, name: string) => `Pris à ${name}`,
   "log.lostTo": (_f: Fmt, name: string) => `Perdu face à ${name}`,
   "log.capturedNeutralPlanet": "Planète neutre capturée",

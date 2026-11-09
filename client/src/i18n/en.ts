@@ -1090,6 +1090,10 @@ export const en = {
   "log.sentMegaprobes": (f: Fmt, name: string, n: string) =>
     `${name} sent ${f.n(+n)} ${f.plural(+n, "megaprobe", "megaprobes")}`,
 
+  // A log row that stands for several merged repeats: the sentence, then how many events.
+  "log.repeat": (f: Fmt, sentence: string, n: string) =>
+    `${sentence} (${f.n(+n)} ${f.plural(+n, "time", "times")})`,
+
   "log.takenFrom": (_f: Fmt, name: string) => `Taken from ${name}`,
   "log.lostTo": (_f: Fmt, name: string) => `Lost to ${name}`,
   "log.capturedNeutralPlanet": "Captured neutral planet",
