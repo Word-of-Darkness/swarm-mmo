@@ -3163,6 +3163,100 @@
         assert_eq!(payload.matches('\u{1F}').count(), 2);
     }
 
+    // ─── log grouping ─────────────────────────────────────────────────────
+    //
+    // Many small swarms from one attacker at one planet used to write, and push, one row
+    // each. These pin the decision that folds a repeat into the existing row instead.
+
+    const NO_ACTOR: Identity = Identity::ZERO;
+
+    fn attacker() -> Identity { Identity::from_byte_array([3; 32]) }
+
+    fn grouped_row(log_id: u64, at_ms: u64) -> GameLog {
+        GameLog {
+            log_id,
+            player_id: Identity::from_byte_array([1; 32]),
+            log_type: LOG_TYPE_ATTACKED.to_string(),
+            planet_x: 10,
+            planet_y: -4,
+            timestamp: Timestamp::from_micros_since_unix_epoch((at_ms * 1000) as i64),
+            detail: log_detail("log.sentProbes", &["Slugcat", "5"]),
+            actor: attacker(),
+            event_count: 1,
+        }
+    }
+
+    fn same_key() -> LogGroupKey<'static> {
+        LogGroupKey { log_type: LOG_TYPE_ATTACKED, planet_x: 10, planet_y: -4, actor: attacker() }
+    }
+
+    #[test]
+    fn a_repeat_attack_inside_the_window_merges() {
+        let row = grouped_row(20, 1_000_000);
+        assert!(should_merge(&row, &same_key(), 1_000_000 + LOG_GROUP_WINDOW_MS - 1, 19, LOG_GROUP_WINDOW_MS));
+    }
+
+    #[test]
+    fn a_repeat_attack_does_not_merge_once_the_window_has_passed() {
+        let row = grouped_row(20, 1_000_000);
+        assert!(!should_merge(&row, &same_key(), 1_000_000 + LOG_GROUP_WINDOW_MS, 19, LOG_GROUP_WINDOW_MS));
+    }
+
+    #[test]
+    fn a_row_the_player_has_seen_is_never_merged_into() {
+        let row = grouped_row(20, 1_000_000);
+        assert!(!should_merge(&row, &same_key(), 1_000_001, 20, LOG_GROUP_WINDOW_MS));
+    }
+
+    #[test]
+    fn a_different_attacker_type_or_body_starts_its_own_row() {
+        let row = grouped_row(20, 1_000_000);
+        let now = 1_000_001;
+        let other_actor = LogGroupKey { actor: Identity::from_byte_array([4; 32]), ..same_key() };
+        let other_type = LogGroupKey { log_type: LOG_TYPE_SUPPORTED, ..same_key() };
+        let other_body = LogGroupKey { planet_x: 11, ..same_key() };
+        for key in [other_actor, other_type, other_body] {
+            assert!(!should_merge(&row, &key, now, 0, LOG_GROUP_WINDOW_MS));
+        }
+    }
+
+    #[test]
+    fn a_row_without_an_actor_never_groups() {
+        let row = GameLog { actor: NO_ACTOR, ..grouped_row(20, 1_000_000) };
+        let key = LogGroupKey { actor: NO_ACTOR, ..same_key() };
+        assert!(!should_merge(&row, &key, 1_000_001, 0, LOG_GROUP_WINDOW_MS));
+    }
+
+    #[test]
+    fn merging_sums_the_count_and_keeps_the_name() {
+        let old = log_detail("log.sentProbes", &["Slugcat", "5"]);
+        let new = log_detail("log.sentProbes", &["Slugcat", "7"]);
+        assert_eq!(merge_detail(&old, &new, 1), Some(log_detail("log.sentProbes", &["Slugcat", "12"])));
+    }
+
+    #[test]
+    fn merging_refuses_a_different_message() {
+        let old = log_detail("log.sentProbes", &["Slugcat", "5"]);
+        assert_eq!(merge_detail(&old, &log_detail("log.sentProbes", &["Renamed", "5"]), 1), None);
+        assert_eq!(merge_detail(&old, &log_detail("log.incoming", &["Slugcat", "5"]), 1), None);
+        assert_eq!(merge_detail("Slugcat sent 5 probes", &old, 1), None);
+        assert_eq!(merge_detail(&log_detail("log.sentProbes", &["Slugcat", "x"]), &old, 1), None);
+    }
+
+    #[test]
+    fn only_attack_support_and_incoming_types_group() {
+        for t in [
+            LOG_TYPE_ATTACKED, LOG_TYPE_SUPPORTED, LOG_TYPE_INCOMING,
+            LOG_TYPE_SUN_ATTACKED, LOG_TYPE_SUN_SUPPORTED, LOG_TYPE_SUN_INCOMING,
+            LOG_TYPE_BH_ATTACKED, LOG_TYPE_BH_SUPPORTED, LOG_TYPE_BH_INCOMING,
+        ] {
+            assert_eq!(log_group_sum_arg(t), Some(1), "{t}");
+        }
+        for t in [LOG_TYPE_CONQUERED, LOG_TYPE_LOST, LOG_TYPE_CLAN_INVITE, LOG_TYPE_COMMAND, LOG_TYPE_BASE_LOST] {
+            assert_eq!(log_group_sum_arg(t), None, "{t}");
+        }
+    }
+
     // ─── ownership-flip log pairing ───────────────────────────────────────
     //
     // The regression this covers: a sun taken from another player told the new owner
