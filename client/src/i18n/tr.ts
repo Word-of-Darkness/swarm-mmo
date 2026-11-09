@@ -644,6 +644,7 @@ export const tr: Catalog = {
   "radial.collapseCost": (f: Fmt, megaprobes: number, threshold: number) =>
     `${f.n(megaprobes)} / ${f.n(threshold)} mega sonda`,
   "radial.countingSuns": "bu galaksinin güneşleri sayılıyor",
+  "radial.collapseNeedsOwner": "yalnızca sahibi çökertebilir",
   "radial.sunControl": (f: Fmt, friendly: number, required: number) =>
     `${f.n(friendly)} / ${f.n(required)} güneş`,
 
@@ -1037,7 +1038,8 @@ export const tr: Catalog = {
   "fail.clanCreate": "Klan kurulamadı. İsim alınmış olabilir.",
   "fail.clanLeave": "Klandan ayrılınamadı.",
   "fail.clanDisband": "Klan dağıtılamadı.",
-  "fail.clanJoin": "Klana katılınamadı. Klan dolu olabilir.",
+  "fail.clanJoin": (f: Fmt, max: number) =>
+    `Klana katılınamadı. Bir klanda en fazla ${f.n(max)} üye olabilir ve bu klan dolu olabilir.`,
   "fail.skipTutorial": "Eğitim atlanamadı.",
   "fail.clanDecline": "Davet reddedilemedi.",
   "fail.clanInvite": "Davet reddedildi. Klan dolu olabilir ya da oyuncu zaten davetli veya bir klanda.",
@@ -1088,6 +1090,7 @@ export const tr: Catalog = {
   "select.count": (f: Fmt, n: number, noun: string) => `${f.n(n)} ${noun} seçildi`,
   "canvas.mapModeTitle": (_f: Fmt, label: string) => `Harita: ${label}`,
   "clan.sentInvites": "Gönderilen davetler",
+  "clan.full": (f: Fmt, max: number) => `Klan dolu (${f.n(max)} üye).`,
   "installPrompt.dontShow": "Tekrar gösterme",
   "shortcuts.title": "Klavye ve fare",
   "shortcuts.open": "Kısayol",

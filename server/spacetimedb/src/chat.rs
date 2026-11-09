@@ -359,14 +359,42 @@ pub(crate) fn clean_chat_content(content: &str) -> Result<String, String> {
     Ok(censor_chat(trimmed))
 }
 
-/// Replace swear words and slurs with asterisks (milder words keep their first letter). A clean message is
-/// returned as typed: rustrict's output drops every accent, which would turn "Grüezi" into
-/// "Gruezi" for no reason.
+/// What chat masks: slurs and other offensive words, and anything rustrict rates severe.
+/// Plain swearing ("ass", "shit", "fuck") is let through on purpose. rustrict's default
+/// (`INAPPROPRIATE`) also masks every mild profane or sexual hit, and those are where its
+/// false positives live: Spanish "apenas" and "darse" read as "penis" and "arse".
+fn chat_censor_threshold() -> rustrict::Type {
+    use rustrict::Type;
+    (Type::OFFENSIVE & Type::MODERATE_OR_HIGHER)
+        | ((Type::PROFANE | Type::SEXUAL | Type::MEAN) & Type::SEVERE)
+}
+
+/// Replace slurs and severe insults with asterisks, one whitespace-separated word at a time.
+///
+/// Per word because rustrict skips spaces and punctuation between letters (to catch
+/// "f u c k"), so over a whole message a match can start in one word and end in the next:
+/// `the "Assault" upgrade` read as "theass" and came out as `t*******ault" upgrade`. Splitting
+/// on whitespace only keeps leetspeak like "n1gger" in one piece. Whitespace is kept exactly
+/// as typed, and a word that is not masked is returned as typed: rustrict's output drops
+/// every accent, which would turn "Grüezi" into "Gruezi" for no reason.
 pub(crate) fn censor_chat(text: &str) -> String {
-    let (censored, analysis) = rustrict::Censor::from_str(text)
-        .with_censor_threshold(rustrict::Type::INAPPROPRIATE)
-        .censor_and_analyze();
-    if analysis.is(rustrict::Type::INAPPROPRIATE) { censored } else { text.to_string() }
+    let threshold = chat_censor_threshold();
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let word_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(word_end);
+        if !word.is_empty() {
+            let (censored, analysis) = rustrict::Censor::from_str(word)
+                .with_censor_threshold(threshold)
+                .censor_and_analyze();
+            out.push_str(if analysis.is(threshold) { &censored } else { word });
+        }
+        let space_end = after.find(|c: char| !c.is_whitespace()).unwrap_or(after.len());
+        out.push_str(&after[..space_end]);
+        rest = &after[space_end..];
+    }
+    out
 }
 
 /// Error a chat send returns when the sender's cooldown bucket is empty. The client keys
