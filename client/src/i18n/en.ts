@@ -593,6 +593,8 @@ export const en = {
     `${f.n(megaprobes)} / ${f.n(threshold)} megaprobes`,
   /** Stands in for the sun-control line while the galaxy's suns are still arriving. */
   "radial.countingSuns": "counting this galaxy's suns",
+  /** Leads the Collapse button's detail lines on a black hole someone else owns. */
+  "radial.collapseNeedsOwner": "only the owner can collapse",
   /** The Collapse button's second detail line: friendly suns over the suns required. */
   "radial.sunControl": (f: Fmt, friendly: number, required: number) =>
     `${f.n(friendly)} / ${f.n(required)} suns`,
@@ -1156,7 +1158,8 @@ export const en = {
   "fail.clanCreate": "Could not create the clan. The name may be taken.",
   "fail.clanLeave": "Could not leave the clan.",
   "fail.clanDisband": "Could not disband the clan.",
-  "fail.clanJoin": "Could not join the clan. It may be full.",
+  "fail.clanJoin": (f: Fmt, max: number) =>
+    `Could not join the clan. A clan holds at most ${f.n(max)} members, and this one may be full.`,
   "fail.skipTutorial": "Could not skip the tutorial.",
   "fail.clanDecline": "Could not decline the invite.",
   "fail.clanInvite": "Invite refused. The clan may be full, or the player is already invited or in a clan.",
@@ -1207,6 +1210,7 @@ export const en = {
   "select.count": (f: Fmt, n: number, noun: string) => `${f.n(n)} ${noun} selected`,
   "canvas.mapModeTitle": (_f: Fmt, label: string) => `${label} map`,
   "clan.sentInvites": "Sent invites",
+  "clan.full": (f: Fmt, max: number) => `The clan is full (${f.n(max)} members).`,
   "installPrompt.dontShow": "Don't show again",
   "shortcuts.title": "Keyboard and mouse",
   "shortcuts.open": "Shortcuts",
