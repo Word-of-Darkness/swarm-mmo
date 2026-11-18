@@ -464,6 +464,13 @@ export const PREVIEW_SCAN_LIMIT: number = 20000;
 export const COMMAND_BATCH_SIZE: number = 200;
 
 /**
+ * Gap before the next Command Center slice, measured from the start of the current one. A
+ * slice runs ~50 ms on the single reducer thread, so 50 ms meant back-to-back slices that held
+ * it ~95% busy.
+ */
+export const COMMAND_CONTINUATION_DELAY_MS: number = 200;
+
+/**
  * Bodies one bulk reducer call may carry. Matches COMMAND_BATCH_SIZE, the write budget a
  * Command Center slice already runs at.
  */
@@ -486,6 +493,13 @@ export const SCHEDULE_MAX_MINUTES: number = 1440;
  */
 
 export const MAX_LOGS_PER_PLAYER: number = 50;
+
+/**
+ * A repeated attack, support or incoming swarm from the same player on the same body merges
+ * into the existing unread log entry if that entry's latest event is younger than this. 15
+ * minutes.
+ */
+export const LOG_GROUP_WINDOW_MS: number = 900000;
 
 export const MAX_CHAT_MESSAGE_LENGTH: number = 200;
 

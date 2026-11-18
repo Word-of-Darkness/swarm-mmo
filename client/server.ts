@@ -8,6 +8,7 @@ import { fileURLToPath } from "url";
 import { config } from "dotenv";
 import { Resend } from "resend";
 import { DbConnection } from "./src/generated/index.js";
+import type { GameLog } from "./src/generated/types.js";
 import { SenderError } from "spacetimedb";
 import { TimeoutError, withTimeout } from "./src/timeout.js";
 import { mountSsrRoutes } from "./src/ssr/mount.js";
@@ -21,7 +22,7 @@ import {
 import { alternatesFor, sitemapPages, urlFor } from "./src/ssr/routes.js";
 import { lastmodFor } from "./src/ssr/lastmod.js";
 import { render404 } from "./src/ssr/pages/NotFound.js";
-import { logTitle, renderLogDetail } from "./src/logDetail.js";
+import { logTitle, renderLogRow } from "./src/logDetail.js";
 import { makeT } from "./src/i18n/t.js";
 import { registerAllCatalogs } from "./src/i18n/catalogsEager.js";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "./src/i18n/locale.js";
@@ -30,7 +31,7 @@ import { resetLeaderboardCache } from "./src/ssr/leaderboard.js";
 import httpProxy from "http-proxy";
 import { createServer } from "http";
 import type { Socket } from "net";
-import { SocketCap, clientAddress } from "./src/socketCap.js";
+import { SocketCap, admissionKey, clientAddress, isIdentityKey } from "./src/socketCap.js";
 import {
   capSubscriptionList,
   parsePushSubscription,
@@ -704,55 +705,76 @@ function setupLogNotifications(conn: DbConnection) {
     // now primed from this snapshot, which is why raising it above is unconditional.)
     if (ctx.event.tag === "SubscribeApplied") return;
 
-    if (!log.playerId) return;
-    const playerHex = log.playerId.toHexString();
-
-    if (!pushSubsLoaded) {
-      if (!warnedPushCacheUnavailable) {
-        warnedPushCacheUnavailable = true;
-        console.warn("[Push] subscription cache has never loaded — notifications are being skipped");
-      }
-      return;
-    }
-
-    // Cache lookup, not a query: logs are inserted game-wide at combat rate, and the
-    // overwhelming majority belong to players with no push subscription at all.
-    const subs = getPushSubscriptions(playerHex);
-    if (subs.length === 0) return;
-
-    // No key filter here any more. Both doors into `pushSubsByIdentity` — the subscribe
-    // handler and the SQL refresh — go through `parsePushSubscription`, which already
-    // enforces the RFC 8291 key sizes, so a bad key cannot be in the map to begin with.
-    // This ran per log row game-wide at combat rate and logged the offending value in full,
-    // which a fabricated key turned into a second problem of its own.
-
-    // Same catalogue the Logs panel renders from, so the two cannot drift again, and the
-    // same renderer, so a structured row becomes a sentence here too. Until a per-player
-    // language is stored, that sentence is English.
-    const t = makeT(DEFAULT_LOCALE);
-    const payload = JSON.stringify({
-      title: "SWARM",
-      body: `${logTitle(log.logType, t)}: ${renderLogDetail(log.detail, t)}`,
-      tag: `swarm-log-${log.logId}`,
-    });
-
-    for (const sub of subs) {
-      webpush.sendNotification(sub, payload).catch((err: { statusCode?: number; message?: string }) => {
-        console.error(`[Push] sendNotification failed: ${err.message || err.statusCode}`);
-        if (err.statusCode === 410 || err.statusCode === 404) {
-          // Gone for good — drop it locally too, so the next log for this player
-          // doesn't retry a dead endpoint until the cache refreshes.
-          uncachePushSubscription(playerHex, sub.endpoint);
-          if (serviceConn) {
-            serviceConn.reducers.unregisterPushSubscription({
-              identityHex: playerHex,
-              endpoint: sub.endpoint,
-            }).catch(() => {});
-          }
-        }
-      });
-    }
+    pushLogRow(log, true);
   });
+
+  // A repeat merged into an existing row (`insert_log_from` in the module) updates it in
+  // place: same log id, so the same notification tag, and the device replaces the
+  // notification it is already showing with the new total instead of stacking another.
+  // Sent quietly; the first event of the group already alerted. Updates never come from
+  // the subscription snapshot, so the watermark above has nothing to guard here.
+  conn.db.game_log2.onUpdate((ctx, _old, log) => {
+    if (ctx.event.tag === "SubscribeApplied") return;
+    pushLogRow(log, false);
+  });
+}
+
+/**
+ * Send one log row to every device its player registered for push. With `alert` false the
+ * device swaps the text of the notification carrying the same tag, without sound or
+ * vibration.
+ */
+function pushLogRow(log: GameLog, alert: boolean): void {
+  if (!log.playerId) return;
+  const playerHex = log.playerId.toHexString();
+
+  if (!pushSubsLoaded) {
+    if (!warnedPushCacheUnavailable) {
+      warnedPushCacheUnavailable = true;
+      console.warn("[Push] subscription cache has never loaded — notifications are being skipped");
+    }
+    return;
+  }
+
+  // Cache lookup, not a query: logs are inserted game-wide at combat rate, and the
+  // overwhelming majority belong to players with no push subscription at all.
+  const subs = getPushSubscriptions(playerHex);
+  if (subs.length === 0) return;
+
+  // No key filter here any more. Both doors into `pushSubsByIdentity` — the subscribe
+  // handler and the SQL refresh — go through `parsePushSubscription`, which already
+  // enforces the RFC 8291 key sizes, so a bad key cannot be in the map to begin with.
+  // This ran per log row game-wide at combat rate and logged the offending value in full,
+  // which a fabricated key turned into a second problem of its own.
+
+  // Same catalogue the Logs panel renders from, so the two cannot drift again, and the
+  // same renderer, so a structured row becomes a sentence here too. Until a per-player
+  // language is stored, that sentence is English.
+  const t = makeT(DEFAULT_LOCALE);
+  const payload = JSON.stringify({
+    title: "SWARM",
+    body: `${logTitle(log.logType, t)}: ${renderLogRow(log, t)}`,
+    tag: `swarm-log-${log.logId}`,
+    renotify: alert,
+    silent: !alert,
+  });
+
+  for (const sub of subs) {
+    webpush.sendNotification(sub, payload).catch((err: { statusCode?: number; message?: string }) => {
+      console.error(`[Push] sendNotification failed: ${err.message || err.statusCode}`);
+      if (err.statusCode === 410 || err.statusCode === 404) {
+        // Gone for good — drop it locally too, so the next log for this player
+        // doesn't retry a dead endpoint until the cache refreshes.
+        uncachePushSubscription(playerHex, sub.endpoint);
+        if (serviceConn) {
+          serviceConn.reducers.unregisterPushSubscription({
+            identityHex: playerHex,
+            endpoint: sub.endpoint,
+          }).catch(() => {});
+        }
+      }
+    });
+  }
 }
 
 
@@ -2425,7 +2447,15 @@ app.use(express.static(dist, { index: false, maxAge: "1h" }));
  * playing on a laptop and a phone at once is ordinary. Raise it with the environment
  * variable if a real player is ever refused.
  */
-const MAX_SOCKETS_PER_IP = numberFromEnv("MAX_SOCKETS_PER_IP", 4, 1);
+const MAX_SOCKETS_PER_IP = numberFromEnv("MAX_SOCKETS_PER_IP", 64, 1);
+
+/**
+ * How many SpacetimeDB WebSockets one attested account may hold open at once. See
+ * `admissionKey`: the address cap above is in practice a cap per Railway edge address, which
+ * many unrelated players share, so it is set high and this is the one that bounds a person.
+ * Four covers a laptop and a phone with a reconnect in flight on each.
+ */
+const MAX_SOCKETS_PER_IDENTITY = numberFromEnv("MAX_SOCKETS_PER_IDENTITY", 4, 1);
 
 /** How often the aggregate socket count, and the memory report below it, are logged.
  *  Env-tunable so a soak test can read the memory line at a cadence shorter than 5
@@ -2439,6 +2469,8 @@ const SOCKET_USAGE_LOG_MS = numberFromEnv("SOCKET_USAGE_LOG_MS", 5 * 60_000, 100
  * that runs here is otherwise covered.
  */
 const socketCap = new SocketCap(MAX_SOCKETS_PER_IP);
+/** The same accounting for attested accounts; see `admissionKey`. */
+const identitySocketCap = new SocketCap(MAX_SOCKETS_PER_IDENTITY);
 
 // ── Egress accounting ─────────────────────────────────────────────────────────
 //
@@ -2456,17 +2488,21 @@ const socketCap = new SocketCap(MAX_SOCKETS_PER_IP);
 // compressed frames or not.
 
 /** Burst allowance per socket. Has to cover one connect: a client is sent a snapshot of
- *  everything it subscribes to before anything else, and ~2 MB is normal. */
-const EGRESS_BURST_BYTES = numberFromEnv("EGRESS_BURST_MB", 16, 1) * 1024 * 1024;
+ *  everything it subscribes to before anything else, and a large empire's runs to tens of MB.
+ *  Raised from 16 in Nov 2026, when it was cutting the biggest players every few minutes. */
+const EGRESS_BURST_BYTES = numberFromEnv("EGRESS_BURST_MB", 48, 1) * 1024 * 1024;
 
-/** Sustained allowance per socket once the burst is spent. 64 KILOBYTES/s (not kilobits) is
- *  ~5x what the busiest real socket averaged over the calm week before the abuse. */
-const EGRESS_RATE_BYTES_PER_SEC = numberFromEnv("EGRESS_RATE_KBPS", 64, 1) * 1024;
+/** Sustained allowance per socket once the burst is spent, in KILOBYTES/s (not kilobits).
+ *  Was 64, ~5x the busiest socket of Sep 2026; by Nov 2026 a large active empire streamed
+ *  ~110 KB/s and was being cut 10-27 times an hour, which players saw as "cannot log in". */
+const EGRESS_RATE_BYTES_PER_SEC = numberFromEnv("EGRESS_RATE_KBPS", 256, 1) * 1024;
 
 /** Hourly ceiling for one /24 or /64. Grouped rather than per-address because the pools that
- *  did this were neighbours inside one /24; see `subnetKey`. */
+ *  did this were neighbours inside one /24; see `subnetKey`. Equal to the global ceiling, so
+ *  inert, until `clientAddress` returns the player's address on upgrades: today the subnet is
+ *  a Railway edge /24 shared by many unrelated players (see `admissionKey`). */
 const EGRESS_SUBNET_BYTES_PER_HOUR =
-  numberFromEnv("EGRESS_SUBNET_GB_PER_HOUR", 0.75, 0.001) * 1024 * 1024 * 1024;
+  numberFromEnv("EGRESS_SUBNET_GB_PER_HOUR", 2.5, 0.001) * 1024 * 1024 * 1024;
 
 /** Hourly ceiling for the whole service, and so the real bound on the bill. The calm
  *  baseline is ~0.55 GB/h, the abuse ran at ~8 GB/h. */
@@ -2545,6 +2581,8 @@ interface LiveSocket {
   readonly id: string;
   readonly socket: Socket;
   readonly address: string;
+  /** `admissionKey`: what this socket's cap slot and any egress cooldown are counted on. */
+  readonly key: string;
   readonly subnet: string;
   readonly startedAt: number;
   /** Last reading of `socket.bytesWritten`, i.e. the socket's lifetime total. */
@@ -2581,7 +2619,8 @@ const liveSockets = new Set<LiveSocket>();
 const socketBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
 const subnetBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
 const globalBytes = new RollingBytes(EGRESS_WINDOW_MINUTES);
-/** Addresses refused for a moment after one of their sockets was closed for overspending. */
+/** Admission keys (see `admissionKey`) refused for a moment after one of their sockets was
+ *  closed for overspending. */
 const egressCooldowns = new Cooldowns(EGRESS_COOLDOWN_MS);
 let nextSocketId = 0;
 
@@ -2800,7 +2839,7 @@ function closeForEgress(live: LiveSocket, reason: string, cooldown: boolean): vo
   );
   if (!EGRESS_ENFORCE) return;
   live.closing = true;
-  if (cooldown) egressCooldowns.set(live.address, Date.now());
+  if (cooldown) egressCooldowns.set(live.key, Date.now());
   live.socket.destroy();
 }
 
@@ -2951,54 +2990,6 @@ server.on("upgrade", (req, socket: Socket, head) => {
     const subnet = subnetKey(ip);
     const now = Date.now();
 
-    if (BLOCKED_SUBNETS.has(subnet)) {
-      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
-    }
-
-    // Refused for spending, not for connecting. Every one of these outlives the socket that
-    // caused it, so a client that exhausts one connection and immediately opens another is
-    // still refused — which is the hole a per-address socket count cannot close, because
-    // the address is the part that is cheap to change.
-    //
-    // The address cooldown is checked first and reported separately, because it is the one
-    // refusal that names a single client rather than a whole range: it is what a socket we
-    // closed ourselves gets instead of being allowed to stream a fresh snapshot every second
-    // until its neighbours are locked out with it.
-    const subnetSpent = subnetOverBudget(subnet, now);
-    const reason = egressCooldowns.has(ip, now)
-      ? "cooling down after a closed socket"
-      : subnetSpent
-        ? `${subnet} over its hourly budget`
-        : globalOverBudget(now)
-          ? "service over its hourly budget"
-          : null;
-    if (reason) {
-      // Logged whether or not it is acted on, so `EGRESS_ENFORCE=0` reports the refusals it
-      // would have made as well as the closes. Same reasoning as `closeForEgress`.
-      console.warn(`Egress: ${EGRESS_ENFORCE ? "refused" : "would refuse"} ${ip}, ${reason}`);
-      if (EGRESS_ENFORCE) {
-        socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
-        socket.destroy();
-        return;
-      }
-    }
-
-    const release = socketCap.take(ip);
-    if (!release) {
-      console.warn(
-        `WebSocket cap: refused ${ip}, ${socketCap.count(ip)} already open `
-        + `(max ${MAX_SOCKETS_PER_IP})`,
-      );
-      // An explicit 503 rather than a bare destroy: the SDK then reports a failed connect
-      // and backs off through `scheduleReconnect`, instead of seeing a socket that opened
-      // and vanished for no stated reason.
-      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
-      socket.destroy();
-      return;
-    }
-
     // Identity, and the tier it buys. `deviceHex` is null for a token-less connect (a
     // brand-new browser's first-ever socket) or a token whose claim does not parse; either
     // way there is nothing to look up and the socket starts on the low tier, same as an
@@ -3016,10 +3007,66 @@ server.on("upgrade", (req, socket: Socket, head) => {
     //
     // `!attestCacheLoaded` — an unloaded cache means "unknown", not "nobody is attested", so
     // it must never tier anyone down either; see its own doc comment for why.
+    //
+    // Resolved before admission because it also decides what the cap and the cooldown count
+    // against (`admissionKey`).
     const deviceHex = identityFromUpgradeUrl(url);
     const primaryHex = deviceHex !== null ? attestCache.primary(deviceHex) : null;
-    const attested = deviceHex !== null && attestCache.isAttested(deviceHex, now);
+    // Ever, not currently: see `everAttested`. A lapsed solve still proves a person behind
+    // the account, and the client re-solves right after this socket says who it is.
+    const attested = deviceHex !== null && attestCache.everAttested(deviceHex);
     const fullTier = !TURNSTILE_ENABLED || !attestCacheLoaded || attested;
+    const key = admissionKey(primaryHex ?? deviceHex, attested, ip);
+    const cap = isIdentityKey(key) ? identitySocketCap : socketCap;
+
+    if (BLOCKED_SUBNETS.has(subnet)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
+    // Refused for spending, not for connecting. Every one of these outlives the socket that
+    // caused it, so a client that exhausts one connection and immediately opens another is
+    // still refused — which is the hole a per-address socket count cannot close, because
+    // the address is the part that is cheap to change.
+    //
+    // The address cooldown is checked first and reported separately, because it is the one
+    // refusal that names a single client rather than a whole range: it is what a socket we
+    // closed ourselves gets instead of being allowed to stream a fresh snapshot every second
+    // until its neighbours are locked out with it.
+    const subnetSpent = subnetOverBudget(subnet, now);
+    const reason = egressCooldowns.has(key, now)
+      ? "cooling down after a closed socket"
+      : subnetSpent
+        ? `${subnet} over its hourly budget`
+        : globalOverBudget(now)
+          ? "service over its hourly budget"
+          : null;
+    if (reason) {
+      // Logged whether or not it is acted on, so `EGRESS_ENFORCE=0` reports the refusals it
+      // would have made as well as the closes. Same reasoning as `closeForEgress`.
+      console.warn(`Egress: ${EGRESS_ENFORCE ? "refused" : "would refuse"} ${ip}, ${reason}`);
+      if (EGRESS_ENFORCE) {
+        socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+        socket.destroy();
+        return;
+      }
+    }
+
+    const release = cap.take(key);
+    if (!release) {
+      console.warn(
+        `WebSocket cap: refused ${ip} (${isIdentityKey(key) ? `identity ${key.slice(3, 11)}` : "by address"}), `
+        + `${cap.count(key)} already open (max ${isIdentityKey(key) ? MAX_SOCKETS_PER_IDENTITY : MAX_SOCKETS_PER_IP})`,
+      );
+      // An explicit 503 rather than a bare destroy: the SDK then reports a failed connect
+      // and backs off through `scheduleReconnect`, instead of seeing a socket that opened
+      // and vanished for no stated reason.
+      socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
     const budget = fullTier
       ? new ByteBudget(EGRESS_BURST_BYTES, EGRESS_RATE_BYTES_PER_SEC, now)
       : new ByteBudget(EGRESS_LOW_BURST_BYTES, EGRESS_LOW_RATE_BYTES_PER_SEC, now);
@@ -3028,6 +3075,7 @@ server.on("upgrade", (req, socket: Socket, head) => {
       id: `s${nextSocketId++}`,
       socket,
       address: ip,
+      key,
       subnet,
       startedAt: now,
       bytesWritten: socket.bytesWritten,
@@ -3103,7 +3151,9 @@ setInterval(() => {
   const now = Date.now();
   const hourly = globalBytes.bytesInWindow(GLOBAL_KEY, now);
   const [worstSubnet] = subnetBytes.top(1, now);
-  const { total, addresses, busiest, atCap } = socketCap.summary();
+  const byAddress = socketCap.summary();
+  const byIdentity = identitySocketCap.summary();
+  const addresses = byAddress.addresses + byIdentity.addresses;
 
   // Unconditional, and ahead of the "nothing connected" return below: an idle service —
   // most visibly right after a restart, which is exactly the state a memory baseline is
@@ -3126,8 +3176,10 @@ setInterval(() => {
     return;
   }
   console.log(
-    `WebSocket usage: ${total} open across ${addresses} addresses, `
-    + `busiest ${busiest}, at cap ${atCap} (max ${MAX_SOCKETS_PER_IP}); `
+    `WebSocket usage: ${byIdentity.total} open across ${byIdentity.addresses} accounts, `
+    + `at cap ${byIdentity.atCap} (max ${MAX_SOCKETS_PER_IDENTITY}); `
+    + `${byAddress.total} open across ${byAddress.addresses} addresses, `
+    + `busiest ${byAddress.busiest}, at cap ${byAddress.atCap} (max ${MAX_SOCKETS_PER_IP}); `
     + `egress ${mib(hourly)}/h of ${mib(EGRESS_GLOBAL_BYTES_PER_HOUR)}`
     + (worstSubnet ? `, busiest subnet ${worstSubnet.key} at ${mib(worstSubnet.bytes)}` : ""),
   );

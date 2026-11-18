@@ -268,6 +268,10 @@ pub const COMMAND_PERCENT_MIN: u32 = 1;
 pub const COMMAND_PERCENT_MAX: u32 = 100;
 pub const COMMAND_PREVIEW_SCAN_LIMIT: usize = 20000;
 pub const COMMAND_BATCH_SIZE: u32 = 200;
+/// Gap before the next Command Center slice, measured from the start of the current one. A
+/// slice runs ~50 ms on the single reducer thread, so 50 ms meant back-to-back slices that held
+/// it ~95% busy.
+pub const COMMAND_CONTINUATION_DELAY_MS: u64 = 200;
 /// Bodies one bulk reducer call may carry. Matches COMMAND_BATCH_SIZE, the write budget a
 /// Command Center slice already runs at.
 pub const BULK_MAX_BODIES: usize = 200;
@@ -283,6 +287,10 @@ pub const COMMAND_SCHEDULE_MAX_MINUTES: u32 = 1440;
 // how long emotes last, and the per-address cap on new guest accounts.
 
 pub const MAX_LOGS_PER_PLAYER: usize = 50;
+/// A repeated attack, support or incoming swarm from the same player on the same body merges
+/// into the existing unread log entry if that entry's latest event is younger than this. 15
+/// minutes.
+pub const LOG_GROUP_WINDOW_MS: u64 = 900000;
 pub const MAX_CHAT_MESSAGE_LENGTH: usize = 200;
 /// Chat messages one account may send back to back, global and clan chat combined, before the
 /// chat cooldown applies.

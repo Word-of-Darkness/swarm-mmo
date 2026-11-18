@@ -31,6 +31,7 @@ import {
   tieredThresholdFloor,
   MAX_LEVEL,
   MAX_LOGS_PER_PLAYER,
+  LOG_GROUP_WINDOW_MS,
   MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER,
   MAX_UPGRADE_LEVEL,
   fullDiskLifetimeDays,
@@ -402,6 +403,8 @@ export function balance(locale: Locale) {
 
     /** Log rows kept per player before the oldest are pruned. */
     logsKept: n(MAX_LOGS_PER_PLAYER),
+    /** Minutes after its latest event during which an unread log entry absorbs a repeat. */
+    logGroupMinutes: n(LOG_GROUP_WINDOW_MS / 60_000),
     /** Devices one account may have registered for push notifications at once. */
     pushDevices: n(MAX_PUSH_SUBSCRIPTIONS_PER_PLAYER),
     /** New guest accounts one network address may create per 24 hours. */

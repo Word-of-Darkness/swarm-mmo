@@ -957,6 +957,8 @@ export const zh: Catalog = {
   "log.sentMegaprobes": (f: Fmt, name: string, n: string) =>
     `${name} 派出了 ${f.n(+n)} 个巨型探针`,
 
+  "log.repeat": (f: Fmt, sentence: string, n: string) => `${sentence}（${f.n(+n)} 次）`,
+
   "log.takenFrom": (_f: Fmt, name: string) => `从 ${name} 手中夺得`,
   "log.lostTo": (_f: Fmt, name: string) => `被 ${name} 夺走`,
   "log.capturedNeutralPlanet": "占领了一颗无主行星",
