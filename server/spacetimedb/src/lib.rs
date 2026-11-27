@@ -1021,6 +1021,9 @@ pub struct UpgradeAutomation {
     pub owner_id: Identity,
 }
 
+/// The one `service_config` row's key. Written once by `init`, read by `require_service`.
+const SERVICE_CONFIG_KEY: &str = "service";
+
 #[table(accessor = service_config, private)]
 pub struct ServiceConfig {
     #[primary_key]
@@ -5373,6 +5376,15 @@ fn ensure_world_loops(ctx: &ReducerContext) {
 
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
+    // The publisher is the service. `init` runs as the identity that created the database,
+    // which is the same token Express connects with (entrypoint.sh publishes with
+    // SPACETIMEDB_TOKEN; the e2e harness hands Express the owner token). Recording it here
+    // leaves no window after a fresh publish in which an arbitrary client could claim the
+    // role first; `register_service` only confirms it.
+    ctx.db.service_config().insert(ServiceConfig {
+        key: SERVICE_CONFIG_KEY.to_string(),
+        service_identity: ctx.sender(),
+    });
     ensure_world_loops(ctx);
     // Create the first galaxy (centered at the origin); it generates in batched bands.
     // Protected, because a world nobody can spawn into is not a world; the open galaxy the
@@ -5686,7 +5698,7 @@ fn parse_identity(hex: &str) -> Result<Identity, String> {
 /// email verification, push registration, world reset, …).
 fn require_service(ctx: &ReducerContext) -> Result<Identity, String> {
     let sender = ctx.sender();
-    let service = ctx.db.service_config().key().find(&"service".to_string())
+    let service = ctx.db.service_config().key().find(&SERVICE_CONFIG_KEY.to_string())
         .ok_or("Service not configured")?;
     if service.service_identity != sender {
         return Err("Not authorized".to_string());
@@ -10960,7 +10972,7 @@ pub fn set_email_unsubscribed(ctx: &ReducerContext, identity_hex: String, unsubs
     let actor = acting_identity(ctx);
 
     // Determine target: service can unsubscribe any player, players can only unsubscribe themselves
-    let target = if let Some(service) = ctx.db.service_config().key().find(&"service".to_string()) {
+    let target = if let Some(service) = ctx.db.service_config().key().find(&SERVICE_CONFIG_KEY.to_string()) {
         if service.service_identity == sender {
             parse_identity(&identity_hex)?
         } else {
