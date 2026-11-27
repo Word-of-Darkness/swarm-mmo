@@ -6828,7 +6828,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           descriptor.launch(conn, { sourceId: src.sourceId, targetId, count: src.count, viaGateId: via });
         }
       } else if (sources.length > 0) {
-        descriptor.launchBulk(conn, { targetId, sources });
+        for (const call of descriptor.launchBulk(conn, { targetId, sources })) {
+          void reportOutcome(call, { fail: t("fail.send") });
+        }
       }
     }
     setAttackSlider(null);

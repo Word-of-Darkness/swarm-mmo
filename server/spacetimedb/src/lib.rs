@@ -455,7 +455,7 @@ const CPU_REGEN_INTERVAL_MS: u64 = 60_000 / CPU_REGEN_PER_MIN as u64;
 /// Calls a player may fire back to back before the gate bites. Sized so no single human
 /// gesture can reach it: the bulk reducers mean the largest gesture in the game is one call.
 const ACTION_BUDGET_MAX: u32 = 50;
-/// Milliseconds per regained token — 3.3 calls/s sustained, a full bucket in 18 s from
+/// Milliseconds per regained token — 2 calls/s sustained, a full bucket in 25 s from
 /// empty. The bucket advances in whole tokens, so this is the unit `apply_action_regen`
 /// consumes and the remainder it preserves.
 const ACTION_REGEN_INTERVAL_MS: u64 = 500;
@@ -464,11 +464,6 @@ const ACTION_LOCKOUT_MS: [u64; 4] = [5_000, 30_000, 120_000, 600_000];
 /// A player whose last trip is older than this starts the ladder again at the first step,
 /// so one bad afternoon does not follow an honest account around forever.
 const ACTION_VIOLATION_DECAY_MS: u64 = 3_600_000;
-/// Launches a bulk call may carry per burst-rate token. Without it a bulk call is one token
-/// for up to `BULK_MAX_BODIES` swarms, which made the bulk reducer the cheapest way to flood
-/// the world with one-probe swarms. A 200-planet send costs 10 of the 50 tokens, so no human
-/// gesture comes near the budget.
-const BULK_LAUNCHES_PER_TOKEN: usize = 20;
 
 /// Bodies one bulk reducer call may act on. Matches `COMMAND_BATCH_SIZE`, the per-
 /// transaction write budget the Command Center already proved out; the client chunks a
@@ -5833,12 +5828,6 @@ fn attestation_fresh(expires_at: Timestamp, now: Timestamp) -> bool {
 fn allow_player_action(ctx: &ReducerContext, actor: Identity) -> Result<bool, String> {
     require_attested(ctx, actor)?;
     Ok(allow_action(ctx, actor))
-}
-
-/// `allow_player_action` for a call that spends `cost` tokens. See `allow_action_cost`.
-fn allow_player_action_cost(ctx: &ReducerContext, actor: Identity, cost: u32) -> Result<bool, String> {
-    require_attested(ctx, actor)?;
-    allow_action_cost(ctx, actor, cost)
 }
 
 /// Emits a `#[reducer]` entry point with the standard player-action gate: resolve the

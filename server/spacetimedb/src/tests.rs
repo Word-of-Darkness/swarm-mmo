@@ -1720,17 +1720,6 @@
     }
 
     #[test]
-    fn a_full_bulk_launch_costs_a_fifth_of_the_bucket() {
-        assert_eq!(bulk_launch_cost(1), 1);
-        assert_eq!(bulk_launch_cost(BULK_LAUNCHES_PER_TOKEN), 1);
-        assert_eq!(bulk_launch_cost(BULK_LAUNCHES_PER_TOKEN + 1), 2);
-        assert_eq!(bulk_launch_cost(BULK_MAX_BODIES), 10);
-        // The largest legal call must always be payable from a full bucket, or no player
-        // could ever send it.
-        assert!(bulk_launch_cost(BULK_MAX_BODIES) <= ACTION_BUDGET_MAX);
-    }
-
-    #[test]
     fn a_bulk_launch_may_not_repeat_a_source() {
         let l = |source_id| crate::command::BulkLaunch { source_id, probe_count: 1 };
         assert!(bulk_sources_distinct(&[l(1), l(2), l(3)]).is_ok());
