@@ -3746,7 +3746,7 @@ fn effective_planet_attack_threshold(
     // the two this used to have. The base branch used to fall through to the planet arm,
     // which reads `target_planet_id` — always 0 on a base-bound row — and so always priced
     // one as an unreachable target. Priced here exactly as the setter prices it: a base
-    // outside every galaxy (the common case) pays no toll, via the same `galaxy_containing`
+    // outside every galaxy (the common case) pays no toll, via the same `base_galaxy`
     // this mirrors, not the generic "target gone" fallback above.
     if auto.target_sun_id != 0 {
         let Some(target_galaxy_id) = ctx.db.sun2().sun_id().find(auto.target_sun_id).map(|s| s.galaxy_id)
@@ -3761,7 +3761,7 @@ fn effective_planet_attack_threshold(
         let Some(base) = ctx.db.base().base_id().find(auto.target_base_id) else {
             return Some(auto.threshold);
         };
-        let raw_toll = galaxy_containing(ctx, base.position_x, base.position_y)
+        let raw_toll = base_galaxy(ctx, &base)
             .map_or(0, |g| border_toll(ctx, source_galaxy_id, g));
         return planet_relay_firing_threshold(LaunchKind::PlanetSun, auto.threshold, raw_toll, source_level);
     }
@@ -3971,6 +3971,10 @@ fn collapse_eligibility(
 /// Ownership is deliberately NOT a branch here. `require_own_planet` / `require_own_sun`
 /// already own it and word it by role, and a black hole checks it inline against the
 /// string `collapse_eligibility` uses.
+///
+/// Before re-enabling gifting (`GIFTING_ENABLED`), add a galaxy rule here: a clanmate who
+/// lives in a galaxy still in its grace period must not be able to hand bodies there to an
+/// outsider, or the gift reopens the hole `base_is_native` and `may_raise_base` close.
 ///
 /// Branch ORDER is load-bearing and pinned by a test. The self check must come first
 /// because `are_allied` short-circuits `a == b` to `true`: a player giving to themselves
@@ -6653,12 +6657,42 @@ fn cell_occupied(ctx: &ReducerContext, x: i32, y: i32) -> bool {
 /// geometric question instead: which disk is the target cell standing in. The galaxy table
 /// holds a handful of rows, so the scan is cheaper than the index probe it replaces.
 fn galaxy_containing(ctx: &ReducerContext, x: i32, y: i32) -> Option<u64> {
+    galaxy_row_containing(ctx, x, y).map(|g| g.galaxy_id)
+}
+
+/// The galaxy row whose disk contains `(x, y)`; see `galaxy_containing`.
+fn galaxy_row_containing(ctx: &ReducerContext, x: i32, y: i32) -> Option<Galaxy> {
     let r = GALAXY_RADIUS as i64;
     ctx.db.galaxy().iter().find(|g| {
         let dx = (x - g.center_x) as i64;
         let dy = (y - g.center_y) as i64;
         dx * dx + dy * dy <= r * r
-    }).map(|g| g.galaxy_id)
+    })
+}
+
+/// Whether a base raised at `raised_at_ms` counts as standing in a galaxy created at
+/// `galaxy_created_at_ms`: only if the galaxy already existed when the base went up.
+///
+/// A base outlives the galaxy it stood in, and a new disk can be generated right over a base
+/// standing in the void. Counting such a base as inside the newcomer would let whoever
+/// planted it launch at the new galaxy's suns toll-free while its border is still closed to
+/// everyone else, which is how galaxy 28915 was raided in its grace period.
+fn base_is_native(raised_at_ms: u64, galaxy_created_at_ms: u64) -> bool {
+    raised_at_ms >= galaxy_created_at_ms
+}
+
+/// The galaxy a base at `(x, y)` raised at `raised_at` counts as standing in, for every
+/// border toll a base pays or charges: the disk containing it if the base is native to it
+/// (`base_is_native`), otherwise `None`, the void. Never `galaxy_containing` for a base.
+fn base_galaxy_at(ctx: &ReducerContext, x: i32, y: i32, raised_at: Timestamp) -> Option<u64> {
+    galaxy_row_containing(ctx, x, y)
+        .filter(|g| base_is_native(timestamp_ms(raised_at), timestamp_ms(g.created_at)))
+        .map(|g| g.galaxy_id)
+}
+
+/// `base_galaxy_at` for a base row.
+fn base_galaxy(ctx: &ReducerContext, base: &Base) -> Option<u64> {
+    base_galaxy_at(ctx, base.position_x, base.position_y, base.raised_at)
 }
 
 /// Place one meteorite on a free cell of `galaxy`, alive for `lifetime_ms`, and arm its
@@ -7662,9 +7696,9 @@ fn do_launch_swarm(
     let target_galaxy_id = if target_sun_id != 0 {
         ctx.db.sun2().sun_id().find(target_sun_id).map(|s| s.galaxy_id)
     } else if target_base_id != 0 {
-        // A base belongs to no galaxy, so it pays the toll of whichever disk its cell falls
-        // inside, and none out in deep space. See `galaxy_containing`.
-        galaxy_containing(ctx, target_x, target_y)
+        // A base belongs to no galaxy, so it pays the toll of the disk it is native to, and
+        // none out in deep space or in a disk generated around it. See `base_galaxy`.
+        ctx.db.base().base_id().find(target_base_id).and_then(|b| base_galaxy(ctx, &b))
     } else if target_meteorite_id != 0 {
         ctx.db.meteorite2().meteorite_id().find(target_meteorite_id).map(|m| m.galaxy_id)
     } else {
@@ -7956,6 +7990,23 @@ fn launch_swarm_at_meteorite_as(
 
 // ── Bases ────────────────────────────────────────────────────────────────────
 
+const RAISE_IN_GRACE_ERR: &str =
+    "That galaxy is still within its grace period. Only players with a planet there can raise a base in it.";
+
+/// Whether a base may go up inside a galaxy whose border reads `toll`, for a raiser who
+/// does (`resident`) or does not own a planet in it.
+///
+/// A closed galaxy (`UNREACHABLE_LOSS_PCT`) takes bases only from its residents. Raising is
+/// free and lands inside the border with no toll, so an outsider's base there, supplied by a
+/// clanmate who does live inside, would be a toll-free Shipyard into a galaxy nobody else
+/// may enter yet. Pure so `mod tests` can pin it.
+fn may_raise_base(toll: u32, resident: bool) -> Result<(), String> {
+    if toll >= UNREACHABLE_LOSS_PCT && !resident {
+        return Err(RAISE_IN_GRACE_ERR.to_string());
+    }
+    Ok(())
+}
+
 player_reducer!(
     /// Raise a base of the caller's own on a free cell.
     ///
@@ -7975,6 +8026,11 @@ fn raise_base_as(
         .ok_or("Player not found")?;
     if cell_occupied(ctx, target_x, target_y) {
         return Err("Something is already on that cell".to_string());
+    }
+    if let Some(galaxy) = galaxy_row_containing(ctx, target_x, target_y) {
+        let resident = ctx.db.planet().owner_key().filter(sender)
+            .any(|p| p.galaxy_id == galaxy.galaxy_id);
+        may_raise_base(galaxy.cross_loss_pct, resident)?;
     }
     // One dormant base per player. Raising is free and instant, so without this a player
     // could carpet the map with bodies that block galaxy generation for nothing. The slot
@@ -8071,7 +8127,7 @@ fn launch_swarm_at_base_as(
     // At least one whole super-probe has to survive the crossing, or the payload converts to
     // zero and is lost outright. No tech applies at a base, so the floor is priced at the
     // flat conversion rather than the sender's Conversion level.
-    let raw_toll = galaxy_containing(ctx, target.position_x, target.position_y)
+    let raw_toll = base_galaxy(ctx, &target)
         .map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
     // Navigation applies to the crossing, exactly as it does on the sun path, because the
     // toll belongs to the launch and not to the base. Quoting a floor off the raw toll would
@@ -8207,10 +8263,10 @@ fn border_toll_from(ctx: &ReducerContext, source_galaxy: Option<u64>, target_gal
 ///
 /// Mirrored client-side in `collectAttackSources` (GameCanvas.tsx).
 fn jump_toll(ctx: &ReducerContext, source: &Base, exit: &Base, sender: Identity) -> u32 {
-    let Some(exit_galaxy) = galaxy_containing(ctx, exit.position_x, exit.position_y) else {
+    let Some(exit_galaxy) = base_galaxy(ctx, exit) else {
         return 0;
     };
-    let raw = border_toll_from(ctx, galaxy_containing(ctx, source.position_x, source.position_y), exit_galaxy);
+    let raw = border_toll_from(ctx, base_galaxy(ctx, source), exit_galaxy);
     let near = raw > 0 && pos_near_friendly_sun(ctx, source.position_x, source.position_y, sender);
     toll_after_navigation(ctx, raw, near, sender)
 }
@@ -8278,8 +8334,10 @@ fn launch_from_shipyard(
     }
     // Where the swarm actually departs from: the source, or the exit gate of a jump.
     // `jump` is the border toll into the exit gate's galaxy, `None` when flying direct.
-    let (depart_x, depart_y, jump) = if via_gate_id == 0 {
-        (source.position_x, source.position_y, None)
+    // `depart_raised_at` is the departing base's, for `base_galaxy_at`: the toll is priced
+    // from the galaxy that base is native to, never from a disk generated around it.
+    let (depart_x, depart_y, depart_raised_at, jump) = if via_gate_id == 0 {
+        (source.position_x, source.position_y, source.raised_at, None)
     } else {
         let via = ctx.db.base().base_id().find(via_gate_id).ok_or("Gate not found")?;
         jump_check(gate_facts(ctx, &source, sender), gate_facts(ctx, &via, sender))?;
@@ -8287,7 +8345,7 @@ fn launch_from_shipyard(
         if gate_toll >= UNREACHABLE_LOSS_PCT {
             return Err(UNREACHABLE_GALAXY_ERR.to_string());
         }
-        (via.position_x, via.position_y, Some(gate_toll))
+        (via.position_x, via.position_y, via.raised_at, Some(gate_toll))
     };
     let jumped = jump.is_some();
 
@@ -8302,9 +8360,14 @@ fn launch_from_shipyard(
         }
     };
 
+    // Two different questions about where the swarm departs. Speed is geometry: it flies
+    // at whatever speed the disk it is standing in gives. The toll is ownership of the
+    // border: a base that predates the galaxy around it pays that galaxy's toll as if it
+    // stood outside it.
     let depart_galaxy = galaxy_containing(ctx, depart_x, depart_y);
+    let toll_galaxy = base_galaxy_at(ctx, depart_x, depart_y, depart_raised_at);
     let near = pos_near_friendly_sun(ctx, depart_x, depart_y, sender);
-    let toll = toll_after_navigation(ctx, border_toll_from(ctx, depart_galaxy, target_galaxy), near, sender);
+    let toll = toll_after_navigation(ctx, border_toll_from(ctx, toll_galaxy, target_galaxy), near, sender);
     let Some(floor) = payload_floor(kind, false, 0, toll) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
     };
@@ -10136,7 +10199,7 @@ fn set_planet_base_attack_automation_as(
     // whole super-probe after the border, or every firing arrives as nothing. Priced at the
     // flat conversion, since no tech applies at a base. Also raised to the source's level
     // floor (see `source_level_floor`).
-    let raw_toll = galaxy_containing(ctx, target.position_x, target.position_y)
+    let raw_toll = base_galaxy(ctx, &target)
         .map_or(0, |g| border_toll(ctx, source.galaxy_id, g));
     let Some((floor, ceiling)) = planet_relay_threshold_range(LaunchKind::PlanetSun, raw_toll, source.level) else {
         return Err(UNREACHABLE_GALAXY_ERR.to_string());
@@ -10418,7 +10481,7 @@ fn reschedule_planet_automation(ctx: &ReducerContext, planet_id: u64) {
 
     // Resolved once, reused by the scheduler below instead of recomputed: besides the
     // target lookup, `effective_planet_attack_threshold` does a `border_toll` lookup —
-    // for a base-bound relay, a `galaxy_containing` full-table scan — so a second call
+    // for a base-bound relay, a `base_galaxy` full-table scan — so a second call
     // just to schedule the NEXT firing would double that cost on top of `near_owner`
     // above. Sound to reuse because nothing between here and the scheduler can change the
     // answer: firing either drains the planet, leaving the row as written, or deletes the
