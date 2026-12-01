@@ -38,12 +38,12 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Kommst du von OGame, Galcon oder einem anderen Weltraum-Strategiespiel, sagen die <a href="/de/weltraum-strategiespiele">Vergleichsseiten</a>, was mitkommt und was nicht.</p>
 <h2>Deine ersten Züge</h2>
 <ol>
-<li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>
+<li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh. Auf einem Touchscreen tippst du deinen Planeten an, wählst <b>Senden</b> und tippst dann den neutralen Planeten an.</li>
 <li><b>Achte auf deine Grenzen.</b> Andere Spieler starten in deiner Nähe. Planeten, die um dich herum die Farbe wechseln, heissen, dass jemand in deine Richtung expandiert. Die Galaxie, in der du startest, ist ihre ersten ${b.gracePeriodDays} Tage lang gegen Angriffe aus anderen Galaxien geschlossen, die Spieler, die mit dir darin starten, sind es nicht.</li>
 <li><b>Werte auf.</b> Ein Planet auf Stufe 10 produziert zehnmal so viel wie einer auf Stufe 1. Werte die Planeten auf, die du halten willst.</li>
 </ol>
 <h2>Quests</h2>
-<p>Fünf einmalige Quests stehen unten links am Bildschirmrand und decken diese ersten Züge ab. Jede zahlt einmalig <b>${b.questReward} Credits</b>, und das Panel verschwindet, sobald alle fünf erledigt sind. Die Karte markiert das Ziel der aktuellen Quest, und wer eine spätere Quest abschliesst, hat die früheren damit ebenfalls erledigt. Mit <b>Tutorial überspringen</b> unter den Quests setzt alle übrigen Quests auf erledigt und schaltet Clan, Technologie, Kommandozentrale und Anpassen sofort frei, doch übersprungene Quests zahlen keine Credits, auch später nicht.</p>
+<p>Fünf einmalige Quests stehen unten links am Bildschirmrand und decken diese ersten Züge ab. Jede zahlt einmalig <b>${b.questReward} Credits</b>, und das Panel verschwindet, sobald alle fünf erledigt sind. Die Karte markiert das Ziel der aktuellen Quest, und auf dem Handy zeigt ein Pfeil am Bildschirmrand darauf, solange es ausserhalb des Bildschirms liegt, und wer eine spätere Quest abschliesst, hat die früheren damit ebenfalls erledigt. Mit <b>Tutorial überspringen</b> unter den Quests setzt alle übrigen Quests auf erledigt und schaltet Clan, Technologie, Kommandozentrale und Anpassen sofort frei, doch übersprungene Quests zahlen keine Credits, auch später nicht.</p>
 <ol>
 <li><b>Erobere einen Planeten.</b> Besitze einen zweiten Planeten neben deinem Heimatplaneten.</li>
 <li><b>Expandiere.</b> Besitze ${b.questExpandPlanets} Planeten.</li>
@@ -492,6 +492,8 @@ das Rad über dem Ziel, mit dem Prozentbogen, einer Marke
 <tr><td>Eigenen Planeten oder eigene Sonne antippen, zu weit herausgezoomt, um von dort zu starten</td><td>Zoomt darauf hinein, damit du starten kannst (ein Mausklick tut dasselbe)</td></tr>
 <tr><td>Einen Finger etwa eine halbe Sekunde auf einem Körper halten</td><td>Öffnet dessen Menü, wenn er dir gehört, sonst die Spielerkarte des Besitzers, auch bei aktiver Auswahl. Das Menü des eigenen Planeten oder der eigenen Sonne hat dann einen Knopf <b>Verstärken</b>, der die Auswahl dorthin schickt</td></tr>
 <tr><td>Vom eigenen Planeten, von der eigenen Sonne oder einer eigenen Basis mit Werft ziehen</td><td>Schwarm starten; auf dem Ziel loslassen öffnet das Senderad, oder beim Ziehen von einem Planeten auf einer leeren Zelle loslassen, um eine <a href="/de/wiki/bases">Basis</a> zu errichten. Braucht genug Zoom; herausgezoomt schwenkt derselbe Zug stattdessen die Karte, mit einem Hinweis, näher heranzuzoomen</td></tr>
+<tr><td>Eigenen Planeten antippen, <b>Senden</b> wählen, dann ein Ziel antippen</td><td>Sendet von diesem Planeten, ohne zu ziehen. Das Ziel kann ein gegnerischer oder neutraler Planet, eine Sonne oder ein weiterer eigener Planet sein; das Antippen öffnet das Senderad. Den Ausgangsplaneten erneut antippen bricht ab</td></tr>
+<tr><td>Zug knapp neben einem Körper loslassen</td><td>Zählt als auf ihm losgelassen. Ein Zug, der klar auf leerem Raum losgelassen wird, bietet weiterhin an, eine <a href="/de/wiki/bases">Basis</a> zu errichten. Der Zug muss weiterhin auf deinem Planeten beginnen</td></tr>
 <tr><td>Einen Zug abbrechen</td><td>Wieder auf dem Körper loslassen, von dem er gestartet ist; am Rad vom Ring wegziehen, oder <b>Abbrechen</b> drücken</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Zwei Finger spreizen</td><td>Zoomen, verankert zwischen den Fingern. Der danach verbleibende Finger schwenkt weiter</td></tr>
@@ -518,7 +520,7 @@ Absetzziel, das unter den Finger kommt, das Einrasten des Rads auf eine Marke, u
 <p>Das Download-Symbol in der oberen Leiste installiert SWARM auf jedem Gerät, das dies
 unterstützt, und öffnet es danach im Vollbild ohne Adressleiste des Browsers. Auf dem Handy
 bietet ein Popup dasselbe bei jedem Laden an; <b>Schliessen</b> blendet es für dieses Laden aus,
-und <b>Nicht mehr zeigen</b> schaltet es endgültig ab. Unter iOS, wo es keine Installation per
+und <b>Nicht mehr zeigen</b> schaltet es endgültig ab. Während des Tutorials wartet das Popup, bis das Tutorial beendet ist. Unter iOS, wo es keine Installation per
 Antippen gibt, erklären sowohl das Symbol als auch das Popup stattdessen, wie man SWARM über das
 Teilen-Menü zum Startbildschirm hinzufügt.</p>
 

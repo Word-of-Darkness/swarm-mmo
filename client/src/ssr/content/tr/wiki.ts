@@ -39,12 +39,12 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>OGame, Galcon ya da başka bir uzay strateji oyunundan geliyorsan, <a href="/tr/uzay-strateji-oyunlari">karşılaştırma sayfaları</a> neyin taşındığını, neyin taşınmadığını anlatır.</p>
 <h2>İlk hamlelerin</h2>
 <ol>
-<li><b>Sahipsizleri al.</b> Ana gezegeninden yakındaki sahipsiz bir gezegene sürükle ve sonda yolla. Aldığın her gezegen üretimine eklenir, o yüzden erken büyü.</li>
+<li><b>Sahipsizleri al.</b> Ana gezegeninden yakındaki sahipsiz bir gezegene sürükle ve sonda yolla. Aldığın her gezegen üretimine eklenir, o yüzden erken büyü. Dokunmatik ekranda gezegenine dokun, <b>Yolla</b>'yı seç, sonra sahipsiz gezegene dokun.</li>
 <li><b>Sınırlarını izle.</b> Diğer oyuncular senin yakınında doğar. Çevrende renk değiştiren gezegenler, birinin senin yönüne doğru büyüdüğü anlamına gelir. İçine doğduğun galaksi ilk ${b.gracePeriodDays} günü boyunca diğer galaksilerden gelen saldırılara kapalıdır, ama içinde seninle birlikte doğan oyuncular değildir.</li>
 <li><b>Yükselt.</b> 10. seviyedeki bir gezegen, 1. seviyedekinin on katını üretir. Elinde tutmayı düşündüğün gezegenleri yükselt.</li>
 </ol>
 <h2>Görevler</h2>
-<p>Sol alt köşede duran beş tek seferlik görev aynı ilk hamleleri kapsar. Her biri bir kez <b>${b.questReward} kredi</b> öder ve beşi de bitince panel kaybolur. Harita geçerli görevin hedefini işaretler; sonraki bir görevi bitirmek öncekileri de tamamlar. Görevlerin altındaki <b>Eğitimi atla</b> düğmesi kalan tüm görevleri bitmiş sayar ve Klan, Teknoloji, Komuta Merkezi ile Özelleştir'i hemen açar; atlanan görevler ne şimdi ne sonra kredi öder.</p>
+<p>Sol alt köşede duran beş tek seferlik görev aynı ilk hamleleri kapsar. Her biri bir kez <b>${b.questReward} kredi</b> öder ve beşi de bitince panel kaybolur. Harita geçerli görevin hedefini işaretler, telefonda ise hedef ekran dışındayken ekran kenarındaki bir ok ona işaret eder; sonraki bir görevi bitirmek öncekileri de tamamlar. Görevlerin altındaki <b>Eğitimi atla</b> düğmesi kalan tüm görevleri bitmiş sayar ve Klan, Teknoloji, Komuta Merkezi ile Özelleştir'i hemen açar; atlanan görevler ne şimdi ne sonra kredi öder.</p>
 <ol>
 <li><b>Bir gezegen fethet.</b> Ana gezegeninin yanında ikinci bir gezegene sahip ol.</li>
 <li><b>Genişle.</b> ${b.questExpandPlanets} gezegene sahip ol.</li>
@@ -492,6 +492,8 @@ yalnızca nişan alır; yola çıkarmak için, çentiğin altındaki boşlukta, 
 <tr><td>Fırlatamayacak kadar uzaklaştırılmışken kendi gezegenine ya da güneşine dokun</td><td>Fırlatabilmen için üzerine yakınlaştırır (fare tıklaması da aynısını yapar)</td></tr>
 <tr><td>Bir gövdenin üzerinde parmağını yaklaşık yarım saniye basılı tut</td><td>Seninse menüsünü, değilse sahibinin oyuncu kartını açar; seçim açıkken bile. Kendi gezegeninin ya da güneşinin menüsünde bu durumda seçimi ona yollayan bir <b>Destekle</b> düğmesi olur</td></tr>
 <tr><td>Kendi gezegeninden, güneşinden ya da Tersaneli üssünden sürükle</td><td>Bir sürü fırlatır; hedefte bırakmak yollama kadranını açar, bir gezegen sürüklemesini boş bir karede bırakmak <a href="/tr/wiki/bases">üs kurar</a>. Yeterince yakınlaştırılmış olman gerekir; uzaklaştırılmışken aynı sürükleme bunun yerine haritayı kaydırır ve yakınlaştırman gerektiğini bildirir</td></tr>
+<tr><td>Kendi gezegenine dokun, <b>Yolla</b>'yı seç, sonra bir hedefe dokun</td><td>Sürüklemeden o gezegenden yollar. Hedef düşman ya da sahipsiz bir gezegen, bir güneş veya kendi başka bir gezegenin olabilir; hedefe dokunmak yollama kadranını açar. Kaynak gezegene yeniden dokunmak iptal eder</td></tr>
+<tr><td>Sürüklemeyi bir cismin hemen yanında bırak</td><td>Cismin üzerinde bırakılmış sayılır. Açıkça boş yerde bırakılan bir sürükleme yine <a href="/tr/wiki/bases">üs kurmayı</a> önerir. Sürükleme yine kendi gezegeninde başlamalıdır</td></tr>
 <tr><td>Bir sürüklemeyi iptal et</td><td>Başladığı gövdenin üzerine geri bırak; kadrandaysa çentiğin dışına sürükle ya da <b>Vazgeç</b>'e bas</td></tr>
 <tr><td>Boş alanı sürükle</td><td>Kamerayı kaydır</td></tr>
 <tr><td>İki parmakla sıkıştır</td><td>Yakınlaştırma, parmakların arasına sabitli. Sıkıştırmadan sonra ekranda kalan parmak kaydırmaya devam eder</td></tr>
@@ -517,7 +519,7 @@ parmağının altına gelmesini, kadranın bir işarete kilitlenmesini ve bir yo
 <h2>Uygulama olarak kurmak</h2>
 <p>Üst çubuktaki indirme simgesi, destekleyen bir cihazda SWARM'ı kurar ve tarayıcı adres çubuğu
 olmadan tam ekran açılır. Telefonda her yüklemede aynısını sunan bir açılır pencere çıkar;
-<b>Kapat</b> o yükleme için kapatır, <b>Bir daha gösterme</b> ise kalıcı olarak kapatır. Tek
+<b>Kapat</b> o yükleme için kapatır, <b>Bir daha gösterme</b> ise kalıcı olarak kapatır. Eğitim sırasında açılır pencere, eğitim bitene kadar bekler. Tek
 dokunuşla kurulumun olmadığı iOS'ta, hem simge hem de açılır pencere bunun yerine Paylaş
 menüsünden Ana Ekrana eklemeyi anlatır.</p>
 
