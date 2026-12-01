@@ -158,6 +158,14 @@ export function relayThresholdRange(
   }
 }
 
+/** The smallest payload a send of `kind` is accepted at when it is one of several fired at
+ *  once: a send from two or more selected bodies, or a Command Center send action. The
+ *  floor an attack automation of that pairing is held to, at no border toll. Mirror of
+ *  `multi_send_floor`. */
+export function multiSendFloor(kind: LaunchKind): number {
+  return relayThresholdRange(kind, 0)?.[0] ?? 1;
+}
+
 /** The additional floor a PLANET-sourced automation's threshold is held to, given its
  *  source planet's level. A level-L planet produces L probes per production tick, so a
  *  flat floor makes a maxed planet fire ten times as often as a level-1 one for the same

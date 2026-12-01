@@ -174,6 +174,7 @@ import {
   jumpedFloor,
   chunkBodies,
   lossFreePayload,
+  multiSendFloor,
   payloadFloor,
   payloadToDeliver,
   relayThresholdRange,
@@ -1438,7 +1439,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const [convNear, convLevel] =
           descriptor.targetKind === "base" ? BASE_SPEC_INPUTS : [near, conversion];
         const directFloor = payloadFloor(descriptor.key, convNear, convLevel, lossPct) ?? Infinity;
-        const floor = jumpTollPct != null ? jumpedFloor(directFloor, jumpTollPct) : directFloor;
+        const jumped = jumpTollPct != null ? jumpedFloor(directFloor, jumpTollPct) : directFloor;
+        // A send from two or more planets or suns goes out as one bulk call, and each body
+        // in it is held to the automation minimum. A base sends one call per source.
+        const floor = sourceIds.length >= 2 && descriptor.sourceKind !== "base"
+          ? Math.max(jumped, multiSendFloor(descriptor.key))
+          : jumped;
         const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);
         // Out in the void there is no centre to measure from, and the server flies the
         // swarm at rim speed, the fastest there is.
