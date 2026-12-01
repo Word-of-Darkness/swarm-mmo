@@ -29,9 +29,9 @@ export function wikiPages(b: Balance): WikiPage[] {
       page: "getting-started",
       slug: "getting-started",
       nav: "Başlangıç",
-      title: "Başlangıç" + SUFFIX,
+      title: "Swarm MMO Nasıl Oynanır: İlk Adımlar" + SUFFIX,
       description:
-        "Swarm MMO nasıl oynanır: bir ana sistemle doğ, sahipsiz gezegenleri al ve kazanmak için bir galaksinin kara deliğini çökertmeye çalış.",
+        "Swarm MMO nasıl oynanır: sondaları sürükleyerek sahipsiz gezegenleri al, tutacaklarını yükselt ve kazanmak için bir galaksinin kara deliğini çökert.",
       heading: "Başlangıç",
       lead: "Yeni oyuncular için oyunun kısa bir özeti.",
       body: `
@@ -144,9 +144,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}g</td><td>${row.loss}%</td></tr>`
       page: "bases",
       slug: "bases",
       nav: "Üsler",
-      title: "Üsler" + SUFFIX,
+      title: "Üsler: Modüller, Enerji ve Savunma" + SUFFIX,
       description:
-        "Üsler, Swarm MMO'da inşa ettiğin tek gök cismidir. Enerji, yarıçap, fırlatma ve savunma modülleri alır; bir çöküşten sağ çıkar.",
+        "Swarm MMO'da bir üs, gezegenden boş bir hücreye sürükleyerek kurulur ve seviye başına bir modül yuvası verir. Galaksi çöküşünden sağ çıkar.",
       heading: "Üsler",
       lead: "Üs, bulmak yerine inşa ettiğin tek gök cismidir. Her seviyede bir modül yuvası vardır; yuvaları bir enerji kaynağı, bir teknoloji yarıçapı, fırlatmalar ya da daha sağlam bir garnizonla doldurursun. Hiçbir galaksiye ait değildir ve çevresindeki galaksi yok edildiğinde ayakta kalmaya devam eder.",
       body: `
@@ -265,9 +265,9 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       page: "prestige",
       slug: "prestige",
       nav: "Prestij",
-      title: "Prestij" + SUFFIX,
+      title: "Prestij: Çöküşlerden Kalıcı Enerji" + SUFFIX,
       description:
-        `Prestij, Swarm MMO'daki kalıcı ilerlemedir. Klanının çökerttiği her galaksi, evrenin neresinde olursa olsun sahip olduğun her güneşe dakikada 1 enerji ekler.`,
+        `Swarm MMO'da prestij nasıl işler: klanının çökerttiği her galaksi, sahip olduğun her güneşe kalıcı olarak dakikada 1 enerji ekler.`,
       heading: "Prestij",
       lead: "Prestij, bir galaksi çökertmesinin ödediği her şeydir. Sahip olduğun her güneşin ürettiği enerjiyi kalıcı olarak ve her yerde yükseltir.",
       body: `
@@ -387,9 +387,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "automation",
       slug: "automation",
       nav: "Otomasyon",
-      title: "Otomasyon" + SUFFIX,
+      title: "Otomasyon: Saldırı ve Yükseltmeler" + SUFFIX,
       description:
-        "Swarm MMO'da saldırıları, güneş takviyelerini ve yükseltmeleri otomatikleştir; sen yokken de imparatorluğun büyümeye ve takviye almaya devam etsin.",
+        "Swarm MMO'da neler otomatikleştirilir: saldırılar, güneş takviyeleri ve gezegen yükseltmeleri. Oyun kapalıyken bile sunucuda çalışır.",
       heading: "Otomasyon",
       body: `
 <p>Otomasyonlar sunucuda çalışır, yani oyun kapalıyken de iş görürler.</p>
@@ -422,9 +422,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "controls",
       slug: "controls",
       nav: "Kontroller",
-      title: "Kontroller & Klavye Kısayolları" + SUFFIX,
+      title: "Kontroller, Klavye Kısayolları, Dokunma" + SUFFIX,
       description:
-        "Swarm MMO kontrollerinin tam listesi: fare hareketleri, hızlı yollama tuşları, kutu seçimi, otomasyon kısayolları, dokunma hareketleri ve kamera.",
+        "Swarm MMO kontrolleri: sondaları sürükleyerek yolla, 1-9 tuşuyla hızlı yolla, C ile tam yeterince yolla, B ile kutu seçimi, dokunma hareketleri.",
       heading: "Kontroller & Kısayollar",
       body: `
 <p>Bir metin alanının dışındayken <b>?</b> tuşuna bas, ya da haritadaki yakınlaştırma düğmelerinin altındaki <b>Kısayol</b> düğmesine tıkla; oyun içinde başlığı <b>Klavye ve fare</b> olan aynı liste açılır. Dokunmatik ekranda düğme yoktur. İpucu kartı da ona bağlantı verir.</p>

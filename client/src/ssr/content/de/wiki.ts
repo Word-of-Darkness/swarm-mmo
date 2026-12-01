@@ -28,9 +28,9 @@ export function wikiPages(b: Balance): WikiPage[] {
       page: "getting-started",
       slug: "getting-started",
       nav: "Einstieg",
-      title: "Einstieg" + SUFFIX,
+      title: "So spielst du Swarm MMO: erste Schritte" + SUFFIX,
       description:
-        "So spielst du Swarm MMO: mit einem Heimatsystem starten, neutrale Planeten nehmen und darauf hinarbeiten, das Schwarze Loch einer Galaxie kollabieren zu lassen.",
+        "So spielst du Swarm MMO: neutrale Planeten mit Sonden nehmen, die behaltenen ausbauen und das Schwarze Loch einer Galaxie kollabieren lassen, um zu gewinnen.",
       heading: "Einstieg",
       lead: "Ein kurzer Überblick über das Spiel für neue Spieler.",
       body: `
@@ -143,9 +143,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       page: "bases",
       slug: "bases",
       nav: "Basen",
-      title: "Basen" + SUFFIX,
+      title: "Basen: Module, Energie und Verteidigung" + SUFFIX,
       description:
-        "Basen sind der einzige Körper, den du in Swarm MMO baust. Mit Modulen für Energie, Radius, Starts und Verteidigung; sie überstehen jeden Kollaps.",
+        "Eine Basis in Swarm MMO entsteht per Drag von einem Planeten auf eine leere Zelle und hat einen Modulplatz pro Stufe. Sie überlebt den Kollaps der Galaxie.",
       heading: "Basen",
       lead: "Eine Basis ist der einzige Körper, den du baust statt findest. Sie hat pro Stufe einen Modulplatz, den du mit einer Energiequelle, einem Techraum, Starts oder einer härteren Garnison füllst. Sie gehört zu keiner Galaxie und bleibt stehen, wenn die Galaxie um sie herum zerstört wird.",
       body: `
@@ -264,9 +264,9 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       page: "prestige",
       slug: "prestige",
       nav: "Prestige",
-      title: "Prestige" + SUFFIX,
+      title: "Prestige: dauerhaft mehr Energie pro Sonne" + SUFFIX,
       description:
-        "Prestige ist der dauerhafte Fortschritt in Swarm MMO. Jeder Galaxie-Kollaps deines Clans bringt jeder deiner Sonnen 1 Energie pro Minute mehr.",
+        "So funktioniert Prestige in Swarm MMO: Jeder Galaxie-Kollaps deines Clans bringt jeder deiner Sonnen dauerhaft 1 Energie pro Minute mehr, in jeder Galaxie.",
       heading: "Prestige",
       lead: "Prestige ist alles, was ein Galaxienkollaps zahlt. Es erhöht die Energie, die jede Sonne in deinem Besitz produziert, dauerhaft und überall.",
       body: `
@@ -386,9 +386,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "automation",
       slug: "automation",
       nav: "Automatisierung",
-      title: "Automatisierung" + SUFFIX,
+      title: "Automatisierung: Angriffe und Upgrades" + SUFFIX,
       description:
-        "Automatisiere Angriffe, Sonnenverstärkung und Upgrades in Swarm MMO, damit dein Reich weiter expandiert und sich verstärkt, während du weg bist.",
+        "Was sich in Swarm MMO automatisieren lässt: Angriffe, Sonnenverstärkung und Planeten-Upgrades. Alles läuft auf dem Server, auch bei geschlossenem Spiel.",
       heading: "Automatisierung",
       body: `
 <p>Automatiken laufen auf dem Server, sie arbeiten also weiter, während das Spiel geschlossen ist.</p>
@@ -421,9 +421,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "controls",
       slug: "controls",
       nav: "Steuerung",
-      title: "Steuerung & Tastenkürzel" + SUFFIX,
+      title: "Steuerung, Tastenkürzel und Touch" + SUFFIX,
       description:
-        "Die vollständige Steuerung von Swarm MMO: Mausgesten, Schnellsende-Tasten, Rahmenauswahl, Automatik-Kürzel, Touch-Gesten sowie Kameraschwenk und Zoom.",
+        "Steuerung von Swarm MMO: ziehen zum Senden, 1-9 halten für Schnellsenden, C für genau genug Sonden, B für Rahmenauswahl, dazu Touch-Gesten und Kamera.",
       heading: "Steuerung & Kürzel",
       body: `
 <p>Drück <b>?</b> ausserhalb eines Textfelds, oder klick die Schaltfläche <b>Tasten</b> unter den Zoom-Buttons auf der Karte, für dieselbe Liste im Spiel, betitelt <b>Tastatur und Maus</b>. Auf einem Touchscreen gibt es dafür keine Schaltfläche. Der Tipp verlinkt ebenfalls dorthin.</p>

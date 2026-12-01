@@ -26,9 +26,9 @@ export function wikiPages(b: Balance): WikiPage[] {
       page: "getting-started",
       slug: "getting-started",
       nav: "新手入门",
-      title: "新手入门" + SUFFIX,
+      title: "Swarm MMO 怎么玩：新手入门" + SUFFIX,
       description:
-        "Swarm MMO 怎么玩：从一个母星系开局，占下无主行星，一路推进到坍缩星系中心的黑洞获胜。",
+        "Swarm MMO 怎么玩：拖动探针占下无主行星，升级要守住的行星，最终坍缩星系中心的黑洞获胜。",
       heading: "新手入门",
       lead: "给新玩家的简短说明。",
       body: `
@@ -141,9 +141,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}天</td><td>${row.loss}%</td></tr
       page: "bases",
       slug: "bases",
       nav: "基地",
-      title: "基地" + SUFFIX,
+      title: "基地：模块、能量与防御" + SUFFIX,
       description:
-        "基地是 Swarm MMO 中唯一由玩家建造而非占领的天体。可以装配能量、半径、发射和防御模块；它们不属于任何星系，能在坍缩中幸存。",
+        "Swarm MMO 的基地从行星拖到空格子建起，每级一个模块槽，可装能量、半径、发射和防御模块，星系坍缩后依然存在。",
       heading: "基地",
       lead: "基地是你建造出来的天体，而不是占下现成的。每一级有一个模块槽位，可用来装能量来源、科技半径、发射能力或更坚固的驻军。它不属于任何星系，四周的星系被摧毁时它仍然立着。",
       body: `
@@ -262,9 +262,9 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       page: "prestige",
       slug: "prestige",
       nav: "威望",
-      title: "威望" + SUFFIX,
+      title: "威望：坍缩带来的永久能量" + SUFFIX,
       description:
-        `威望是 Swarm MMO 的永久成长。你的战团每坍缩一个星系，宇宙中你名下的每颗恒星就每分钟多产 1 点能量。`,
+        `Swarm MMO 的威望怎么算：你的战团每坍缩一个星系，你名下每颗恒星就永久每分钟多产 1 点能量，不限星系。`,
       heading: "威望",
       lead: "威望是坍缩星系带来的全部回报。它永久提高你名下每颗恒星的能量产出，无论那颗恒星在哪里。",
       body: `
@@ -384,9 +384,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "automation",
       slug: "automation",
       nav: "自动化",
-      title: "自动化" + SUFFIX,
+      title: "自动化：攻击、增援与升级" + SUFFIX,
       description:
-        "在 Swarm MMO 里把攻击、恒星增援和升级自动化，你不在的时候帝国也继续扩张和加固。",
+        "Swarm MMO 能自动化什么：攻击、恒星增援和行星升级。全部在服务器上运行，游戏关着也照常进行。",
       heading: "自动化",
       body: `
 <p>自动化跑在服务器上，所以游戏关闭时它们仍在工作。</p>
@@ -419,9 +419,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "controls",
       slug: "controls",
       nav: "操作",
-      title: "操作与键盘快捷键" + SUFFIX,
+      title: "操作、键盘快捷键与触屏" + SUFFIX,
       description:
-        "Swarm MMO 操作一览：鼠标手势、快速派遣按键、框选、自动化快捷键、触屏手势，以及镜头平移和缩放。",
+        "Swarm MMO 操作：拖动派出探针，按住 1-9 快速派遣，C 键派出刚好够用的数量，B 键框选，另有触屏手势。",
       heading: "操作与快捷键",
       body: `
 <p>在文本框之外按 <b>?</b> 键，或点击地图缩放按钮下方的<b>快捷键</b>按钮，可在游戏内打开同一份列表，标题为<b>键盘和鼠标</b>。触屏设备上没有这个按钮。提示卡片里也有链接指向它。</p>

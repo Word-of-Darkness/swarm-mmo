@@ -28,9 +28,9 @@ export function wikiPages(b: Balance): WikiPage[] {
       page: "getting-started",
       slug: "getting-started",
       nav: "Primeros pasos",
-      title: "Primeros pasos" + SUFFIX,
+      title: "Cómo jugar a Swarm MMO: primeros pasos" + SUFFIX,
       description:
-        "Cómo se juega a Swarm MMO: empiezas con un sistema natal, tomas planetas sin dueño y trabajas para colapsar el agujero negro de una galaxia y ganar.",
+        "Cómo jugar a Swarm MMO: toma planetas sin dueño arrastrando sondas, mejora los que quieras conservar y colapsa el agujero negro de una galaxia para ganar.",
       heading: "Primeros pasos",
       lead: "Un repaso corto del juego para quien acaba de llegar.",
       body: `
@@ -143,9 +143,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       page: "bases",
       slug: "bases",
       nav: "Bases",
-      title: "Bases" + SUFFIX,
+      title: "Bases: módulos, energía y defensa" + SUFFIX,
       description:
-        "Las bases son el único cuerpo que se construye en Swarm MMO. Llevan módulos de energía, radio, lanzamiento y defensa y sobreviven a un colapso.",
+        "Las bases de Swarm MMO se levantan arrastrando desde un planeta a una celda vacía y tienen un hueco de módulo por nivel. Sobreviven al colapso de la galaxia.",
       heading: "Bases",
       lead: "Una base es el único cuerpo que se construye en vez de encontrarse. Tiene una ranura de módulo por nivel, para llenar con una fuente de energía, un radio de tecnología, lanzamientos o una guarnición más dura. No pertenece a ninguna galaxia y sigue en pie cuando la galaxia que la rodea es destruida.",
       body: `
@@ -264,9 +264,9 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       page: "prestige",
       slug: "prestige",
       nav: "Prestigio",
-      title: "Prestigio" + SUFFIX,
+      title: "Prestigio: energía permanente" + SUFFIX,
       description:
-        "El prestigio es el progreso permanente de Swarm MMO. Cada galaxia que colapsa tu clan suma 1 energía por minuto a cada sol que tengas, en todo el universo.",
+        "Cómo funciona el prestigio en Swarm MMO: cada galaxia que colapsa tu clan suma 1 energía por minuto a cada sol que tengas, en todo el universo, para siempre.",
       heading: "Prestigio",
       lead: "El prestigio es todo lo que paga un colapso de galaxia. Sube la energía que produce cada sol tuyo, de forma permanente y en todas partes.",
       body: `
@@ -386,9 +386,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "automation",
       slug: "automation",
       nav: "Automatización",
-      title: "Automatización" + SUFFIX,
+      title: "Automatización de ataques y mejoras" + SUFFIX,
       description:
-        "Automatiza ataques, refuerzos a soles y mejoras en Swarm MMO para que tu imperio siga creciendo y reforzándose mientras no estás.",
+        "Qué se puede automatizar en Swarm MMO: ataques, refuerzos a soles y mejoras de planetas. Todo se ejecuta en el servidor aunque tengas el juego cerrado.",
       heading: "Automatización",
       body: `
 <p>Las automatizaciones corren en el servidor, así que siguen trabajando con el juego cerrado.</p>
@@ -421,9 +421,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "controls",
       slug: "controls",
       nav: "Controles",
-      title: "Controles y atajos de teclado" + SUFFIX,
+      title: "Controles, atajos de teclado y táctil" + SUFFIX,
       description:
-        "Lista completa de controles de Swarm MMO: gestos de ratón, teclas de envío rápido, selección por marco, atajos de automatización y gestos táctiles.",
+        "Controles de Swarm MMO: arrastra para enviar sondas, mantén 1-9 para un envío rápido, C para enviar lo justo, B para selección por marco y gestos táctiles.",
       heading: "Controles y atajos",
       body: `
 <p>Pulsa <b>?</b> fuera de un campo de texto, o pulsa el botón <b>Atajos</b> bajo los botones de zoom del mapa, para ver esta misma lista dentro del juego, con el título <b>Teclado y ratón</b>. En una pantalla táctil no hay botón. La tarjeta de consejos también enlaza a ella.</p>

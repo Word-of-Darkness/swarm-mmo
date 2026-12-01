@@ -31,9 +31,9 @@ export function wikiPages(b: Balance): WikiPage[] {
       page: "getting-started",
       slug: "getting-started",
       nav: "Premiers pas",
-      title: "Premiers pas" + SUFFIX,
+      title: "Comment jouer à Swarm MMO : premiers pas" + SUFFIX,
       description:
-        "Comment jouer à Swarm MMO : démarrez avec un système natal, prenez des planètes neutres et faites s'effondrer le trou noir d'une galaxie pour gagner.",
+        "Comment jouer à Swarm MMO : prenez des planètes neutres avec des sondes, améliorez celles que vous gardez et effondrez le trou noir d'une galaxie pour gagner.",
       heading: "Premiers pas",
       lead: "Un aperçu rapide du jeu pour les nouveaux joueurs.",
       body: `
@@ -146,9 +146,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}j</td><td>${row.loss}%</td></tr>`
       page: "bases",
       slug: "bases",
       nav: "Bases",
-      title: "Bases" + SUFFIX,
+      title: "Bases : modules, énergie et défense" + SUFFIX,
       description:
-        "Seul corps que vous construisez dans Swarm MMO, une base reçoit des modules d'énergie, de rayon, de lancement et de défense et survit à un effondrement.",
+        "Une base de Swarm MMO se crée en glissant d'une planète vers une case vide et a un emplacement de module par niveau. Elle survit à un effondrement.",
       heading: "Bases",
       lead: "Une base est le seul corps que vous construisez plutôt que vous ne trouvez. Elle a un emplacement de module par niveau, à remplir avec une source d'énergie, un rayon technologique, des lancements ou une garnison plus solide. Elle n'appartient à aucune galaxie et reste debout quand la galaxie qui l'entoure est détruite.",
       body: `
@@ -267,9 +267,9 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       page: "prestige",
       slug: "prestige",
       nav: "Prestige",
-      title: "Prestige" + SUFFIX,
+      title: "Prestige : énergie permanente" + SUFFIX,
       description:
-        "Le prestige est la progression permanente de Swarm MMO. Chaque galaxie que votre clan effondre ajoute 1 énergie par minute à chacun de vos soleils.",
+        "Comment fonctionne le prestige dans Swarm MMO : chaque galaxie que votre clan effondre ajoute 1 énergie par minute à chacun de vos soleils, pour toujours.",
       heading: "Prestige",
       lead: "Le prestige est tout ce que rapporte l'effondrement d'une galaxie. Il augmente l'énergie que produit chaque soleil que vous possédez, de façon permanente et partout.",
       body: `
@@ -389,9 +389,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "automation",
       slug: "automation",
       nav: "Automatisation",
-      title: "Automatisation" + SUFFIX,
+      title: "Automatisation : attaques, améliorations" + SUFFIX,
       description:
-        "Automatisez les attaques, les renforts vers les soleils et les améliorations dans Swarm MMO, pour que votre empire continue de s'étendre en votre absence.",
+        "Ce que Swarm MMO automatise : attaques, renforts vers les soleils et améliorations de planètes. Tout tourne sur le serveur, même jeu fermé.",
       heading: "Automatisation",
       body: `
 <p>Les automatisations tournent sur le serveur, donc elles continuent de fonctionner même quand le jeu est fermé.</p>
@@ -424,9 +424,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "controls",
       slug: "controls",
       nav: "Contrôles",
-      title: "Contrôles et raccourcis clavier" + SUFFIX,
+      title: "Contrôles, raccourcis clavier et tactile" + SUFFIX,
       description:
-        "Contrôles de Swarm MMO : gestes de souris, touches d'envoi rapide, sélection au cadre, raccourcis d'automatisation, gestes tactiles, caméra et zoom.",
+        "Contrôles de Swarm MMO : glissez pour envoyer des sondes, 1-9 pour un envoi rapide, C pour envoyer juste assez, B pour la sélection au cadre, gestes tactiles.",
       heading: "Contrôles et raccourcis",
       body: `
 <p>Appuyez sur <b>?</b> en dehors d'un champ de texte, ou cliquez sur le bouton <b>Touches</b> sous les boutons de zoom sur la carte, pour ouvrir cette même liste dans le jeu, intitulée <b>Clavier et souris</b>. Il n'y a pas de bouton sur un écran tactile. La carte d'astuces y renvoie aussi.</p>
