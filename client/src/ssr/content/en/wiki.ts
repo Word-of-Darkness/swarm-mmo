@@ -25,9 +25,9 @@ export function wikiPages(b: Balance): WikiPage[] {
     page: "getting-started",
     slug: "getting-started",
     nav: "Getting Started",
-    title: "Getting Started" + SUFFIX,
+    title: "How to Play Swarm MMO: First Steps" + SUFFIX,
     description:
-      "Learn how to play Swarm MMO: spawn a home system, take neutral planets, and work toward collapsing a galaxy's black hole to win.",
+      "How to play Swarm MMO: take neutral planets by dragging probes at them, upgrade the ones you keep, and collapse a galaxy's black hole to win.",
     heading: "Getting Started",
     lead: "A short overview of the game for new players.",
     body: `
@@ -142,9 +142,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
     page: "bases",
     slug: "bases",
     nav: "Bases",
-    title: "Bases" + SUFFIX,
+    title: "Bases: Modules, Energy and Defence" + SUFFIX,
     description:
-      "Bases are the only body you build in Swarm MMO. Fit modules for energy, tech radius, launches and defence. A base belongs to no galaxy and survives a collapse.",
+      "Bases in Swarm MMO: drag from a planet to an empty cell to raise one, then fill one module slot per level. A base survives a galaxy collapse.",
     heading: "Bases",
     lead: "A base is the one body you build rather than find. It has one module slot per level, to fill with an energy source, a tech radius, launches or a tougher garrison. It belongs to no galaxy and keeps standing when the galaxy around it is destroyed.",
     body: `
@@ -263,9 +263,9 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
     page: "prestige",
     slug: "prestige",
     nav: "Prestige",
-    title: "Prestige" + SUFFIX,
+    title: "Prestige: Permanent Energy from Collapses" + SUFFIX,
     description:
-      "Prestige is permanent progression in Swarm MMO. Every galaxy your clan collapses adds 1 energy per minute to every sun you own, anywhere in the universe.",
+      "How prestige works in Swarm MMO: every galaxy your clan collapses adds 1 energy per minute to every sun you own, anywhere, permanently.",
     heading: "Prestige",
     lead: "Prestige is everything a galaxy collapse pays. It raises the energy every sun you own produces, permanently and everywhere.",
     body: `
@@ -385,9 +385,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     page: "automation",
     slug: "automation",
     nav: "Automation",
-    title: "Automation" + SUFFIX,
+    title: "Automation: Attacks, Relays, Upgrades" + SUFFIX,
     description:
-      "Automate attacks, sun reinforcements, and upgrades in Swarm MMO so your empire keeps expanding and reinforcing while you are away.",
+      "What Swarm MMO can automate: attacks, sun reinforcements and planet upgrades. Everything runs on the server, even while the game is closed.",
     heading: "Automation",
     body: `
 <p>Automations run on the server, so they keep working while the game is closed.</p>
@@ -420,9 +420,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
     page: "controls",
     slug: "controls",
     nav: "Controls",
-    title: "Controls & Keyboard Shortcuts" + SUFFIX,
+    title: "Controls, Keyboard Shortcuts and Touch" + SUFFIX,
     description:
-      "Full list of Swarm MMO controls: mouse gestures, quick-send keys, box-select, automation shortcuts, touch gestures, and camera panning and zoom.",
+      "Swarm MMO controls: drag to send probes, hold 1-9 for a quick-send percentage, C to send exactly enough, B for box-select, plus touch gestures.",
     heading: "Controls & Shortcuts",
     body: `
 <p>Press <b>?</b> outside a text field, or click the <b>Shortcuts</b> button under the zoom buttons on the map, for this same list in-game, titled <b>Keyboard and mouse</b>. There is no button on a touchscreen. The tips card links to it too.</p>
