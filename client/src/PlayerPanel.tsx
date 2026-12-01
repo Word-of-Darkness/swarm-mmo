@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Users } from "lucide-react";
 import { DbConnection } from "./generated";
-import { useT } from "./i18n";
+import { useFmt, useT } from "./i18n";
 import SidePanel from "./SidePanel";
 import ConfirmDialog from "./ConfirmDialog";
 import { reportOutcome } from "./reportOutcome";
@@ -18,6 +18,11 @@ import { useDbChange } from "./useDbChange";
 import { findPlayerByHex, isVerifiedHex, planetAndSunCountOf } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 import { updateViewedPlayerScoreSubscription } from "./db";
+import ModerationSection from "./ModerationSection";
+import ModBadge from "./ModBadge";
+import { serverNow } from "./serverClock";
+import { useSanction } from "./useSanction";
+import { TONE_DANGER } from "./PanelUI";
 
 interface Props {
   conn: DbConnection;
@@ -30,6 +35,7 @@ interface Props {
 
 export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, onClose, onFocusMap }: Props) {
   const t = useT();
+  const fmt = useFmt();
   const colourMode = useColourVision();
   const [confirmKick, setConfirmKick] = useState(false);
   // Previously this registered its own row callbacks and called setState straight
@@ -45,7 +51,9 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
     conn.db.clan2,
     conn.db.clan_member2,
     conn.db.clan_invite2,
+    conn.db.moderator,
   ]);
+  const sanction = useSanction(conn, viewedIdentity ?? "");
 
   // planetCount/sunCount live on player_score now, subscribed only by its owner
   // permanently (see the phase-2 set in db.ts) — so viewing anyone else needs its own
@@ -62,6 +70,9 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   if (!player) return null;
 
   const isMe = viewedIdentity === myIdentity;
+  const isModerator = (hex: string) => [...conn.db.moderator.iter()].some((m) => hexOf(m.identity) === hex);
+  const viewedIsMod = isModerator(viewedIdentity);
+  const iAmMod = isModerator(myIdentity);
   const username = player.username || t("player.guest");
   const { planetCount } = planetAndSunCountOf(conn, viewedIdentity, player);
 
@@ -148,7 +159,19 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
           }}
         />
         <div data-user-content style={{ color: TEXT_STRONG, fontSize: "0.95rem", fontWeight: 600 }}>{username}</div>
+        {viewedIsMod && <ModBadge />}
       </div>
+
+      {sanction.banned && (
+        <div data-testid="player-banned" style={{ color: TONE_DANGER, fontSize: "0.8rem" }}>
+          {sanction.permanent ? t("player.removed") : t("player.bannedFor", fmt.duration(Math.max(0, sanction.banUntil - serverNow())))}
+        </div>
+      )}
+      {sanction.muted && (
+        <div data-testid="player-muted" style={{ color: TEXT_MUTED, fontSize: "0.8rem" }}>
+          {t("player.mutedFor", fmt.duration(Math.max(0, sanction.muteUntil - serverNow())))}
+        </div>
+      )}
 
       {viewedClan && (
         <div style={{ color: TEXT_MUTED, fontSize: "0.8rem", display: "flex", alignItems: "center", gap: 4 }}>
@@ -231,6 +254,16 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
             </div>
           )}
         </>
+      )}
+
+      {!isMe && iAmMod && !viewedIsMod && (
+        <ModerationSection
+          conn={conn}
+          targetHex={viewedIdentity}
+          targetName={username}
+          status={sanction}
+          isOwner={false}
+        />
       )}
 
       <ConfirmDialog

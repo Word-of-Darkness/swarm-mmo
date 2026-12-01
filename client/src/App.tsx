@@ -40,6 +40,9 @@ const FocusPanel = lazy(() => import("./FocusPanel"));
 const PlayerPanel = lazy(() => import("./PlayerPanel"));
 const ChatPanel = lazy(() => import("./ChatPanel"));
 const ClanPanel = lazy(() => import("./ClanPanel"));
+const ModPanel = lazy(() => import("./ModPanel"));
+import { BannedOverlay, BannedScreen, WarningNotice } from "./SanctionNotices";
+import { ERR_BANNED } from "./moderation";
 import { initPushIfEnabled } from "./pushNotifications";
 import { belowTopBar, isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY, Z_NOTICE } from "./constants";
 import { cssVar } from "./palette";
@@ -54,8 +57,8 @@ import { settleWithin, TimeoutError, withTimeout } from "./timeout";
 import { isWorldGenerating, SPAWN_MAX_RETRIES, SPAWN_RETRY_MS, spawnFailureReason } from "./spawnRetry";
 import { safeLocal, safeSession } from "./storage";
 
-type Screen = "landing" | "login" | "game";
-type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | "focus" | null;
+type Screen = "landing" | "login" | "game" | "banned";
+type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | "focus" | "moderation" | null;
 
 // How long a brand-new account waits for the browser check before spawning anyway. The
 // server decides whether the check was needed, so a slow or broken solve costs a refusal
@@ -407,6 +410,14 @@ export default function App() {
           );
           return;
         }
+        // A banned account (or a removed player's device) is not let back in. Said on a
+        // screen of its own: there is nothing to retry and no other way in.
+        if (msg === ERR_BANNED) {
+          setGenerating(false);
+          connectingRef.current = false;
+          setScreen("banned");
+          return;
+        }
         // Refused because this device gets no guest. Not an error to retry: it needs an
         // email, so the login screen is where the flow continues.
         const reason = blockedFromError(msg);
@@ -608,6 +619,10 @@ export default function App() {
     return <LoginScreen blocked={blocked} onDone={enterFromLogin} />;
   }
 
+  if (screen === "banned") {
+    return <BannedScreen conn={conn} myIdentity={myIdentity} />;
+  }
+
   if (!conn) return null;
 
 
@@ -638,7 +653,8 @@ export default function App() {
         {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); if (phone) setActivePopup(null); }} />}
         {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
         {activePopup === "clan" && <ClanPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
-        {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={handleRestart} />}
+        {activePopup === "user" && <UserPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onRestart={handleRestart} onOpenModeration={() => setActivePopup("moderation")} />}
+        {activePopup === "moderation" && <ModPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
         {activePopup === "cosmetics" && <CosmeticsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "tech" && <TechPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} />}
         {activePopup === "command" && <CommandCenterPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
@@ -719,6 +735,8 @@ export default function App() {
       )}
       {installPromptDone && <TipsPanel conn={conn} myIdentity={myIdentity} />}
       <OutOfPlanetsDialog conn={conn} myIdentity={myIdentity} onRestart={handleRestart} />
+      <WarningNotice conn={conn} myIdentity={myIdentity} />
+      <BannedOverlay conn={conn} myIdentity={myIdentity} />
     </main>
   );
 }

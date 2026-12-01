@@ -956,6 +956,10 @@ mod clan_ops;
 /// Row-level security: which rows of a `public` table each connected identity may read.
 /// See its own doc comment for what is and is not covered and why.
 mod rls;
+/// Moderators: bans, mutes, warnings, name and automation resets, removal.
+mod moderation;
+#[allow(unused_imports)]
+use moderation::*;
 #[allow(unused_imports)]
 use chat::*;
 #[allow(unused_imports)]
@@ -5838,6 +5842,7 @@ fn attestation_fresh(expires_at: Timestamp, now: Timestamp) -> bool {
 /// NEVER from a shared `*_as` helper, or `run_command` batches and the automation
 /// schedulers would be gated per body.
 fn allow_player_action(ctx: &ReducerContext, actor: Identity) -> Result<bool, String> {
+    require_not_banned(ctx, actor)?;
     require_attested(ctx, actor)?;
     Ok(allow_action(ctx, actor))
 }
@@ -5931,18 +5936,7 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     release_player_assets(ctx, identity);
 
     // Clean up clan membership / leadership.
-    if let Some(membership) = ctx.db.clan_member2().player_id().filter(identity).next() {
-        let clan_id = membership.clan_id;
-        match ctx.db.clan2().clan_id().find(clan_id) {
-            Some(clan) if clan.leader == identity => {
-                // Disband the clan this identity led.
-                clan_ops::disband_clan_rows(ctx, clan_id);
-            }
-            _ => {
-                ctx.db.clan_member2().member_id().delete(membership.member_id);
-            }
-        }
-    }
+    leave_clan_rows(ctx, identity);
 
     // Remove any invites addressed to or sent by this identity.
     let invites: Vec<u64> = ctx.db.clan_invite2().iter()
@@ -6061,6 +6055,22 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
     // Finally remove the player row and its owner-only companion.
     ctx.db.player().identity().delete(identity);
     ctx.db.player_private().identity().delete(identity);
+}
+
+/// Take a player out of their clan, disbanding it if they led it.
+fn leave_clan_rows(ctx: &ReducerContext, identity: Identity) {
+    if let Some(membership) = ctx.db.clan_member2().player_id().filter(identity).next() {
+        let clan_id = membership.clan_id;
+        match ctx.db.clan2().clan_id().find(clan_id) {
+            Some(clan) if clan.leader == identity => {
+                // Disband the clan this identity led.
+                clan_ops::disband_clan_rows(ctx, clan_id);
+            }
+            _ => {
+                ctx.db.clan_member2().member_id().delete(membership.member_id);
+            }
+        }
+    }
 }
 
 fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
@@ -7435,6 +7445,8 @@ fn play_as_guest_inner(
                     record_guest_fingerprint(ctx, fp, sender);
                 }
             }
+            // A banned (or removed, hence eliminated) player stays where they are.
+            require_not_banned(ctx, sender)?;
             // Unreachable: `Respawn` is only returned when the row exists. An `Err` rather
             // than an unwrap, because a panic takes the whole WASM instance down.
             let Some(p) = player else { return Err("Player not found".to_string()) };
@@ -7443,6 +7455,11 @@ fn play_as_guest_inner(
         GuestEntry::RequireAccount => return Err(GUEST_NEEDS_ACCOUNT_ERR.to_string()),
         GuestEntry::DeviceTaken => return Err(GUEST_DEVICE_TAKEN_ERR.to_string()),
         GuestEntry::Create => {}
+    }
+
+    // A device a removed player used gets no new guest.
+    if fp.as_ref().is_some_and(|fp| fingerprint_banned(ctx, fp)) {
+        return Err(ERR_BANNED.to_string());
     }
 
     // Only a brand-new ACCOUNT needs a browser check. Every branch above has returned by
@@ -7532,6 +7549,7 @@ fn play_as_guest_inner(
 #[reducer]
 pub fn restart_player(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    require_not_banned(ctx, sender)?;
     if !allow_action(ctx, sender) {
         return Err("Too many actions in a row. Wait a moment and try again.".to_string());
     }
@@ -10709,6 +10727,7 @@ pub fn set_locale(ctx: &ReducerContext, locale: String) -> Result<(), String> {
 #[reducer]
 pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    require_not_banned(ctx, sender)?;
     if !allow_action(ctx, sender) { return Ok(()); }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;

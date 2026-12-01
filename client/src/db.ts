@@ -585,6 +585,13 @@ export function connect() {
               // needs. The backlog itself streams only while the chat panel is open
               // (`setChatSubscription`).
               "SELECT * FROM chat_head",
+              // Moderators (for the badge and the tools) and every active ban or mute. Both
+              // are small: the owner appoints a handful of moderators, and a sanction row
+              // exists only while one is in effect or until the next lift.
+              "SELECT * FROM moderator",
+              "SELECT * FROM sanction",
+              // Warnings a moderator sent me, until I dismiss them.
+              `SELECT * FROM mod_warning WHERE target = x'${primaryHex}'`,
               `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member2 ON clan_chat_message.clan_id = clan_member2.clan_id WHERE clan_member2.player_id = x'${primaryHex}'`,
               // The caller's own clan's markers only, scoped the way clan chat is. Small:
               // each member can have CLAN_MARKER_MAX_ACTIVE_PER_PLAYER up, for an hour.
@@ -1199,6 +1206,9 @@ const focusSubscription = new SubscriptionSlot("Focus");
 const leaderboardSubscription = new SubscriptionSlot("Leaderboard");
 // The global chat backlog, while the chat panel is open (see `setChatSubscription`).
 const chatSubscription = new SubscriptionSlot("Chat");
+// The moderation log and open proposals, while the moderation panel is open (see
+// `setModerationSubscription`).
+const moderationSubscription = new SubscriptionSlot("Moderation");
 // Clanmates' automation rows and their endpoint bodies, so their links draw at every
 // zoom too (see `updateClanAutomationSubscription`). My own rows and endpoints come
 // from the always-on phase-2 queries; this is the clan-scoped remainder.
@@ -1219,6 +1229,7 @@ const allSubscriptionSlots = [
   focusSubscription,
   leaderboardSubscription,
   chatSubscription,
+  moderationSubscription,
   clanAutomationSubscription,
   viewedPlayerScoreSubscription,
 ];
@@ -1568,6 +1579,17 @@ export function setChatSubscription(enabled: boolean) {
   chatSubscription.swap(
     enabled ? "chat" : "",
     enabled ? ["SELECT * FROM chat_message"] : [],
+  );
+}
+
+/**
+ * Subscribe to the moderation log and the open proposals while the moderation panel is
+ * open. The log only grows, so nobody holds it for the whole session.
+ */
+export function setModerationSubscription(enabled: boolean) {
+  moderationSubscription.swap(
+    enabled ? "moderation" : "",
+    enabled ? ["SELECT * FROM mod_action", "SELECT * FROM mod_proposal"] : [],
   );
 }
 

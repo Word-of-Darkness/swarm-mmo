@@ -410,6 +410,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Une planète s'améliore d'elle-même dès qu'elle a assez de sondes, donc votre empire continue de grandir en votre absence. Elle ne peut pas être réglée sur un météorite, qui ne peut jamais être amélioré. Une planète en Auto peut être complétée jusqu'à son prochain niveau en un seul glissement en maintenant <b>C</b>, et l'amélioration se déclenche à l'arrivée plutôt que d'attendre que la planète produise le reste.</p>
 <p>Auto se désactive de lui-même dès qu'une planète atteint le niveau ${b.maxPlanetLevel} : il n'y a plus rien à acheter.</p>
 <p>Une automatisation est supprimée quand un corps est conquis. Le nouveau propriétaire règle la sienne.</p>
+<p>Un modérateur peut réinitialiser toutes les automatisations d'un joueur (voir <a href="/fr/wiki/moderation">Modération</a>).</p>
 <h2>Les rafales d'actions sont limitées</h2>
 <p>Le serveur limite le nombre d'actions qu'un compte peut déclencher en rafale. Jouer normalement n'atteint jamais la limite ; le trafic scripté, si. Une fois déclenchée, les actions sont refusées pendant quelques secondes, avec un compte à rebours en bas de la carte.</p>
 <p>Sélectionner un groupe et agir dessus compte comme une seule action, pas une par corps, donc une sélection au cadre sur cent planètes coûte la même chose qu'un simple clic. Les automatisations ne coûtent rien du tout.</p>
@@ -630,6 +631,39 @@ depuis le menu Partager.</p>
 <h2>Notifications push</h2>
 <p>Sous les abonnements se trouve un interrupteur <b>Notifications push</b>, sur les navigateurs qui les prennent en charge. Activé, le premier événement d'un groupe arrive comme notification sur cet appareil, et chaque répétition fusionnée met à jour cette notification discrètement, sans son ni vibration, au lieu d'en envoyer une autre. C'est réglé par appareil, donc l'activer sur votre téléphone laisse votre ordinateur inchangé, et un type coupé n'envoie rien. Jusqu'à <b>${b.pushDevices}</b> appareils peuvent être enregistrés à la fois ; au-delà, celui que vous avez activé il y a le plus longtemps cesse de recevoir des notifications.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
+    },
+    {
+      page: "moderation",
+      slug: "moderation",
+      nav: "Modération",
+      title: "Modération" + SUFFIX,
+      description:
+        "Les modérateurs de Swarm MMO avertissent, rendent muets, bannissent et retirent des joueurs. Ce que fait chaque action, les limites par jour, le journal.",
+      heading: "Modération",
+      body: `
+<p>Les modérateurs sont des joueurs nommés par le propriétaire du jeu. Ils affichent un badge <b>Mod</b> à côté de leur nom dans le chat et sur leur fiche de joueur. Un modérateur ne peut agir ni sur lui-même, ni sur un autre modérateur, ni sur le propriétaire, et chaque action exige un motif écrit.</p>
+<h2>Où les modérateurs agissent</h2>
+<p>Cliquez sur un joueur sur la carte, dans le classement ou sur un nom du chat pour ouvrir sa fiche de joueur ; les actions du modérateur s'y trouvent. Le panneau <b>Modération</b>, ouvert depuis le panneau <b>Compte</b>, liste les propositions ouvertes qui attendent un second modérateur et le journal de modération.</p>
+<h2>Actions</h2>
+<ul>
+<li><b>Avertir :</b> le joueur voit un message à la prochaine ouverture du jeu et le ferme.</li>
+<li><b>Supprimer un message du chat :</b> retire un message du chat global.</li>
+<li><b>Réinitialiser le nom :</b> le nom d'utilisateur devient un nom généré <b>Guest-...</b> et tous les noms que le joueur a donnés à des corps sont effacés.</li>
+<li><b>Rendre muet :</b> le joueur ne peut plus écrire dans le chat global ni dans celui du clan.</li>
+<li><b>Bannir :</b> le joueur ne peut ni attaquer, ni améliorer, ni chatter, ni renommer, ni recommencer. Ses automatisations et ses préréglages programmés du Centre de commandement continuent de tourner, et il peut toujours désactiver des automatisations.</li>
+<li><b>Réinitialiser les automatisations :</b> supprime toutes les automatisations de relais et d'amélioration et déprogramme tous les préréglages programmés du Centre de commandement. Les préréglages enregistrés sont conservés.</li>
+<li><b>Retirer :</b> chaque planète, soleil, base et trou noir du joueur devient neutre et garde ses sondes. Ses essaims et ses automatisations sont supprimés, il quitte son clan (un clan qu'il dirigeait est dissous) et il est banni définitivement. L'adresse e-mail et l'appareil invité ne peuvent pas servir à créer un nouveau compte.</li>
+</ul>
+<h2>Un modérateur ou deux</h2>
+<p>Un seul modérateur peut avertir, supprimer un message, réinitialiser un nom, réinitialiser les automatisations, et rendre muet ou bannir pour au plus <b>${b.modSoloBanHours} heures</b>. Il peut aussi lever un bannissement ou un mutisme qu'un seul modérateur a prononcé.</p>
+<p>Un second modérateur doit approuver un bannissement ou un mutisme de plus de ${b.modSoloBanHours} heures (au maximum <b>${b.modBanDays} jours</b>), un retrait, et la levée d'un bannissement ou d'un mutisme qui avait nécessité deux modérateurs. L'action s'exécute dès que le second modérateur approuve. Une proposition que personne n'approuve est abandonnée au bout de <b>${b.modProposalExpiryHours} heures</b>.</p>
+<h2>Limites quotidiennes</h2>
+<p>Sur n'importe quelle période de 24 heures, un modérateur peut agir seul au plus <b>${b.modSoloSanctionsPerDay}</b> fois pour les avertissements, les messages supprimés, les réinitialisations de nom, les mutismes et les bannissements, et <b>${b.modSoloResetsPerDay}</b> fois pour les réinitialisations d'automatisations. Au-delà, chaque action supplémentaire exige un second modérateur.</p>
+<h2>Journal public</h2>
+<p>Chaque action est inscrite dans le journal de modération, que tous les joueurs peuvent lire. Les bannissements sont publics eux aussi : la fiche d'un joueur banni l'indique. Si le propriétaire retire son rôle à un modérateur, les bannissements et mutismes que ce modérateur a prononcés seul sont levés.</p>
+<h2>Si vous êtes banni</h2>
+<p>Un joueur banni voit un écran qui indique le motif et la date de fin du bannissement, ou qu'il est définitif.</p>`,
+      related: ["controls", "automation", "clans", "notifications"],
     },
     {
       page: "cosmetics",

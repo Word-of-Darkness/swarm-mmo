@@ -406,6 +406,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>A planet upgrades itself as soon as it has enough probes, so your empire keeps growing while you are away. It cannot be set on a meteorite, which can never be upgraded. A planet on Auto can be topped up to its next level in one drag with <b>C</b> held, and the upgrade fires on arrival rather than waiting for the planet to produce the rest.</p>
 <p>Auto switches itself off once a planet reaches level ${b.maxPlanetLevel}: there is nothing left to buy.</p>
 <p>Automation is cleared when a body is conquered. The new owner sets their own.</p>
+<p>A moderator can reset all of a player's automations (see <a href="/wiki/moderation">Moderation</a>).</p>
 <h2>Action bursts are throttled</h2>
 <p>The server limits how many actions one account may fire in quick succession. Playing normally never reaches the limit; scripted traffic does. Trip it and actions are refused for a few seconds, with a countdown at the bottom of the map.</p>
 <p>Selecting a group and acting on it counts as one action, not one per body, so a box-select over a hundred planets costs the same as a single click. Automations cost nothing at all.</p>
@@ -619,6 +620,39 @@ your finger, the dial locking onto a mark, and a send.</p>
 <h2>Push notifications</h2>
 <p>Below the subscriptions is a <b>Push notifications</b> switch, on browsers that support them. With it on, the first event of a group arrives as a notification on that device, and each merged repeat quietly updates that notification, without sound or vibration, instead of sending another. It is per device, so enabling it on your phone leaves your desktop as it was, and a muted type sends nothing. Up to <b>${b.pushDevices}</b> devices can be registered at once; turning it on past that stops notifications on the one you enabled longest ago.</p>`,
     related: ["controls", "attacking", "black-holes", "clans"],
+  },
+  {
+    page: "moderation",
+    slug: "moderation",
+    nav: "Moderation",
+    title: "Moderation" + SUFFIX,
+    description:
+      "Moderators in Swarm MMO warn, mute, ban and remove players. What each action does, which need a second moderator, the daily limits and the public log.",
+    heading: "Moderation",
+    body: `
+<p>Moderators are players the game owner has appointed. They show a <b>Mod</b> badge next to their name in chat and on their player card. A moderator cannot act on themselves, on another moderator or on the owner, and every action needs a written reason.</p>
+<h2>Where moderators act</h2>
+<p>Click a player on the map, in the leaderboard or by a chat name to open their player card; a moderator's actions are on it. The <b>Moderation</b> panel, opened from the <b>Account</b> panel, lists the open proposals waiting for a second moderator and the moderation log.</p>
+<h2>Actions</h2>
+<ul>
+<li><b>Warn:</b> the player sees a message the next time they open the game and dismisses it.</li>
+<li><b>Delete a chat message:</b> removes one message from global chat.</li>
+<li><b>Reset name:</b> the username becomes a generated <b>Guest-...</b> name and every name the player gave to a body is cleared.</li>
+<li><b>Mute:</b> the player cannot post in global or clan chat.</li>
+<li><b>Ban:</b> the player cannot attack, upgrade, chat, rename or restart. Their automations and scheduled Command Center presets keep running, and they can still turn automations off.</li>
+<li><b>Reset automations:</b> deletes every relay and upgrade automation and unschedules every scheduled Command Center preset. The saved presets stay.</li>
+<li><b>Remove:</b> every planet, sun, base and black hole the player holds goes neutral and keeps its probes. Their swarms and automations are deleted, they leave their clan (a clan they led is disbanded) and they are banned permanently. The email address and the guest device cannot be used to make a new account.</li>
+</ul>
+<h2>One moderator or two</h2>
+<p>One moderator can warn, delete a message, reset a name, reset automations, and mute or ban for up to <b>${b.modSoloBanHours} hours</b>. They can also lift a ban or mute that one moderator issued alone.</p>
+<p>A second moderator has to approve a ban or mute longer than ${b.modSoloBanHours} hours (the longest is <b>${b.modBanDays} days</b>), a removal, and the lifting of a ban or mute that needed two moderators. The action runs as soon as the second moderator approves. A proposal nobody approves is dropped after <b>${b.modProposalExpiryHours} hours</b>.</p>
+<h2>Daily limits</h2>
+<p>In any 24 hours a moderator may act alone at most <b>${b.modSoloSanctionsPerDay}</b> times for warnings, deleted messages, name resets, mutes and bans, and <b>${b.modSoloResetsPerDay}</b> times for automation resets. Past that, each further action needs a second moderator.</p>
+<h2>Public record</h2>
+<p>Every action is written to the moderation log, which every player can read. Bans are public as well: a banned player's card says so. If the owner takes a moderator's role away, the bans and mutes that moderator issued alone are lifted.</p>
+<h2>If you are banned</h2>
+<p>A banned player sees a screen with the reason and the time the ban ends, or that it is permanent.</p>`,
+    related: ["controls", "automation", "clans", "notifications"],
   },
   {
     page: "cosmetics",

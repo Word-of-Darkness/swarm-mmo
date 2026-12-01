@@ -137,6 +137,17 @@ const PLAYER_QUEST_LINKED: Filter = Filter::Sql(
 );
 
 #[client_visibility_filter]
+const MOD_WARNING_OWN: Filter = Filter::Sql(
+    "SELECT * FROM mod_warning WHERE target = :sender"
+);
+#[client_visibility_filter]
+const MOD_WARNING_LINKED: Filter = Filter::Sql(
+    "SELECT mod_warning.* FROM mod_warning \
+     JOIN identity_link ON mod_warning.target = identity_link.primary_identity \
+     WHERE identity_link.identity = :sender"
+);
+
+#[client_visibility_filter]
 const FEATURE_SUBSCRIPTION_OWN: Filter = Filter::Sql(
     "SELECT * FROM feature_subscription WHERE player_id = :sender"
 );

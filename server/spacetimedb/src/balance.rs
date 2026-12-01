@@ -330,6 +330,43 @@ pub const MAX_PUSH_ENDPOINT_LENGTH: usize = 1024;
 /// address key Express attaches to the attestation.
 pub const GUEST_CREATIONS_PER_IP_PER_DAY: u32 = 3;
 
+// ── moderation ────────────────────────────────────────────────────────────
+//
+// Moderator limits. One moderator may act alone up to the solo limits; anything past them
+// needs a second moderator to approve a proposal.
+
+/// Longest ban or mute one moderator may issue alone. Longer ones need a second moderator.
+pub const MOD_SOLO_BAN_MAX_HOURS: u64 = 24;
+/// Longest timed ban or mute, even with a second moderator. Past this the only option is
+/// removal.
+pub const MOD_BAN_MAX_DAYS: u64 = 30;
+/// Warnings, name resets, deleted messages, mutes and bans one moderator may issue alone in any
+/// rolling 24 hours. Past it, each one needs a second moderator.
+pub const MOD_SOLO_SANCTIONS_PER_DAY: u32 = 20;
+/// Automation resets one moderator may issue alone in any rolling 24 hours.
+pub const MOD_SOLO_RESETS_PER_DAY: u32 = 10;
+/// How long a proposal waits for a second moderator before it is dropped.
+pub const MOD_PROPOSAL_EXPIRY_HOURS: u64 = 48;
+/// Characters in a moderation reason or a warning.
+pub const MOD_REASON_MAX_LENGTH: usize = 300;
+
+// ── modAction ─────────────────────────────────────────────────────────────
+//
+// What a moderator action does. Stored on the moderation log and on proposals. Wire format:
+// never renumber, only append.
+
+pub const MOD_WARN: u8 = 0;
+pub const MOD_DELETE_CHAT: u8 = 1;
+pub const MOD_RESET_NAME: u8 = 2;
+pub const MOD_MUTE: u8 = 3;
+pub const MOD_UNMUTE: u8 = 4;
+pub const MOD_BAN: u8 = 5;
+pub const MOD_LIFT_BAN: u8 = 6;
+pub const MOD_RESET_AUTOMATIONS: u8 = 7;
+pub const MOD_REMOVE: u8 = 8;
+pub const MOD_GRANT: u8 = 9;
+pub const MOD_REVOKE: u8 = 10;
+
 // ── boost ─────────────────────────────────────────────────────────────────
 //
 // Temporary boosts bought with credits. One row per (player, kind) in `player_boost`; buying

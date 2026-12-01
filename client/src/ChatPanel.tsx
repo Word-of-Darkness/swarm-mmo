@@ -23,6 +23,11 @@ import { useDbChange } from "./useDbChange";
 import { getMyClanMembership } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 import { setChatSubscription } from "./db";
+import ModBadge from "./ModBadge";
+import ConfirmDialog from "./ConfirmDialog";
+import { useSanction } from "./useSanction";
+import { serverNow } from "./serverClock";
+import { MOD_DELETE_CHAT } from "./balance.generated";
 import {
   setChatTranslateEnabled,
   targetLanguage,
@@ -51,7 +56,26 @@ export default function ChatPanel({
   const t = useT();
   const fmt = useFmt();
   const colourMode = useColourVision();
-  const dbVersion = useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member2]);
+  const dbVersion = useDbChange([conn.db.chat_message, conn.db.clan_chat_message, conn.db.player, conn.db.clan_member2, conn.db.moderator]);
+  const moderators = new Set([...conn.db.moderator.iter()].map((m) => hexOf(m.identity)));
+  const iAmMod = moderators.has(myIdentity);
+  const mySanction = useSanction(conn, myIdentity);
+  // The global message a moderator is about to delete, while the confirmation is open.
+  const [deleting, setDeleting] = useState<bigint | null>(null);
+  const confirmDelete = () => {
+    if (deleting === null) return;
+    void reportOutcome(
+      conn.reducers.modAct({
+        kind: MOD_DELETE_CHAT,
+        target: conn.identity!,
+        subjectId: deleting,
+        durationMinutes: 0,
+        reason: t("mod.chatDeleteReason"),
+      }),
+      { fail: t("mod.failed"), failFor: (err) => (err instanceof Error ? err.message : undefined) },
+    );
+    setDeleting(null);
+  };
 
   // Hold the global backlog only while this panel is up. Deliberately not gated on the
   // active tab: switching to clan and back would drop and refetch a hundred rows, and the
@@ -307,9 +331,18 @@ export default function ChatPanel({
                 >
                   {msg.senderName}
                 </button>
+                {moderators.has(hex) && <ModBadge />}
                 <span style={{ color: TEXT_GHOST, fontSize: "0.65rem", flexShrink: 0 }}>
                   {timeAgo}
                 </span>
+                {iAmMod && tab === "global" && !isMine && !moderators.has(hex) && (
+                  <button
+                    data-testid="mod-delete-chat"
+                    className="inline-link"
+                    onClick={() => setDeleting(msg.messageId)}
+                    style={{ marginLeft: "auto", font: "inherit", fontSize: "0.65rem", color: TEXT_GHOST, background: "none", border: "none", padding: 0, cursor: "pointer", textDecoration: "underline" }}
+                  >{t("mod.delete")}</button>
+                )}
               </div>
               <div
                 data-user-content
@@ -349,6 +382,19 @@ export default function ChatPanel({
           </PanelEmpty>
         )}
       </div>
+
+      {mySanction.muted && (
+        <div data-testid="chat-muted" style={{ color: TEXT_MUTED, fontSize: "0.72rem", paddingTop: 6 }}>
+          {t("chat.muted", fmt.duration(Math.max(0, mySanction.muteUntil - serverNow())))}
+        </div>
+      )}
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t("mod.deleteTitle")}
+        confirmLabel={t("mod.delete")}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
 
       {/* Input area */}
       <div style={{
