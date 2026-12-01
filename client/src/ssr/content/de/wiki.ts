@@ -407,6 +407,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Ein Planet wertet sich selbst auf, sobald er genug Sonden hat, dein Reich wächst also weiter, während du weg bist. Auf einem Meteoriten lässt sie sich nicht setzen, der nie aufgewertet werden kann. Ein Planet mit Auto lässt sich mit gehaltenem <b>C</b> in einem Zug auf die nächste Stufe auffüllen, das Upgrade feuert dann bei der Ankunft, statt zu warten, bis der Planet den Rest selbst produziert.</p>
 <p>Auto schaltet sich selbst ab, sobald ein Planet Stufe ${b.maxPlanetLevel} erreicht: Es gibt nichts mehr zu kaufen.</p>
 <p>Eine Automatik wird gelöscht, wenn ein Körper erobert wird. Der neue Besitzer legt seine eigene fest.</p>
+<p>Ein Moderator kann alle Automatisierungen eines Spielers zurücksetzen (siehe <a href="/de/wiki/moderation">Moderation</a>).</p>
 <h2>Aktionsschübe werden gebremst</h2>
 <p>Der Server begrenzt, wie viele Aktionen ein Konto kurz hintereinander abfeuern darf. Normales Spielen erreicht die Grenze nie, gescriptete Zugriffe schon. Wer sie auslöst, dessen Aktionen werden ein paar Sekunden abgewiesen, mit einem Countdown unten auf der Karte.</p>
 <p>Eine Gruppe auszuwählen und darauf zu handeln zählt als eine Aktion, nicht als eine pro Körper, ein Rahmen um hundert Planeten kostet also so viel wie ein einzelner Klick. Automatiken kosten überhaupt nichts.</p>
@@ -628,6 +629,43 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <h2>Push-Benachrichtigungen</h2>
 <p>Unter den Abonnements sitzt ein Schalter für <b>Push-Benachrichtigungen</b>, in Browsern, die sie unterstützen. Ist er an, kommt das erste Ereignis einer Gruppe als Benachrichtigung auf diesem Gerät an, und jede zusammengelegte Wiederholung aktualisiert diese Benachrichtigung leise, ohne Ton und Vibration, statt eine weitere zu schicken. Das gilt pro Gerät, auf dem Handy einschalten lässt den Desktop also, wie er war, und eine stummgeschaltete Art schickt nichts. Bis zu <b>${b.pushDevices}</b> Geräte können gleichzeitig angemeldet sein; schaltest du darüber hinaus eines ein, hört das am längsten angemeldete auf, Benachrichtigungen zu bekommen.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
+    },
+    {
+      page: "moderation",
+      slug: "moderation",
+      nav: "Moderation",
+      title: "Moderation" + SUFFIX,
+      description:
+        "Moderatoren in Swarm MMO verwarnen, stummschalten, sperren und entfernen Spieler. Aktionen, Zweitfreigabe, Tageslimits und das öffentliche Protokoll.",
+      heading: "Moderation",
+      body: `
+<p>Moderatoren sind Spieler, die der Besitzer des Spiels ernannt hat. Im Chat und auf ihrer Spielerkarte tragen sie neben dem Namen ein <b>Mod</b>-Abzeichen. Ein Moderator kann nicht gegen sich selbst, gegen einen anderen Moderator oder gegen den Besitzer vorgehen, und jede Aktion braucht eine schriftliche Begründung.</p>
+<h2>Wo Moderatoren handeln</h2>
+<p>Klicke auf der Karte, in der Rangliste oder bei einem Chatnamen auf einen Spieler, um seine Spielerkarte zu öffnen; die Aktionen eines Moderators stehen dort. Das Panel <b>Moderation</b>, das du über das <b>Konto</b>-Panel öffnest, listet die offenen Vorschläge, die auf einen zweiten Moderator warten, und das Moderationsprotokoll.</p>
+<h2>Aktionen</h2>
+<ul>
+<li><b>Verwarnen:</b> Der Spieler sieht beim nächsten Öffnen des Spiels eine Meldung und schliesst sie.</li>
+<li><b>Chatnachricht löschen:</b> Entfernt eine Nachricht aus dem globalen Chat.</li>
+<li><b>Namen zurücksetzen:</b> Der Benutzername wird zu einem erzeugten <b>Guest-...</b>-Namen, und alle Namen, die der Spieler Körpern gegeben hat, werden gelöscht.</li>
+<li><b>Stummschalten:</b> Der Spieler kann im globalen Chat und im Clanchat nichts schreiben.</li>
+<li><b>Sperren:</b> Der Spieler kann nicht angreifen, ausbauen, chatten, umbenennen oder neu starten. Seine Automatisierungen und geplanten Kommandozentrale-Presets laufen weiter, und er kann Automatisierungen weiterhin ausschalten.</li>
+<li><b>Automatisierungen zurücksetzen:</b> Löscht alle Relais- und Ausbau-Automatisierungen und nimmt alle geplanten Kommandozentrale-Presets aus dem Zeitplan. Die gespeicherten Vorlagen bleiben erhalten.</li>
+<li><b>Entfernen:</b> Jeder Planet, jede Sonne, jede Basis und jedes Schwarze Loch des Spielers wird neutral und behält seine Sonden. Seine Schwärme und Automatisierungen werden gelöscht, er verlässt seinen Clan (ein von ihm geführter Clan wird aufgelöst) und wird dauerhaft gesperrt. Mit der E-Mail-Adresse und dem Gastgerät lässt sich kein neues Konto erstellen.</li>
+</ul>
+<h2>Einen Spieler melden</h2>
+<p>Klicke auf der Karte eines anderen Spielers oder bei einer seiner Nachrichten im globalen Chat auf <b>Melden</b>, um ihn den Moderatoren zu melden. Wähle einen Grund (Cheaten oder Botten, beleidigender Chat, anstössiger Name, Griefing oder Sonstiges) und füge bei Bedarf eine Notiz hinzu. Eine Meldung aus dem Chat enthält die Nachricht, sodass Moderatoren sie auch lesen können, nachdem der Chat weitergelaufen ist.</p>
+<p>Nur Moderatoren sehen Meldungen; deine eigenen siehst du auf der Karte als <b>Du hast diesen Spieler gemeldet</b>. Pro Spieler kann eine Meldung offen sein, und du kannst höchstens <b>${b.modReportsPerDay}</b> Meldungen in 24 Stunden abgeben, gerechnet ab der ersten. Gesperrte Spieler können nicht melden.</p>
+<p>Die Meldungen stehen in der Warteschlange <b>Meldungen</b> oben im Fenster <b>Moderation</b>, nach Spieler gruppiert und mit den meistgemeldeten zuerst. Eine Meldung wird geschlossen, wenn ein Moderator gegen den Spieler vorgeht, wenn ein Moderator sie verwirft (das Verwerfen kommt ins Moderationsprotokoll) oder nach <b>${b.modReportExpiryDays} Tagen</b>.</p>
+<h2>Ein Moderator oder zwei</h2>
+<p>Ein Moderator allein kann verwarnen, eine Nachricht löschen, einen Namen zurücksetzen, Automatisierungen zurücksetzen und für bis zu <b>${b.modSoloBanHours} Stunden</b> stummschalten oder sperren. Er kann auch eine Sperre oder Stummschaltung aufheben, die ein einzelner Moderator verhängt hat.</p>
+<p>Ein zweiter Moderator muss zustimmen bei einer Sperre oder Stummschaltung über ${b.modSoloBanHours} Stunden (höchstens <b>${b.modBanDays} Tage</b>), bei einer Entfernung und beim Aufheben einer Sperre oder Stummschaltung, die zwei Moderatoren brauchte. Die Aktion läuft, sobald der zweite Moderator zustimmt. Ein Vorschlag, dem niemand zustimmt, verfällt nach <b>${b.modProposalExpiryHours} Stunden</b>.</p>
+<h2>Tageslimits</h2>
+<p>In beliebigen 24 Stunden darf ein Moderator höchstens <b>${b.modSoloSanctionsPerDay}</b>-mal allein handeln für Verwarnungen, gelöschte Nachrichten, Namensrücksetzungen, Stummschaltungen und Sperren, und <b>${b.modSoloResetsPerDay}</b>-mal für das Zurücksetzen von Automatisierungen. Darüber hinaus braucht jede weitere Aktion einen zweiten Moderator.</p>
+<h2>Öffentliches Protokoll</h2>
+<p>Jede Aktion wird im Moderationsprotokoll festgehalten, das alle Spieler lesen können. Auch Sperren sind öffentlich: Die Karte eines gesperrten Spielers weist darauf hin. Entzieht der Besitzer einem Moderator die Rolle, werden die Sperren und Stummschaltungen aufgehoben, die dieser Moderator allein verhängt hat.</p>
+<h2>Wenn du gesperrt bist</h2>
+<p>Ein gesperrter Spieler sieht einen Bildschirm mit dem Grund und dem Zeitpunkt, an dem die Sperre endet, oder dem Hinweis, dass sie dauerhaft ist.</p>`,
+      related: ["controls", "automation", "clans", "notifications"],
     },
     {
       page: "cosmetics",
