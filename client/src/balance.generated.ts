@@ -596,8 +596,14 @@ export const MOD_SOLO_RESETS_PER_DAY: number = 10;
 /** How long a proposal waits for a second moderator before it is dropped. */
 export const MOD_PROPOSAL_EXPIRY_HOURS: number = 48;
 
-/** Characters in a moderation reason or a warning. */
+/** Characters in a moderation reason, a warning or the text of a report. */
 export const MOD_REASON_MAX_LENGTH: number = 300;
+
+/** Reports one player may file in 24 hours, counted from their first report in the window. */
+export const MOD_REPORTS_PER_DAY: number = 5;
+
+/** A report no moderator has acted on or dismissed is dropped after this many days. */
+export const MOD_REPORT_EXPIRY_DAYS: number = 7;
 
 // ── modAction ─────────────────────────────────────────────────────────────────────
 
@@ -617,6 +623,20 @@ export const MOD_RESET_AUTOMATIONS: number = 7;
 export const MOD_REMOVE: number = 8;
 export const MOD_GRANT: number = 9;
 export const MOD_REVOKE: number = 10;
+export const MOD_DISMISS_REPORTS: number = 11;
+
+// ── reportCategory ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Why a player reported another. Stored on the report. Wire format: never renumber, only
+ * append.
+ */
+
+export const REPORT_CHEATING: number = 0;
+export const REPORT_CHAT: number = 1;
+export const REPORT_NAME: number = 2;
+export const REPORT_GRIEFING: number = 3;
+export const REPORT_OTHER: number = 4;
 
 // ── boost ─────────────────────────────────────────────────────────────────────
 

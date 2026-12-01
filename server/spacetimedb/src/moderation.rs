@@ -17,7 +17,7 @@
 use crate::*;
 use crate::balance::{
     MOD_BAN, MOD_DELETE_CHAT, MOD_GRANT, MOD_LIFT_BAN, MOD_MUTE, MOD_REMOVE, MOD_RESET_AUTOMATIONS,
-    MOD_RESET_NAME, MOD_REVOKE, MOD_UNMUTE, MOD_WARN,
+    MOD_RESET_NAME, MOD_REVOKE, MOD_UNMUTE, MOD_WARN, MOD_DISMISS_REPORTS, REPORT_OTHER,
 };
 
 use crate::body_name::body_name as _;
@@ -40,6 +40,61 @@ pub struct Moderator {
     #[primary_key]
     pub identity: Identity,
     pub appointed_at: Timestamp,
+}
+
+/// A player's report of another player, waiting for a moderator. Readable by its reporter
+/// only (see `rls.rs`); moderators read their copy in `mod_report_inbox`. Deleted when a
+/// moderator acts on the target or dismisses it, or after `MOD_REPORT_EXPIRY_DAYS`.
+#[table(accessor = mod_report, public)]
+pub struct ModReport {
+    #[primary_key]
+    #[auto_inc]
+    pub report_id: u64,
+    #[index(btree)]
+    pub reporter: Identity,
+    #[index(btree)]
+    pub target: Identity,
+    /// One of the `REPORT_*` categories.
+    pub category: u8,
+    pub text: String,
+    /// The reported chat message as it read when reported; chat is pruned, the report
+    /// should not lose its evidence with it. Empty for a report from the player card.
+    pub evidence: String,
+    pub created_at: Timestamp,
+}
+
+/// One moderator's copy of an open report, without the reporter.
+///
+/// A copy per moderator rather than one rule "moderators see every report": that rule has
+/// to join `mod_report` to `moderator`, and a live subscription through such a join did not
+/// deliver deletes, so a handled report stayed in the queue. A single-column rule on this
+/// table is the same shape as `game_log2`'s, which does. Moderators are few, so the copies
+/// are cheap. Kept in step by `file_report`, `clear_reports`, `prune_expired_reports`,
+/// `grant_moderator` (backfill) and `revoke_moderator`.
+#[table(accessor = mod_report_inbox, public)]
+pub struct ModReportInbox {
+    #[primary_key]
+    #[auto_inc]
+    pub inbox_id: u64,
+    #[index(btree)]
+    pub moderator: Identity,
+    #[index(btree)]
+    pub report_id: u64,
+    pub target: Identity,
+    pub category: u8,
+    pub text: String,
+    pub evidence: String,
+    pub created_at: Timestamp,
+}
+
+/// How many reports a player has filed in their current window. The window opens with
+/// the first report after the previous one closed and lasts 24 hours.
+#[table(accessor = report_quota, private)]
+pub struct ReportQuota {
+    #[primary_key]
+    pub reporter: Identity,
+    pub window_start_ms: u64,
+    pub count: u32,
 }
 
 /// Active (or recently expired) ban and mute on an account, keyed by PRIMARY identity so a
@@ -199,7 +254,7 @@ pub(crate) fn mod_authorize(
         }
     }
     let base = match kind {
-        MOD_WARN | MOD_DELETE_CHAT | MOD_RESET_NAME | MOD_RESET_AUTOMATIONS => ModDecision::Solo,
+        MOD_WARN | MOD_DELETE_CHAT | MOD_RESET_NAME | MOD_RESET_AUTOMATIONS | MOD_DISMISS_REPORTS => ModDecision::Solo,
         MOD_MUTE | MOD_BAN => {
             if duration_ms <= balance::MOD_SOLO_BAN_MAX_HOURS * HOUR_MS {
                 ModDecision::Solo
@@ -262,6 +317,50 @@ pub(crate) fn clean_mod_reason(reason: &str) -> Result<String, String> {
         return Err(format!("Reason must be at most {} characters", balance::MOD_REASON_MAX_LENGTH));
     }
     Ok(cleaned)
+}
+
+/// Why a report is refused, or `None` when it may be filed.
+/// - `already_open`: the reporter has an open report on this target.
+/// - `used`: reports in the reporter's current window (see `report_quota_step`).
+pub(crate) fn report_refusal(
+    reporter: Identity,
+    target: Identity,
+    category: u8,
+    already_open: bool,
+    used: u32,
+) -> Option<&'static str> {
+    if reporter == target {
+        return Some("You cannot report yourself");
+    }
+    if category > REPORT_OTHER {
+        return Some("Unknown report category");
+    }
+    if already_open {
+        return Some("You have already reported this player");
+    }
+    if used >= balance::MOD_REPORTS_PER_DAY {
+        return Some("You have reported too many players today");
+    }
+    None
+}
+
+/// The quota window after one more report at `now_ms`: `(window_start_ms, count)`. A
+/// window older than a day is replaced by a fresh one starting now.
+pub(crate) fn report_quota_step(window_start_ms: u64, count: u32, now_ms: u64) -> (u64, u32) {
+    if now_ms >= window_start_ms.saturating_add(DAY_MS) {
+        (now_ms, 1)
+    } else {
+        (window_start_ms, count.saturating_add(1))
+    }
+}
+
+/// Reports used in the window as it stands at `now_ms`, for `report_refusal`.
+pub(crate) fn report_quota_used(window_start_ms: u64, count: u32, now_ms: u64) -> u32 {
+    if now_ms >= window_start_ms.saturating_add(DAY_MS) { 0 } else { count }
+}
+
+pub(crate) fn report_expired(created_ms: u64, now_ms: u64) -> bool {
+    now_ms >= created_ms.saturating_add(balance::MOD_REPORT_EXPIRY_DAYS * DAY_MS)
 }
 
 // ── Gates used by the rest of the module ────────────────────────────────────
@@ -375,6 +474,50 @@ pub(crate) fn clear_all_automations(ctx: &ReducerContext, id: Identity) -> u32 {
         ctx.db.command_continuation_schedule().scheduled_id().delete(sid);
     }
     n
+}
+
+/// Delete every open report against `target`. Returns how many there were.
+fn clear_reports(ctx: &ReducerContext, target: Identity) -> u32 {
+    let ids: Vec<u64> = ctx.db.mod_report().target().filter(target).map(|r| r.report_id).collect();
+    for id in &ids {
+        delete_report(ctx, *id);
+    }
+    ids.len() as u32
+}
+
+/// Delete a report and every moderator's copy of it.
+fn delete_report(ctx: &ReducerContext, report_id: u64) {
+    ctx.db.mod_report().report_id().delete(report_id);
+    let copies: Vec<u64> = ctx.db.mod_report_inbox().report_id().filter(report_id)
+        .map(|c| c.inbox_id)
+        .collect();
+    for id in copies {
+        ctx.db.mod_report_inbox().inbox_id().delete(id);
+    }
+}
+
+fn inbox_copy(moderator: Identity, r: &ModReport) -> ModReportInbox {
+    ModReportInbox {
+        inbox_id: 0,
+        moderator,
+        report_id: r.report_id,
+        target: r.target,
+        category: r.category,
+        text: r.text.clone(),
+        evidence: r.evidence.clone(),
+        created_at: r.created_at,
+    }
+}
+
+fn prune_expired_reports(ctx: &ReducerContext) {
+    let now = now_ms(ctx);
+    let stale: Vec<u64> = ctx.db.mod_report().iter()
+        .filter(|r| report_expired(timestamp_ms(r.created_at), now))
+        .map(|r| r.report_id)
+        .collect();
+    for id in stale {
+        delete_report(ctx, id);
+    }
 }
 
 fn put_sanction(ctx: &ReducerContext, row: Sanction) {
@@ -555,8 +698,12 @@ fn execute(
             remove_player(ctx, target, actor, &reason);
             String::new()
         }
+        MOD_DISMISS_REPORTS => String::new(),
         _ => return Err("Unknown action".to_string()),
     };
+    // Any action on a player answers the reports against them.
+    let cleared = clear_reports(ctx, target);
+    let detail = if kind == MOD_DISMISS_REPORTS { format!("{}", cleared) } else { detail };
     ctx.db.mod_action().insert(ModAction {
         action_id: 0,
         actor,
@@ -631,6 +778,11 @@ pub fn grant_moderator(ctx: &ReducerContext, player: String) -> Result<(), Strin
         return Ok(());
     }
     ctx.db.moderator().insert(Moderator { identity: target, appointed_at: ctx.timestamp });
+    // The new moderator's queue starts with every report already open.
+    let open: Vec<ModReport> = ctx.db.mod_report().iter().collect();
+    for r in &open {
+        ctx.db.mod_report_inbox().insert(inbox_copy(target, r));
+    }
     ctx.db.mod_action().insert(ModAction {
         action_id: 0,
         actor: owner,
@@ -655,6 +807,12 @@ pub fn revoke_moderator(ctx: &ReducerContext, player: String, keep_sanctions: bo
         return Err("Not a moderator".to_string());
     }
     ctx.db.moderator().identity().delete(target);
+    let copies: Vec<u64> = ctx.db.mod_report_inbox().moderator().filter(target)
+        .map(|c| c.inbox_id)
+        .collect();
+    for id in copies {
+        ctx.db.mod_report_inbox().inbox_id().delete(id);
+    }
     let proposals: Vec<u64> = ctx.db.mod_proposal().iter()
         .filter(|p| p.proposer == target)
         .map(|p| p.proposal_id)
@@ -806,6 +964,71 @@ pub fn mod_withdraw(ctx: &ReducerContext, proposal_id: u64) -> Result<(), String
         return Err("Only the moderator who proposed it can withdraw it".to_string());
     }
     drop_proposal(ctx, proposal_id);
+    Ok(())
+}
+
+/// Report another player to the moderators. `chat_message_id` attaches one of the target's
+/// global chat messages as evidence; zero for a report from the player card. `text` is
+/// optional.
+#[reducer]
+pub fn report_player(
+    ctx: &ReducerContext,
+    target: Identity,
+    category: u8,
+    chat_message_id: u64,
+    text: String,
+) -> Result<(), String> {
+    let me = acting_identity(ctx);
+    if !allow_player_action(ctx, me)? { return Ok(()); }
+    if ctx.db.player().identity().find(me).is_none() {
+        return Err("Player not found".to_string());
+    }
+    let target = primary_identity(ctx, target);
+    if ctx.db.player().identity().find(target).is_none() {
+        return Err("Player not found".to_string());
+    }
+    let text = command::sanitize_display_name(&text).unwrap_or_default();
+    if text.chars().count() > balance::MOD_REASON_MAX_LENGTH {
+        return Err(format!("Text must be at most {} characters", balance::MOD_REASON_MAX_LENGTH));
+    }
+    let evidence = if chat_message_id == 0 {
+        String::new()
+    } else {
+        let msg = ctx.db.chat_message().message_id().find(chat_message_id)
+            .ok_or("Message not found")?;
+        if primary_identity(ctx, msg.sender_identity) != target {
+            return Err("That message is not from this player".to_string());
+        }
+        msg.content
+    };
+    prune_expired_reports(ctx);
+    let now = now_ms(ctx);
+    let quota = ctx.db.report_quota().reporter().find(me);
+    let (start, count) = quota.as_ref().map_or((0, 0), |q| (q.window_start_ms, q.count));
+    let already_open = ctx.db.mod_report().reporter().filter(me).any(|r| r.target == target);
+    if let Some(why) = report_refusal(me, target, category, already_open, report_quota_used(start, count, now)) {
+        return Err(why.to_string());
+    }
+    let (window_start_ms, count) = report_quota_step(start, count, now);
+    let row = ReportQuota { reporter: me, window_start_ms, count };
+    if quota.is_some() {
+        ctx.db.report_quota().reporter().update(row);
+    } else {
+        ctx.db.report_quota().insert(row);
+    }
+    let report = ctx.db.mod_report().insert(ModReport {
+        report_id: 0,
+        reporter: me,
+        target,
+        category,
+        text,
+        evidence,
+        created_at: ctx.timestamp,
+    });
+    let moderators: Vec<Identity> = ctx.db.moderator().iter().map(|m| m.identity).collect();
+    for m in moderators {
+        ctx.db.mod_report_inbox().insert(inbox_copy(m, &report));
+    }
     Ok(())
 }
 

@@ -136,6 +136,29 @@ const PLAYER_QUEST_LINKED: Filter = Filter::Sql(
      WHERE identity_link.identity = :sender"
 );
 
+// Reports: the reporter sees their own. Moderators read their copies in
+// `mod_report_inbox`; see that table for why there is no "moderators see all" rule here.
+#[client_visibility_filter]
+const MOD_REPORT_OWN: Filter = Filter::Sql(
+    "SELECT * FROM mod_report WHERE reporter = :sender"
+);
+#[client_visibility_filter]
+const MOD_REPORT_LINKED: Filter = Filter::Sql(
+    "SELECT mod_report.* FROM mod_report \
+     JOIN identity_link ON mod_report.reporter = identity_link.primary_identity \
+     WHERE identity_link.identity = :sender"
+);
+#[client_visibility_filter]
+const MOD_REPORT_INBOX_OWN: Filter = Filter::Sql(
+    "SELECT * FROM mod_report_inbox WHERE moderator = :sender"
+);
+#[client_visibility_filter]
+const MOD_REPORT_INBOX_LINKED: Filter = Filter::Sql(
+    "SELECT mod_report_inbox.* FROM mod_report_inbox \
+     JOIN identity_link ON mod_report_inbox.moderator = identity_link.primary_identity \
+     WHERE identity_link.identity = :sender"
+);
+
 #[client_visibility_filter]
 const MOD_WARNING_OWN: Filter = Filter::Sql(
     "SELECT * FROM mod_warning WHERE target = :sender"

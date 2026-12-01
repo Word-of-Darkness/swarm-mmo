@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_MOD_KINDS,
+  groupReports,
+  REPORT_CATEGORIES,
+  reportCategoryKey,
   cardActions,
   isNeedsCosign,
   liftingBinding,
@@ -89,5 +92,32 @@ describe("labels", () => {
   it("recognises the cosign refusal", () => {
     expect(isNeedsCosign(new Error("needs_second_moderator"))).toBe(true);
     expect(isNeedsCosign(new Error("Player not found"))).toBe(false);
+  });
+});
+
+describe("groupReports", () => {
+  const r = (id: number, target: string, category: number, createdMs: number) => ({
+    reportId: BigInt(id), targetHex: target, category, text: "", evidence: "", createdMs,
+  });
+
+  it("puts the most reported player first, then the most recent", () => {
+    const groups = groupReports([
+      r(1, "a", 1, 100),
+      r(2, "b", 0, 300),
+      r(3, "a", 1, 200),
+      r(4, "c", 2, 400),
+    ]);
+    expect(groups.map((g) => g.targetHex)).toEqual(["a", "c", "b"]);
+    expect(groups[0].reports.map((x) => Number(x.reportId))).toEqual([3, 1]);
+    expect(groups[0].newestMs).toBe(200);
+  });
+
+  it("lists categories by how often they were picked", () => {
+    const [g] = groupReports([r(1, "a", 3, 1), r(2, "a", 1, 2), r(3, "a", 1, 3)]);
+    expect(g.categories).toEqual([1, 3]);
+  });
+
+  it("names every category", () => {
+    for (const c of REPORT_CATEGORIES) expect(hasKey(reportCategoryKey(c)), `category ${c}`).toBe(true);
   });
 });

@@ -1508,6 +1508,7 @@ export const ru: Catalog = {
   "mod.kind.remove": "Удалить из игры",
   "mod.kind.grant": "Назначен модератором",
   "mod.kind.revoke": "Больше не модератор",
+  "mod.kind.dismissReports": "Жалобы закрыты",
   "mod.kind.unknown": "Неизвестное действие",
   "mod.proposals": "Ждут второго модератора",
   "mod.noProposals": "Ничего не ожидает.",
@@ -1536,6 +1537,29 @@ export const ru: Catalog = {
   "chat.muted": (_f: Fmt, left: string) => `Вы заглушены. Закончится через ${left}.`,
   "fail.chatMuted": "Вы заглушены и не можете писать в чат.",
   "fail.banned": "Вы забанены.",
+  "mod.reports": "Жалобы",
+  "mod.noReports": "Открытых жалоб нет.",
+  "mod.reportCount": (f: Fmt, n: number) => {
+    const cat = f.pluralCat(n);
+    return cat === "one" ? `${f.n(n)} жалоба` : cat === "few" ? `${f.n(n)} жалобы` : `${f.n(n)} жалоб`;
+  },
+  "mod.openCard": "Открыть карточку",
+  "mod.dismiss": "Закрыть",
+  "mod.dismissReason": "Проверено, без действий",
+  "report.button": "Пожаловаться",
+  "report.title": (_f: Fmt, name: string) => `Пожаловаться на ${name}`,
+  "report.detail": "Жалобы видят только модераторы. Жалоба закрывается, когда модератор принимает меры против этого игрока или закрывает её.",
+  "report.category": "Причина",
+  "report.text": "Что произошло (необязательно)",
+  "report.send": "Отправить жалобу",
+  "report.sent": "Жалоба отправлена модераторам.",
+  "report.failed": "Не удалось отправить жалобу.",
+  "report.already": "Вы уже пожаловались на этого игрока.",
+  "report.cat.cheating": "Читерство или боты",
+  "report.cat.chat": "Оскорбления в чате",
+  "report.cat.name": "Неприемлемое имя",
+  "report.cat.griefing": "Гриферство",
+  "report.cat.other": "Другое",
 
   // ── Заголовок страницы ────────────────────────────────────────────────────────────
   "a11y.pageTitle": "Играть в Swarm MMO",

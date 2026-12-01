@@ -643,6 +643,10 @@ your finger, the dial locking onto a mark, and a send.</p>
 <li><b>Reset automations:</b> deletes every relay and upgrade automation and unschedules every scheduled Command Center preset. The saved presets stay.</li>
 <li><b>Remove:</b> every planet, sun, base and black hole the player holds goes neutral and keeps its probes. Their swarms and automations are deleted, they leave their clan (a clan they led is disbanded) and they are banned permanently. The email address and the guest device cannot be used to make a new account.</li>
 </ul>
+<h2>Reporting a player</h2>
+<p>Click <b>Report</b> on another player's card, or on one of their messages in global chat, to flag them to the moderators. Pick a reason (cheating or botting, abusive chat, offensive name, griefing or other) and add a note if you like. A report from a chat message carries that message with it, so moderators can read it after the chat has scrolled on.</p>
+<p>Only moderators see reports; you see your own as <b>You have reported this player</b> on the card. You can have one open report per player, and you may file at most <b>${b.modReportsPerDay}</b> in 24 hours, counted from the first one. Banned players cannot report.</p>
+<p>Reports are listed in the <b>Reports</b> queue at the top of the <b>Moderation</b> panel, grouped by player with the most reported first. A report closes when a moderator acts on that player, when a moderator dismisses it (the dismissal goes into the moderation log), or after <b>${b.modReportExpiryDays} days</b>.</p>
 <h2>One moderator or two</h2>
 <p>One moderator can warn, delete a message, reset a name, reset automations, and mute or ban for up to <b>${b.modSoloBanHours} hours</b>. They can also lift a ban or mute that one moderator issued alone.</p>
 <p>A second moderator has to approve a ban or mute longer than ${b.modSoloBanHours} hours (the longest is <b>${b.modBanDays} days</b>), a removal, and the lifting of a ban or mute that needed two moderators. The action runs as soon as the second moderator approves. A proposal nobody approves is dropped after <b>${b.modProposalExpiryHours} hours</b>.</p>

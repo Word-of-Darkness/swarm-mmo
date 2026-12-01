@@ -1,6 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { test, expect } from "./helpers/base-test";
-import { callAsOwner, callAsPlayer, enterGame, querySql, readIdentities } from "./helpers/test-utils";
+import { callAsOwner, callAsPlayer, enterGame, getToken, querySql, readIdentities, TEST_SPACETIMEDB_PORT } from "./helpers/test-utils";
+import { querySqlAsOwner } from "./helpers/db";
 
 // Kinds, from the `modAction` enum in shared/balance.json.
 const MOD_WARN = 0;
@@ -34,6 +35,18 @@ async function proposalFor(target: string): Promise<number> {
   const rows = await querySql(`SELECT proposal_id FROM mod_proposal WHERE target = x'${target}'`);
   expect(rows).toHaveLength(1);
   return Number(rows[0][0]);
+}
+
+/** Run a read as this player, so the server's visibility rules apply. */
+async function sqlAs(page: Page, sql: string): Promise<unknown[][]> {
+  const res = await fetch(`http://127.0.0.1:${TEST_SPACETIMEDB_PORT}/v1/database/swarm-mmo-test/sql`, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain", Authorization: `Bearer ${await getToken(page)}` },
+    body: sql,
+  });
+  expect(res.ok).toBe(true);
+  const data = await res.json();
+  return data[0]?.rows ?? [];
 }
 
 /** Letters only: chat masks long digit runs as possible phone numbers. */
@@ -186,6 +199,74 @@ test.describe("Moderation", () => {
     expect(await callAsPlayer(mod.page, "mod_act", [MOD_WARN, idArg(target.id), 0, 0, "x"])).toContain("Not a moderator");
 
     await mod.close();
+    await target.close();
+  });
+
+  test("reports reach the moderators' queue, and acting on the player closes them", async ({ browser }) => {
+    const mod = await player(browser);
+    const reporter = await player(browser);
+    const other = await player(browser);
+    const target = await player(browser);
+    expect(await callAsOwner("grant_moderator", [mod.id])).toBe("");
+
+    // From the player card.
+    const text = `please report me ${tag()}`;
+    await target.page.locator("[title='Chat']").click();
+    const input = target.page.getByPlaceholder(/message/i);
+    await input.fill(text);
+    await input.press("Enter");
+    await expect(target.page.getByText(text)).toBeVisible({ timeout: 10000 });
+
+    await reporter.page.locator("[title='Chat']").click();
+    const row = reporter.page.getByText(text);
+    await expect(row).toBeVisible({ timeout: 10000 });
+    await row.locator("xpath=..").locator("button[data-user-content]").first().click();
+    await reporter.page.getByTestId("player-report").click();
+    await reporter.page.getByTestId("report-category").selectOption({ label: "Griefing" });
+    await reporter.page.getByTestId("report-text").fill("keeps attacking new players");
+    await reporter.page.getByTestId("report-send").click();
+    await expect(reporter.page.getByTestId("player-reported")).toBeVisible({ timeout: 10000 });
+    // One open report per target.
+    expect(await callAsPlayer(reporter.page, "report_player", [idArg(target.id), 3, 0, "again"])).toContain("already reported");
+    // Nobody reports themselves.
+    expect(await callAsPlayer(target.page, "report_player", [idArg(target.id), 3, 0, ""])).toContain("yourself");
+
+    // From a chat message: the message is attached as evidence.
+    await other.page.locator("[title='Chat']").click();
+    await expect(other.page.getByText(text)).toBeVisible({ timeout: 10000 });
+    await other.page.getByText(text).locator("xpath=..").getByTestId("chat-report").click();
+    await other.page.getByTestId("report-send").click();
+    await expect.poll(async () => (await querySqlAsOwner(`SELECT evidence FROM mod_report WHERE target = x'${target.id}'`)).length, { timeout: 10000 }).toBe(2);
+
+    // Visibility: a reporter reads only their own report; a moderator reads their copies.
+    expect(await sqlAs(reporter.page, "SELECT report_id FROM mod_report")).toHaveLength(1);
+    expect(await sqlAs(target.page, "SELECT report_id FROM mod_report")).toHaveLength(0);
+    expect(await sqlAs(target.page, "SELECT report_id FROM mod_report_inbox")).toHaveLength(0);
+    expect(await sqlAs(mod.page, "SELECT report_id FROM mod_report_inbox")).toHaveLength(2);
+
+    // The moderator's queue shows one group with both reports and the chat evidence.
+    await mod.page.locator("[title='Account']").click();
+    await mod.page.getByTestId("open-moderation").click();
+    await expect(mod.page.getByTestId("mod-report-group")).toHaveCount(1, { timeout: 10000 });
+    await expect(mod.page.getByTestId("mod-report-count")).toContainText("2");
+    await expect(mod.page.getByTestId("mod-report-evidence")).toContainText(text);
+
+    // Acting on the player closes their reports.
+    expect(await callAsPlayer(mod.page, "mod_act", [MOD_WARN, idArg(target.id), 0, 0, "reported twice"])).toBe("");
+    expect(await querySqlAsOwner(`SELECT report_id FROM mod_report WHERE target = x'${target.id}'`)).toHaveLength(0);
+    await expect(mod.page.getByTestId("mod-report-group")).toHaveCount(0, { timeout: 10000 });
+
+    // Dismissing closes a report too, and is logged.
+    expect(await callAsPlayer(reporter.page, "report_player", [idArg(other.id), 4, 0, ""])).toBe("");
+    await expect(mod.page.getByTestId("mod-report-group")).toHaveCount(1, { timeout: 10000 });
+    await mod.page.getByTestId("mod-report-dismiss").click();
+    await expect(mod.page.getByTestId("mod-report-group")).toHaveCount(0, { timeout: 10000 });
+    const log = await querySql(`SELECT kind FROM mod_action WHERE target = x'${other.id}'`);
+    expect(log.map((r) => Number(r[0]))).toEqual([11]);
+
+    await mod.close();
+    await reporter.close();
+    await other.close();
     await target.close();
   });
 });

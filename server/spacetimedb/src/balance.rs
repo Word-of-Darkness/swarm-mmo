@@ -347,8 +347,12 @@ pub const MOD_SOLO_SANCTIONS_PER_DAY: u32 = 20;
 pub const MOD_SOLO_RESETS_PER_DAY: u32 = 10;
 /// How long a proposal waits for a second moderator before it is dropped.
 pub const MOD_PROPOSAL_EXPIRY_HOURS: u64 = 48;
-/// Characters in a moderation reason or a warning.
+/// Characters in a moderation reason, a warning or the text of a report.
 pub const MOD_REASON_MAX_LENGTH: usize = 300;
+/// Reports one player may file in 24 hours, counted from their first report in the window.
+pub const MOD_REPORTS_PER_DAY: u32 = 5;
+/// A report no moderator has acted on or dismissed is dropped after this many days.
+pub const MOD_REPORT_EXPIRY_DAYS: u64 = 7;
 
 // ── modAction ─────────────────────────────────────────────────────────────
 //
@@ -366,6 +370,18 @@ pub const MOD_RESET_AUTOMATIONS: u8 = 7;
 pub const MOD_REMOVE: u8 = 8;
 pub const MOD_GRANT: u8 = 9;
 pub const MOD_REVOKE: u8 = 10;
+pub const MOD_DISMISS_REPORTS: u8 = 11;
+
+// ── reportCategory ────────────────────────────────────────────────────────
+//
+// Why a player reported another. Stored on the report. Wire format: never renumber, only
+// append.
+
+pub const REPORT_CHEATING: u8 = 0;
+pub const REPORT_CHAT: u8 = 1;
+pub const REPORT_NAME: u8 = 2;
+pub const REPORT_GRIEFING: u8 = 3;
+pub const REPORT_OTHER: u8 = 4;
 
 // ── boost ─────────────────────────────────────────────────────────────────
 //

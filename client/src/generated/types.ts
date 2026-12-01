@@ -490,6 +490,29 @@ export const ModProposalExpiry = __t.object("ModProposalExpiry", {
 });
 export type ModProposalExpiry = __Infer<typeof ModProposalExpiry>;
 
+export const ModReport = __t.object("ModReport", {
+  reportId: __t.u64(),
+  reporter: __t.identity(),
+  target: __t.identity(),
+  category: __t.u8(),
+  text: __t.string(),
+  evidence: __t.string(),
+  createdAt: __t.timestamp(),
+});
+export type ModReport = __Infer<typeof ModReport>;
+
+export const ModReportInbox = __t.object("ModReportInbox", {
+  inboxId: __t.u64(),
+  moderator: __t.identity(),
+  reportId: __t.u64(),
+  target: __t.identity(),
+  category: __t.u8(),
+  text: __t.string(),
+  evidence: __t.string(),
+  createdAt: __t.timestamp(),
+});
+export type ModReportInbox = __Infer<typeof ModReportInbox>;
+
 export const ModWarning = __t.object("ModWarning", {
   warningId: __t.u64(),
   target: __t.identity(),
@@ -709,6 +732,13 @@ export const ReferralRetired = __t.object("ReferralRetired", {
   paid: __t.bool(),
 });
 export type ReferralRetired = __Infer<typeof ReferralRetired>;
+
+export const ReportQuota = __t.object("ReportQuota", {
+  reporter: __t.identity(),
+  windowStartMs: __t.u64(),
+  count: __t.u32(),
+});
+export type ReportQuota = __Infer<typeof ReportQuota>;
 
 export const Sanction = __t.object("Sanction", {
   identity: __t.identity(),

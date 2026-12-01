@@ -20,6 +20,7 @@ import { hexOf } from "./identityHex";
 import { updateViewedPlayerScoreSubscription } from "./db";
 import ModerationSection from "./ModerationSection";
 import ModBadge from "./ModBadge";
+import ReportDialog from "./ReportDialog";
 import { serverNow } from "./serverClock";
 import { useSanction } from "./useSanction";
 import { TONE_DANGER } from "./PanelUI";
@@ -38,6 +39,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
   const fmt = useFmt();
   const colourMode = useColourVision();
   const [confirmKick, setConfirmKick] = useState(false);
+  const [reporting, setReporting] = useState(false);
   // Previously this registered its own row callbacks and called setState straight
   // from `player.onUpdate`, which the server rewrote on its tick, so the panel
   // re-rendered once per row update — the only unthrottled DB-to-render path in the
@@ -52,6 +54,7 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
     conn.db.clan_member2,
     conn.db.clan_invite2,
     conn.db.moderator,
+    conn.db.mod_report,
   ]);
   const sanction = useSanction(conn, viewedIdentity ?? "");
 
@@ -199,6 +202,28 @@ export default function PlayerPanel({ conn, myIdentity, viewedIdentity, open, on
         onClick={() => onFocusMap(viewedIdentity)}
         style={panelButtonStyle({ size: "lg", block: true })}
       >{t("player.focusOnMap")}</button>
+
+      {!isMe && (
+        // The table holds only my own reports (and everyone's for a moderator, so the
+        // reporter check matters).
+        [...conn.db.mod_report.iter()].some(
+          (r) => hexOf(r.target) === viewedIdentity && hexOf(r.reporter) === myIdentity,
+        ) ? (
+          <div data-testid="player-reported" style={{ color: TEXT_MUTED, fontSize: "0.75rem" }}>{t("report.already")}</div>
+        ) : (
+          <button
+            data-testid="player-report"
+            onClick={() => setReporting(true)}
+            style={panelButtonStyle({ tone: "neutral", size: "md", block: true })}
+          >{t("report.button")}</button>
+        )
+      )}
+      <ReportDialog
+        conn={conn}
+        targetHex={reporting ? viewedIdentity : null}
+        targetName={username}
+        onClose={() => setReporting(false)}
+      />
 
       {!isMe && (
         <>

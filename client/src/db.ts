@@ -592,6 +592,9 @@ export function connect() {
               "SELECT * FROM sanction",
               // Warnings a moderator sent me, until I dismiss them.
               `SELECT * FROM mod_warning WHERE target = x'${primaryHex}'`,
+              // Reports I filed, and, for a moderator, their copy of every open report.
+              `SELECT * FROM mod_report WHERE reporter = x'${primaryHex}'`,
+              `SELECT * FROM mod_report_inbox WHERE moderator = x'${primaryHex}'`,
               `SELECT clan_chat_message.* FROM clan_chat_message JOIN clan_member2 ON clan_chat_message.clan_id = clan_member2.clan_id WHERE clan_member2.player_id = x'${primaryHex}'`,
               // The caller's own clan's markers only, scoped the way clan chat is. Small:
               // each member can have CLAN_MARKER_MAX_ACTIVE_PER_PLAYER up, for an hour.

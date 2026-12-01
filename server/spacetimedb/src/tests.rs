@@ -7341,3 +7341,45 @@ mod moderation_rules {
         assert!(clean_mod_reason(&"x".repeat(MOD_REASON_MAX_LENGTH + 1)).is_err());
     }
 }
+
+mod report_rules {
+    use crate::balance::*;
+    use crate::moderation::*;
+    use spacetimedb::Identity;
+
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+
+    #[test]
+    fn reports_are_refused_for_self_duplicates_unknown_categories_and_past_the_cap() {
+        let a = Identity::from_byte_array([1; 32]);
+        let b = Identity::from_byte_array([2; 32]);
+        assert!(report_refusal(a, b, REPORT_CHAT, false, 0).is_none());
+        assert!(report_refusal(a, a, REPORT_CHAT, false, 0).is_some());
+        assert!(report_refusal(a, b, REPORT_OTHER + 1, false, 0).is_some());
+        assert!(report_refusal(a, b, REPORT_CHAT, true, 0).is_some());
+        assert!(report_refusal(a, b, REPORT_CHAT, false, MOD_REPORTS_PER_DAY - 1).is_none());
+        assert!(report_refusal(a, b, REPORT_CHAT, false, MOD_REPORTS_PER_DAY).is_some());
+    }
+
+    #[test]
+    fn the_report_window_resets_after_a_day() {
+        assert_eq!(report_quota_step(0, 0, 5 * DAY), (5 * DAY, 1));
+        assert_eq!(report_quota_step(5 * DAY, 3, 5 * DAY + 10), (5 * DAY, 4));
+        assert_eq!(report_quota_used(5 * DAY, 3, 5 * DAY + 10), 3);
+        assert_eq!(report_quota_used(5 * DAY, 3, 6 * DAY), 0);
+        assert_eq!(report_quota_step(5 * DAY, 3, 6 * DAY), (6 * DAY, 1));
+    }
+
+    #[test]
+    fn reports_expire() {
+        let life = MOD_REPORT_EXPIRY_DAYS * DAY;
+        assert!(!report_expired(100, 100 + life - 1));
+        assert!(report_expired(100, 100 + life));
+    }
+
+    #[test]
+    fn dismissing_reports_is_solo_and_uncapped() {
+        assert_eq!(mod_authorize(ModRole::Moderator, MOD_DISMISS_REPORTS, 0, false, 10_000), ModDecision::Solo);
+        assert_eq!(mod_cap(MOD_DISMISS_REPORTS), None);
+    }
+}

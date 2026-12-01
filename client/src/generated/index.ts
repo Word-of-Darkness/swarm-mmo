@@ -96,6 +96,7 @@ import RegisterPushSubscriptionReducer from "./register_push_subscription_reduce
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
 import RenameBodyReducer from "./rename_body_reducer";
+import ReportPlayerReducer from "./report_player_reducer";
 import ResetPlayerTechReducer from "./reset_player_tech_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
@@ -160,6 +161,8 @@ import LogPreferenceRow from "./log_preference_table";
 import Meteorite2Row from "./meteorite_2_table";
 import ModActionRow from "./mod_action_table";
 import ModProposalRow from "./mod_proposal_table";
+import ModReportRow from "./mod_report_table";
+import ModReportInboxRow from "./mod_report_inbox_table";
 import ModWarningRow from "./mod_warning_table";
 import ModeratorRow from "./moderator_table";
 import PlanetRow from "./planet_table";
@@ -506,6 +509,40 @@ const tablesSchema = __schema({
       { name: 'mod_proposal_proposal_id_key', constraint: 'unique', columns: ['proposalId'] },
     ],
   }, ModProposalRow),
+  modReport: __table({
+    name: 'mod_report',
+    indexes: [
+      { accessor: 'report_id', name: 'mod_report_report_id_idx_btree', algorithm: 'btree', columns: [
+        'reportId',
+      ] },
+      { accessor: 'reporter', name: 'mod_report_reporter_idx_btree', algorithm: 'btree', columns: [
+        'reporter',
+      ] },
+      { accessor: 'target', name: 'mod_report_target_idx_btree', algorithm: 'btree', columns: [
+        'target',
+      ] },
+    ],
+    constraints: [
+      { name: 'mod_report_report_id_key', constraint: 'unique', columns: ['reportId'] },
+    ],
+  }, ModReportRow),
+  modReportInbox: __table({
+    name: 'mod_report_inbox',
+    indexes: [
+      { accessor: 'inbox_id', name: 'mod_report_inbox_inbox_id_idx_btree', algorithm: 'btree', columns: [
+        'inboxId',
+      ] },
+      { accessor: 'moderator', name: 'mod_report_inbox_moderator_idx_btree', algorithm: 'btree', columns: [
+        'moderator',
+      ] },
+      { accessor: 'report_id', name: 'mod_report_inbox_report_id_idx_btree', algorithm: 'btree', columns: [
+        'reportId',
+      ] },
+    ],
+    constraints: [
+      { name: 'mod_report_inbox_inbox_id_key', constraint: 'unique', columns: ['inboxId'] },
+    ],
+  }, ModReportInboxRow),
   modWarning: __table({
     name: 'mod_warning',
     indexes: [
@@ -843,6 +880,7 @@ const reducersSchema = __reducers(
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
   __reducerSchema("rename_body", RenameBodyReducer),
+  __reducerSchema("report_player", ReportPlayerReducer),
   __reducerSchema("reset_player_tech", ResetPlayerTechReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
@@ -922,6 +960,10 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "mod_action": Omit<typeof tablesSchema.schemaType.tables["modAction"], "accessorName"> & { readonly accessorName: "mod_action" };
     /** @deprecated Use `modProposal` instead. This alias will be removed in the next major version. */
     readonly "mod_proposal": Omit<typeof tablesSchema.schemaType.tables["modProposal"], "accessorName"> & { readonly accessorName: "mod_proposal" };
+    /** @deprecated Use `modReport` instead. This alias will be removed in the next major version. */
+    readonly "mod_report": Omit<typeof tablesSchema.schemaType.tables["modReport"], "accessorName"> & { readonly accessorName: "mod_report" };
+    /** @deprecated Use `modReportInbox` instead. This alias will be removed in the next major version. */
+    readonly "mod_report_inbox": Omit<typeof tablesSchema.schemaType.tables["modReportInbox"], "accessorName"> & { readonly accessorName: "mod_report_inbox" };
     /** @deprecated Use `modWarning` instead. This alias will be removed in the next major version. */
     readonly "mod_warning": Omit<typeof tablesSchema.schemaType.tables["modWarning"], "accessorName"> & { readonly accessorName: "mod_warning" };
     /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
@@ -978,6 +1020,8 @@ const tableAccessorAliases = {
   "log_preference": "logPreference",
   "mod_action": "modAction",
   "mod_proposal": "modProposal",
+  "mod_report": "modReport",
+  "mod_report_inbox": "modReportInbox",
   "mod_warning": "modWarning",
   "player_action_meter": "playerActionMeter",
   "player_boost": "playerBoost",
@@ -1041,6 +1085,10 @@ export type DbView = __DbViewBase & {
   readonly "mod_action": __DbViewBase["modAction"];
   /** @deprecated Use `modProposal` instead. This alias will be removed in the next major version. */
   readonly "mod_proposal": __DbViewBase["modProposal"];
+  /** @deprecated Use `modReport` instead. This alias will be removed in the next major version. */
+  readonly "mod_report": __DbViewBase["modReport"];
+  /** @deprecated Use `modReportInbox` instead. This alias will be removed in the next major version. */
+  readonly "mod_report_inbox": __DbViewBase["modReportInbox"];
   /** @deprecated Use `modWarning` instead. This alias will be removed in the next major version. */
   readonly "mod_warning": __DbViewBase["modWarning"];
   /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
@@ -1099,6 +1147,10 @@ export type Tables = __TablesBase & {
   readonly "mod_action": __TablesBase["modAction"];
   /** @deprecated Use `modProposal` instead. This alias will be removed in the next major version. */
   readonly "mod_proposal": __TablesBase["modProposal"];
+  /** @deprecated Use `modReport` instead. This alias will be removed in the next major version. */
+  readonly "mod_report": __TablesBase["modReport"];
+  /** @deprecated Use `modReportInbox` instead. This alias will be removed in the next major version. */
+  readonly "mod_report_inbox": __TablesBase["modReportInbox"];
   /** @deprecated Use `modWarning` instead. This alias will be removed in the next major version. */
   readonly "mod_warning": __TablesBase["modWarning"];
   /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */

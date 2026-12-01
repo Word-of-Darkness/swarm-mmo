@@ -110,6 +110,8 @@ import {
   MAX_BODY_NAME_LENGTH,
   MOD_BAN_MAX_DAYS,
   MOD_PROPOSAL_EXPIRY_HOURS,
+  MOD_REPORT_EXPIRY_DAYS,
+  MOD_REPORTS_PER_DAY,
   MOD_SOLO_BAN_MAX_HOURS,
   MOD_SOLO_RESETS_PER_DAY,
   MOD_SOLO_SANCTIONS_PER_DAY,
@@ -421,6 +423,10 @@ export function balance(locale: Locale) {
     modBanDays: n(MOD_BAN_MAX_DAYS),
     /** Hours after which an unapproved moderation proposal is dropped. */
     modProposalExpiryHours: n(MOD_PROPOSAL_EXPIRY_HOURS),
+    /** Reports one player may file per 24 hours. */
+    modReportsPerDay: n(MOD_REPORTS_PER_DAY),
+    /** Days after which an unhandled player report closes. */
+    modReportExpiryDays: n(MOD_REPORT_EXPIRY_DAYS),
     /** Warnings, deleted messages, name resets, mutes and bans one moderator may do alone per 24 hours. */
     modSoloSanctionsPerDay: n(MOD_SOLO_SANCTIONS_PER_DAY),
     /** Automation resets one moderator may do alone per 24 hours. */

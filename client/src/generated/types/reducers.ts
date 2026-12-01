@@ -68,6 +68,7 @@ import RegisterPushSubscriptionReducer from "../register_push_subscription_reduc
 import RegisterServiceReducer from "../register_service_reducer";
 import RejectClanInviteReducer from "../reject_clan_invite_reducer";
 import RenameBodyReducer from "../rename_body_reducer";
+import ReportPlayerReducer from "../report_player_reducer";
 import ResetPlayerTechReducer from "../reset_player_tech_reducer";
 import ResetWorldReducer from "../reset_world_reducer";
 import RestartPlayerReducer from "../restart_player_reducer";
@@ -169,6 +170,7 @@ export type RegisterPushSubscriptionParams = __Infer<typeof RegisterPushSubscrip
 export type RegisterServiceParams = __Infer<typeof RegisterServiceReducer>;
 export type RejectClanInviteParams = __Infer<typeof RejectClanInviteReducer>;
 export type RenameBodyParams = __Infer<typeof RenameBodyReducer>;
+export type ReportPlayerParams = __Infer<typeof ReportPlayerReducer>;
 export type ResetPlayerTechParams = __Infer<typeof ResetPlayerTechReducer>;
 export type ResetWorldParams = __Infer<typeof ResetWorldReducer>;
 export type RestartPlayerParams = __Infer<typeof RestartPlayerReducer>;

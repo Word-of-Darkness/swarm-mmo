@@ -24,6 +24,7 @@ import { getMyClanMembership } from "./dbHelpers";
 import { hexOf } from "./identityHex";
 import { setChatSubscription } from "./db";
 import ModBadge from "./ModBadge";
+import ReportDialog from "./ReportDialog";
 import ConfirmDialog from "./ConfirmDialog";
 import { useSanction } from "./useSanction";
 import { serverNow } from "./serverClock";
@@ -62,6 +63,8 @@ export default function ChatPanel({
   const mySanction = useSanction(conn, myIdentity);
   // The global message a moderator is about to delete, while the confirmation is open.
   const [deleting, setDeleting] = useState<bigint | null>(null);
+  // The global message being reported, while the report dialog is open.
+  const [reporting, setReporting] = useState<{ id: bigint; hex: string; name: string } | null>(null);
   const confirmDelete = () => {
     if (deleting === null) return;
     void reportOutcome(
@@ -335,12 +338,20 @@ export default function ChatPanel({
                 <span style={{ color: TEXT_GHOST, fontSize: "0.65rem", flexShrink: 0 }}>
                   {timeAgo}
                 </span>
+                {tab === "global" && !isMine && (
+                  <button
+                    data-testid="chat-report"
+                    className="inline-link"
+                    onClick={() => setReporting({ id: msg.messageId, hex, name: msg.senderName })}
+                    style={{ marginLeft: "auto", font: "inherit", fontSize: "0.65rem", color: TEXT_GHOST, background: "none", border: "none", padding: 0, cursor: "pointer", textDecoration: "underline" }}
+                  >{t("report.button")}</button>
+                )}
                 {iAmMod && tab === "global" && !isMine && !moderators.has(hex) && (
                   <button
                     data-testid="mod-delete-chat"
                     className="inline-link"
                     onClick={() => setDeleting(msg.messageId)}
-                    style={{ marginLeft: "auto", font: "inherit", fontSize: "0.65rem", color: TEXT_GHOST, background: "none", border: "none", padding: 0, cursor: "pointer", textDecoration: "underline" }}
+                    style={{ font: "inherit", fontSize: "0.65rem", color: TEXT_GHOST, background: "none", border: "none", padding: 0, cursor: "pointer", textDecoration: "underline" }}
                   >{t("mod.delete")}</button>
                 )}
               </div>
@@ -388,6 +399,13 @@ export default function ChatPanel({
           {t("chat.muted", fmt.duration(Math.max(0, mySanction.muteUntil - serverNow())))}
         </div>
       )}
+      <ReportDialog
+        conn={conn}
+        targetHex={reporting?.hex ?? null}
+        targetName={reporting?.name ?? ""}
+        chatMessageId={reporting?.id ?? 0n}
+        onClose={() => setReporting(null)}
+      />
       <ConfirmDialog
         open={deleting !== null}
         title={t("mod.deleteTitle")}

@@ -491,7 +491,17 @@
         "MOD_REASON_MAX_LENGTH": {
           "type": "usize",
           "value": 300,
-          "note": "Characters in a moderation reason or a warning."
+          "note": "Characters in a moderation reason, a warning or the text of a report."
+        },
+        "MOD_REPORTS_PER_DAY": {
+          "type": "u32",
+          "value": 5,
+          "note": "Reports one player may file in 24 hours, counted from their first report in the window."
+        },
+        "MOD_REPORT_EXPIRY_DAYS": {
+          "type": "u64",
+          "value": 7,
+          "note": "A report no moderator has acted on or dismissed is dropped after this many days."
         }
       }
     }
@@ -513,7 +523,20 @@
         "reset_automations": { "value": 7, "note": "Delete every relay and upgrade automation and unschedule every Command Center preset." },
         "remove": { "value": 8, "note": "Release everything the player holds and ban them permanently, by account, email and device." },
         "grant": { "value": 9, "note": "Owner only, logged: a player was made a moderator." },
-        "revoke": { "value": 10, "note": "Owner only, logged: a moderator was removed." }
+        "revoke": { "value": 10, "note": "Owner only, logged: a moderator was removed." },
+        "dismiss_reports": { "value": 11, "note": "Clear a player's open reports without acting on them." }
+      }
+    },
+    "reportCategory": {
+      "doc": "Why a player reported another. Stored on the report. Wire format: never renumber, only append.",
+      "type": "u8",
+      "prefix": "REPORT_",
+      "members": {
+        "cheating": { "value": 0, "note": "Cheating or botting." },
+        "chat": { "value": 1, "note": "Abusive chat." },
+        "name": { "value": 2, "note": "An offensive name, of the player or of a body." },
+        "griefing": { "value": 3 },
+        "other": { "value": 4 }
       }
     },
     "boost": {

@@ -8,6 +8,7 @@ import {
   MOD_BAN,
   MOD_BAN_MAX_DAYS,
   MOD_DELETE_CHAT,
+  MOD_DISMISS_REPORTS,
   MOD_GRANT,
   MOD_LIFT_BAN,
   MOD_MUTE,
@@ -18,6 +19,11 @@ import {
   MOD_SOLO_BAN_MAX_HOURS,
   MOD_UNMUTE,
   MOD_WARN,
+  REPORT_CHAT,
+  REPORT_CHEATING,
+  REPORT_GRIEFING,
+  REPORT_NAME,
+  REPORT_OTHER,
 } from "./balance.generated";
 import type { Key } from "./i18n/types";
 
@@ -145,6 +151,7 @@ const KIND_KEYS: Record<number, Key> = {
   [MOD_REMOVE]: "mod.kind.remove",
   [MOD_GRANT]: "mod.kind.grant",
   [MOD_REVOKE]: "mod.kind.revoke",
+  [MOD_DISMISS_REPORTS]: "mod.kind.dismissReports",
 };
 
 export function modKindKey(kind: number): Key {
@@ -156,4 +163,67 @@ export const ALL_MOD_KINDS: readonly number[] = Object.keys(KIND_KEYS).map(Numbe
 
 export function isNeedsCosign(err: unknown): boolean {
   return String((err as Error)?.message ?? err).includes(ERR_NEEDS_COSIGN);
+}
+
+// ── Reports ──────────────────────────────────────────────────────────────────
+
+/** Report categories, in the order the report dialog lists them. */
+export const REPORT_CATEGORIES: readonly number[] = [
+  REPORT_CHEATING,
+  REPORT_CHAT,
+  REPORT_NAME,
+  REPORT_GRIEFING,
+  REPORT_OTHER,
+];
+
+const CATEGORY_KEYS: Record<number, Key> = {
+  [REPORT_CHEATING]: "report.cat.cheating",
+  [REPORT_CHAT]: "report.cat.chat",
+  [REPORT_NAME]: "report.cat.name",
+  [REPORT_GRIEFING]: "report.cat.griefing",
+  [REPORT_OTHER]: "report.cat.other",
+};
+
+export function reportCategoryKey(category: number): Key {
+  return CATEGORY_KEYS[category] ?? "report.cat.other";
+}
+
+export interface ReportLike {
+  reportId: bigint;
+  targetHex: string;
+  category: number;
+  text: string;
+  evidence: string;
+  createdMs: number;
+}
+
+export interface ReportGroup {
+  targetHex: string;
+  reports: ReportLike[];
+  /** Distinct categories, most reported first. */
+  categories: number[];
+  newestMs: number;
+}
+
+/**
+ * Open reports grouped by the player they are about, for the moderation queue: the most
+ * reported player first, then the most recently reported. Reports within a group are
+ * newest first.
+ */
+export function groupReports(rows: readonly ReportLike[]): ReportGroup[] {
+  const byTarget = new Map<string, ReportLike[]>();
+  for (const r of rows) {
+    const list = byTarget.get(r.targetHex);
+    if (list) list.push(r);
+    else byTarget.set(r.targetHex, [r]);
+  }
+  const groups: ReportGroup[] = [];
+  for (const [targetHex, reports] of byTarget) {
+    reports.sort((a, b) => b.createdMs - a.createdMs);
+    const counts = new Map<number, number>();
+    for (const r of reports) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
+    const categories = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([c]) => c);
+    groups.push({ targetHex, reports, categories, newestMs: reports[0].createdMs });
+  }
+  return groups.sort((a, b) => b.reports.length - a.reports.length || b.newestMs - a.newestMs);
 }
