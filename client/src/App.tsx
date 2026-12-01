@@ -56,6 +56,7 @@ import { ShortcutsHost } from "./Shortcuts";
 import { settleWithin, TimeoutError, withTimeout } from "./timeout";
 import { isWorldGenerating, SPAWN_MAX_RETRIES, SPAWN_RETRY_MS, spawnFailureReason } from "./spawnRetry";
 import { safeLocal, safeSession } from "./storage";
+import { TUTORIAL_STARTED_KEY } from "./funnelBackfill";
 
 type Screen = "landing" | "login" | "game" | "banned";
 type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | "focus" | "moderation" | null;
@@ -290,7 +291,7 @@ export default function App() {
     let attempts = 0;
     const timer = setInterval(() => {
       attempts++;
-      if (gameRef.current?.focusPlayer() || attempts >= FOCUS_RETRY_LIMIT) {
+      if (gameRef.current?.focusPlayer({ fitQuest: true }) || attempts >= FOCUS_RETRY_LIMIT) {
         clearInterval(timer);
       }
     }, FOCUS_RETRY_INTERVAL_MS);
@@ -395,6 +396,7 @@ export default function App() {
         clearGuestBlock();
         setScreen("game");
         track("game_start", { new_player: newPlayer });
+        if (newPlayer) safeLocal.setItem(TUTORIAL_STARTED_KEY, "1");
       } catch (err) {
         const msg = err instanceof TimeoutError
           ? tDefault("landing.spawnTimedOut")
@@ -731,7 +733,7 @@ export default function App() {
         <SalePopup conn={conn} myIdentity={myIdentity} onDone={() => setSaleDone(true)} />
       )}
       {saleDone && (
-        <InstallPromptPanel onDone={() => setInstallPromptDone(true)} />
+        <InstallPromptPanel conn={conn} myIdentity={myIdentity} onDone={() => setInstallPromptDone(true)} />
       )}
       {installPromptDone && <TipsPanel conn={conn} myIdentity={myIdentity} />}
       <OutOfPlanetsDialog conn={conn} myIdentity={myIdentity} onRestart={handleRestart} />

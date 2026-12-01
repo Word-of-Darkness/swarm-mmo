@@ -359,13 +359,15 @@ export const es: Catalog = {
   "quest.conquerPlanet.body":
     "Arrastra desde tu planeta hasta un planeta objetivo y suelta. Aparece un anillo: arrástralo para elegir cuántas sondas enviar y suelta para lanzarlas. (Atajo: mantén pulsado 0 mientras arrastras para enviarlo todo.)",
   "quest.conquerPlanet.bodyTouch":
-    "Arrastra desde tu planeta hasta un planeta objetivo y levanta el dedo. Aparece un anillo: gíralo para elegir cuántas sondas enviar y pulsa Enviar.",
+    "Arrastra desde tu planeta hasta un planeta objetivo y levanta el dedo. Aparece un anillo: gíralo para elegir cuántas sondas enviar y pulsa Enviar. O toca tu planeta, elige Enviar y toca el objetivo.",
   "quest.expand.title": "Expándete",
   "quest.expand.body": (f: Fmt, count: number) =>
     `Conquista más planetas neutrales hasta tener ${f.n(count)}. El número de un planeta es su guarnición, y cualquier enjambre mayor lo conquista.`,
   "quest.gather.title": "Reúne sondas",
   "quest.gather.body":
     "Arrastra desde uno de tus planetas hasta otro tuyo y las sondas se suman a su guarnición. Todos tus planetas producen sondas, así que reunirlas en uno es la forma rápida de pagar una mejora.",
+  "quest.gather.bodyTouch":
+    "Arrastra desde uno de tus planetas hasta otro tuyo y pulsa Enviar, o toca un planeta, elige Enviar y toca el otro. Las sondas se suman a su guarnición, la forma rápida de pagar una mejora.",
   "quest.upgradePlanet.title": "Mejora un planeta",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
     `Reúne ${f.n(cost)} sondas en un planeta, haz clic o toca sobre él y elige Mejorar en su menú. Un planeta que puede pagar una mejora parpadea. Los niveles altos producen más rápido.`,
@@ -836,7 +838,7 @@ export const es: Catalog = {
   "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
     `${f.n(matched)} de ${f.n(total)} ${noun} ${f.plural(matched, "coincide", "coinciden")} · ${f.n(changing)} ${f.plural(changing, "cambiará", "cambiarán")}`,
   "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
-    `${f.n(skipped)} omitidos, la carga no llega al mínimo de conversión`,
+    `${f.n(skipped)} omitidos, la carga no llega al envío mínimo`,
   "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
     `Solo se han contado los primeros ${f.n(limit)} ${noun}; los totales reales son mayores.`,
 
@@ -1024,7 +1026,7 @@ export const es: Catalog = {
     matched: string,
     skipped: string,
   ) =>
-    `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} ${f.plural(+changed, "cambiado", "cambiados")} de ${f.n(+matched)} coincidentes, ${f.n(+skipped)} omitidos por no llegar al mínimo de conversión`,
+    `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} ${f.plural(+changed, "cambiado", "cambiados")} de ${f.n(+matched)} coincidentes, ${f.n(+skipped)} omitidos por no llegar al envío mínimo`,
   "log.commandOutOfCpu": (
     f: Fmt,
     subject: string,
@@ -1032,7 +1034,7 @@ export const es: Catalog = {
     matched: string,
     skipped?: string,
   ) =>
-    `${es["log.command"](f, subject, changed, matched)}, detenido al agotarse la CPU${skipped && +skipped > 0 ? `, ${f.n(+skipped)} omitidos por no llegar al mínimo de conversión` : ""}`,
+    `${es["log.command"](f, subject, changed, matched)}, detenido al agotarse la CPU${skipped && +skipped > 0 ? `, ${f.n(+skipped)} omitidos por no llegar al envío mínimo` : ""}`,
 
   // ── Acciones rechazadas y confirmaciones ──────────────────────────────────────────
   "common.cannotUndo": "Entiendo que esto no se puede deshacer.",
@@ -1184,6 +1186,7 @@ export const es: Catalog = {
   "drop.planetFromSun": "Los enjambres de sol solo alcanzan soles y agujeros negros.",
   "drop.planetFromBase": "Un astillero solo alcanza soles, agujeros negros y puertas de salto aliadas.",
   "toast.zoomInToLaunch": "Acerca el zoom para lanzar. Tan alejado, arrastrar mueve el mapa.",
+  "toast.tapTargetToSend": "Toca el planeta al que enviar las sondas. Toca este planeta otra vez para cancelar.",
   "radial.reinforce": "Reforzar",
   "canvas.tapToEditSelection": "arrastra para enviar, toca los tuyos para añadir o quitar",
 

@@ -361,13 +361,15 @@ export const tr: Catalog = {
   "quest.conquerPlanet.body":
     "Kendi gezegeninden hedef gezegene sürükle ve bırak. Bir halka çıkar: kaç sonda göndereceğini seçmek için halkayı çevir, sonra bırak. (Kısayol: sürüklerken 0 tuşunu basılı tutarsan hepsi gider.)",
   "quest.conquerPlanet.bodyTouch":
-    "Kendi gezegeninden hedef gezegene sürükle ve parmağını kaldır. Bir halka çıkar: kaç sonda göndereceğini seçmek için çevir, sonra Gönder'e bas.",
+    "Kendi gezegeninden hedef gezegene sürükle ve parmağını kaldır. Bir halka çıkar: kaç sonda göndereceğini seçmek için çevir, sonra Gönder'e bas. Ya da gezegenine dokun, Gönder'i seç ve hedefe dokun.",
   "quest.expand.title": "Genişle",
   "quest.expand.body": (f: Fmt, count: number) =>
     `${f.n(count)} gezegenin olana kadar tarafsız gezegenleri ele geçir. Gezegenin üstündeki sayı garnizonudur; ondan büyük her sürü gezegeni alır.`,
   "quest.gather.title": "Sonda topla",
   "quest.gather.body":
     "Gezegenlerinden birinden kendi başka bir gezegenine sürükle; sondalar onun garnizonuna katılır. Her gezegenin sonda üretir, bu yüzden sondaları tek gezegende toplamak yükseltmeye ulaşmanın hızlı yoludur.",
+  "quest.gather.bodyTouch":
+    "Gezegenlerinden birinden başka bir gezegenine sürükle ve Gönder'e bas, ya da bir gezegene dokun, Gönder'i seç ve diğerine dokun. Sondalar onun garnizonuna katılır; yükseltmeye ulaşmanın hızlı yolu budur.",
   "quest.upgradePlanet.title": "Bir gezegeni yükselt",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
     `Bir gezegende ${f.n(cost)} sonda topla, üstüne tıkla ya da dokun ve menüsünden Yükselt'i seç. Yükseltmeye gücü yeten gezegen nabız gibi atar. Yüksek seviyeler daha hızlı üretir.`,
@@ -836,7 +838,7 @@ export const tr: Catalog = {
   "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
     `${f.n(total)} ${noun} içinden ${f.n(matched)} eşleşti · ${f.n(changing)} tanesi değişecek`,
   "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
-    `${f.n(skipped)} atlandı, yük dönüşüm eşiğinin altında`,
+    `${f.n(skipped)} atlandı, yük en az gönderimin altında`,
   "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
     `Yalnızca ilk ${f.n(limit)} ${noun} sayıldı; gerçek toplamlar daha yüksek.`,
 
@@ -1023,7 +1025,7 @@ export const tr: Catalog = {
     matched: string,
     skipped: string,
   ) =>
-    `eşleşen ${f.n(+matched)} ${subjectNoun(f, subject, +matched)} içinden ${f.n(+changed)} tanesi değişti, ${f.n(+skipped)} tanesi dönüşüm eşiğinin altında kaldığı için atlandı`,
+    `eşleşen ${f.n(+matched)} ${subjectNoun(f, subject, +matched)} içinden ${f.n(+changed)} tanesi değişti, ${f.n(+skipped)} tanesi en az gönderimin altında kaldığı için atlandı`,
   "log.commandOutOfCpu": (
     f: Fmt,
     subject: string,
@@ -1031,7 +1033,7 @@ export const tr: Catalog = {
     matched: string,
     skipped?: string,
   ) =>
-    `${tr["log.command"](f, subject, changed, matched)}, CPU bitince durdu${skipped && +skipped > 0 ? `, ${f.n(+skipped)} tanesi dönüşüm eşiğinin altında kaldığı için atlandı` : ""}`,
+    `${tr["log.command"](f, subject, changed, matched)}, CPU bitince durdu${skipped && +skipped > 0 ? `, ${f.n(+skipped)} tanesi en az gönderimin altında kaldığı için atlandı` : ""}`,
 
   // ── Reddedilen işlemler ve onaylar ────────────────────────────────────────────────
   "common.cannotUndo": "Bunun geri alınamayacağını anlıyorum.",
@@ -1182,6 +1184,7 @@ export const tr: Catalog = {
   "drop.planetFromSun": "Güneş sürüleri yalnızca güneşlere ve kara deliklere ulaşır.",
   "drop.planetFromBase": "Bir tersane yalnızca güneşlere, kara deliklere ve dost sıçrama kapılarına ulaşır.",
   "toast.zoomInToLaunch": "Başlatmak için yakınlaştır. Bu kadar uzaktayken sürüklemek haritayı kaydırır.",
+  "toast.tapTargetToSend": "Sondaları göndereceğin gezegene dokun. İptal için bu gezegene tekrar dokun.",
   "radial.reinforce": "Destekle",
   "canvas.tapToEditSelection": "göndermek için sürükle, eklemek ya da çıkarmak için kendi cisimlerine dokun",
 

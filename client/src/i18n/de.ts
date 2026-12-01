@@ -351,13 +351,15 @@ export const de: Catalog = {
   "quest.conquerPlanet.body":
     "Ziehe von deinem Planeten auf einen Zielplaneten und lass los. Ein Ring erscheint: zieh ihn herum, um die Anzahl Sonden zu wählen, dann loslassen zum Start. (Abkürzung: 0 halten, während du ziehst, schickt alles.)",
   "quest.conquerPlanet.bodyTouch":
-    "Ziehe von deinem Planeten auf einen Zielplaneten und heb den Finger. Ein Ring erscheint: dreh ihn, um die Anzahl Sonden zu wählen, dann tippe auf Senden.",
+    "Ziehe von deinem Planeten auf einen Zielplaneten und heb den Finger. Ein Ring erscheint: dreh ihn, um die Anzahl Sonden zu wählen, dann tippe auf Senden. Oder tippe auf deinen Planeten, wähle Senden und tippe auf das Ziel.",
   "quest.expand.title": "Ausbreiten",
   "quest.expand.body": (f: Fmt, count: number) =>
     `Erobere weitere neutrale Planeten, bis dir ${f.n(count)} gehören. Die Zahl auf einem Planeten ist seine Besatzung, und jeder grössere Schwarm erobert ihn.`,
   "quest.gather.title": "Sonden sammeln",
   "quest.gather.body":
     "Zieh von einem deiner Planeten auf einen anderen deiner Planeten, und die Sonden verstärken seine Besatzung. Jeder deiner Planeten produziert Sonden, also ist Sammeln auf einem Planeten der schnelle Weg zur ersten Aufwertung.",
+  "quest.gather.bodyTouch":
+    "Zieh von einem deiner Planeten auf einen anderen und tippe auf Senden, oder tippe auf einen Planeten, wähle Senden und tippe auf den anderen. Die Sonden verstärken seine Besatzung, der schnelle Weg zur ersten Aufwertung.",
   "quest.upgradePlanet.title": "Einen Planeten aufwerten",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
     `Sammle ${f.n(cost)} Sonden auf einem Planeten, klick oder tippe ihn an und wähle Aufwerten in seinem Menü. Ein Planet, der sich eine Aufwertung leisten kann, pulsiert. Höhere Stufen produzieren schneller.`,
@@ -811,7 +813,7 @@ export const de: Catalog = {
   "cc.tally": (f: Fmt, matched: number, total: number, noun: string, changing: number) =>
     `${f.n(matched)} von ${f.n(total)} ${noun} passend · ${f.n(changing)} ${f.plural(changing, "ändert", "ändern")} sich`,
   "cc.skippedBelowFloor": (f: Fmt, skipped: number) =>
-    `${f.n(skipped)} übersprungen, Ladung unter der Umwandlungsgrenze`,
+    `${f.n(skipped)} übersprungen, Ladung unter der Mindestmenge`,
   "cc.countedFirst": (f: Fmt, limit: number, noun: string) =>
     `Nur die ersten ${f.n(limit)} ${noun} gezählt; die echten Zahlen sind höher.`,
 
@@ -1047,7 +1049,7 @@ export const de: Catalog = {
     matched: string,
     skipped: string,
   ) =>
-    `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} geändert von ${f.n(+matched)} passenden, ${f.n(+skipped)} unter der Umwandlungsgrenze übersprungen`,
+    `${f.n(+changed)} ${subjectNoun(f, subject, +changed)} geändert von ${f.n(+matched)} passenden, ${f.n(+skipped)} unter der Mindestmenge übersprungen`,
   "log.commandOutOfCpu": (
     f: Fmt,
     subject: string,
@@ -1055,7 +1057,7 @@ export const de: Catalog = {
     matched: string,
     skipped?: string,
   ) =>
-    `${de["log.command"](f, subject, changed, matched)}, angehalten, als die CPU ausging${skipped && +skipped > 0 ? `, ${f.n(+skipped)} unter der Umwandlungsgrenze übersprungen` : ""}`,
+    `${de["log.command"](f, subject, changed, matched)}, angehalten, als die CPU ausging${skipped && +skipped > 0 ? `, ${f.n(+skipped)} unter der Mindestmenge übersprungen` : ""}`,
 
   // ── Abgelehnte Aktionen und Bestätigungen ─────────────────────────────────────────
   "common.cannotUndo": "Mir ist bewusst, dass dies nicht rückgängig gemacht werden kann.",
@@ -1207,6 +1209,7 @@ export const de: Catalog = {
   "drop.planetFromSun": "Sonnenschwärme erreichen nur Sonnen und Schwarze Löcher.",
   "drop.planetFromBase": "Eine Werft erreicht nur Sonnen, Schwarze Löcher und befreundete Warptore.",
   "toast.zoomInToLaunch": "Zoome hinein, um zu starten. So weit herausgezoomt verschiebt Ziehen die Karte.",
+  "toast.tapTargetToSend": "Tippe auf den Planeten, zu dem die Sonden sollen. Nochmals auf diesen Planeten tippen bricht ab.",
   "radial.reinforce": "Verstärken",
   "canvas.tapToEditSelection": "ziehen zum Senden, eigene antippen zum Hinzufügen oder Entfernen",
 

@@ -28,9 +28,9 @@ export function wikiPages(b: Balance): WikiPage[] {
       page: "getting-started",
       slug: "getting-started",
       nav: "Einstieg",
-      title: "Einstieg" + SUFFIX,
+      title: "So spielst du Swarm MMO: erste Schritte" + SUFFIX,
       description:
-        "So spielst du Swarm MMO: mit einem Heimatsystem starten, neutrale Planeten nehmen und darauf hinarbeiten, das Schwarze Loch einer Galaxie kollabieren zu lassen.",
+        "So spielst du Swarm MMO: neutrale Planeten mit Sonden nehmen, die behaltenen ausbauen und das Schwarze Loch einer Galaxie kollabieren lassen, um zu gewinnen.",
       heading: "Einstieg",
       lead: "Ein kurzer Überblick über das Spiel für neue Spieler.",
       body: `
@@ -38,12 +38,12 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Kommst du von OGame, Galcon oder einem anderen Weltraum-Strategiespiel, sagen die <a href="/de/weltraum-strategiespiele">Vergleichsseiten</a>, was mitkommt und was nicht.</p>
 <h2>Deine ersten Züge</h2>
 <ol>
-<li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh.</li>
+<li><b>Nimm die Neutralen.</b> Zieh von deinem Heimatplaneten auf einen in der Nähe und schick Sonden. Jeder Planet, den du nimmst, erhöht deine Produktion, also expandiere früh. Auf einem Touchscreen tippst du deinen Planeten an, wählst <b>Senden</b> und tippst dann den neutralen Planeten an.</li>
 <li><b>Achte auf deine Grenzen.</b> Andere Spieler starten in deiner Nähe. Planeten, die um dich herum die Farbe wechseln, heissen, dass jemand in deine Richtung expandiert. Die Galaxie, in der du startest, ist ihre ersten ${b.gracePeriodDays} Tage lang gegen Angriffe aus anderen Galaxien geschlossen, die Spieler, die mit dir darin starten, sind es nicht.</li>
 <li><b>Werte auf.</b> Ein Planet auf Stufe 10 produziert zehnmal so viel wie einer auf Stufe 1. Werte die Planeten auf, die du halten willst.</li>
 </ol>
 <h2>Quests</h2>
-<p>Fünf einmalige Quests stehen unten links am Bildschirmrand und decken diese ersten Züge ab. Jede zahlt einmalig <b>${b.questReward} Credits</b>, und das Panel verschwindet, sobald alle fünf erledigt sind. Die Karte markiert das Ziel der aktuellen Quest, und wer eine spätere Quest abschliesst, hat die früheren damit ebenfalls erledigt. Mit <b>Tutorial überspringen</b> unter den Quests setzt alle übrigen Quests auf erledigt und schaltet Clan, Technologie, Kommandozentrale und Anpassen sofort frei, doch übersprungene Quests zahlen keine Credits, auch später nicht.</p>
+<p>Fünf einmalige Quests stehen unten links am Bildschirmrand und decken diese ersten Züge ab. Jede zahlt einmalig <b>${b.questReward} Credits</b>, und das Panel verschwindet, sobald alle fünf erledigt sind. Die Karte markiert das Ziel der aktuellen Quest, und auf dem Handy zeigt ein Pfeil am Bildschirmrand darauf, solange es ausserhalb des Bildschirms liegt, und wer eine spätere Quest abschliesst, hat die früheren damit ebenfalls erledigt. Mit <b>Tutorial überspringen</b> unter den Quests setzt alle übrigen Quests auf erledigt und schaltet Clan, Technologie, Kommandozentrale und Anpassen sofort frei, doch übersprungene Quests zahlen keine Credits, auch später nicht.</p>
 <ol>
 <li><b>Erobere einen Planeten.</b> Besitze einen zweiten Planeten neben deinem Heimatplaneten.</li>
 <li><b>Expandiere.</b> Besitze ${b.questExpandPlanets} Planeten.</li>
@@ -143,9 +143,9 @@ ${b.borderToll.map((row) => `<tr><td>${row.age}d</td><td>${row.loss}%</td></tr>`
       page: "bases",
       slug: "bases",
       nav: "Basen",
-      title: "Basen" + SUFFIX,
+      title: "Basen: Module, Energie und Verteidigung" + SUFFIX,
       description:
-        "Basen sind der einzige Körper, den du in Swarm MMO baust. Mit Modulen für Energie, Radius, Starts und Verteidigung; sie überstehen jeden Kollaps.",
+        "Eine Basis in Swarm MMO entsteht per Drag von einem Planeten auf eine leere Zelle und hat einen Modulplatz pro Stufe. Sie überlebt den Kollaps der Galaxie.",
       heading: "Basen",
       lead: "Eine Basis ist der einzige Körper, den du baust statt findest. Sie hat pro Stufe einen Modulplatz, den du mit einer Energiequelle, einem Techraum, Starts oder einer härteren Garnison füllst. Sie gehört zu keiner Galaxie und bleibt stehen, wenn die Galaxie um sie herum zerstört wird.",
       body: `
@@ -264,9 +264,9 @@ ${b.blackHoleConsumption.map((row) => `<tr><td>${row.days}</td><td>${row.ratePer
       page: "prestige",
       slug: "prestige",
       nav: "Prestige",
-      title: "Prestige" + SUFFIX,
+      title: "Prestige: dauerhaft mehr Energie pro Sonne" + SUFFIX,
       description:
-        "Prestige ist der dauerhafte Fortschritt in Swarm MMO. Jeder Galaxie-Kollaps deines Clans bringt jeder deiner Sonnen 1 Energie pro Minute mehr.",
+        "So funktioniert Prestige in Swarm MMO: Jeder Galaxie-Kollaps deines Clans bringt jeder deiner Sonnen dauerhaft 1 Energie pro Minute mehr, in jeder Galaxie.",
       heading: "Prestige",
       lead: "Prestige ist alles, was ein Galaxienkollaps zahlt. Es erhöht die Energie, die jede Sonne in deinem Besitz produziert, dauerhaft und überall.",
       body: `
@@ -364,7 +364,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <li>Schalte unten rechts <b>Rahmen</b> ein (oder drück <b>B</b>) und zieh über leeren Raum. Ein Rahmen ersetzt die Auswahl; mit gehaltener Shift-Taste oder mit dem Rahmen-Knopf auf <b>hinzufügen</b> erweitert er sie. <b>Strg-Ziehen</b> zeichnet einen Rahmen, ohne den Modus einzuschalten. Fängt ein Rahmen mehr als eine Art, wählt er zuerst deine Planeten; hält er keinen davon, deine Sonnen, oder deine Schwarzen Löcher, wenn er auch davon keine hält. Basen wählt er nie.</li>
 </ul>
 <p>Die Anzeige oben in der Mitte zeigt, wie viele gewählt sind, und <b>Leeren</b> hebt die Auswahl auf; ein Klick auf leeren Raum oder <b>Escape</b> tut dasselbe. Solange eine Auswahl aktiv ist, zieht ein Körper unter dem Zeiger eine Linie von jeder gewählten Quelle, mit dem, was ankäme, und der Dauer.</p>
-<p>Klick einen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten oder Sonnen aus gleichzeitig anzugreifen. Der gewählte Prozentsatz fliegt von jedem einzelnen. Mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Bei gewählten Basen öffnet ein Klick auf eine Sonne, ein Schwarzes Loch oder ein verbündetes Tor das Senderad für sie. Die Auswahl bleibt nach dem Abschicken bestehen, sodass du gleich das nächste Ziel wählen und wieder angreifen kannst.</p>
+<p>Klick einen Planeten oder eine Sonne an, um sie von <b>allen</b> gewählten Planeten oder Sonnen aus gleichzeitig anzugreifen. Der gewählte Prozentsatz fliegt von jedem einzelnen. Jeder Planet muss mindestens ${b.attackThresholdMin} Sonden senden, jede Sonne mindestens ${b.thresholdMin} Supersonden zu einem Schwarzen Loch oder ${b.sunMultiSendMin} zu einer anderen Sonne; Körper, die weniger senden würden, werden übersprungen. Mit gehaltener LEERTASTE setzt du stattdessen die <b>Angriffsautomatik</b> für die ganze Gruppe. Bei gewählten Basen öffnet ein Klick auf eine Sonne, ein Schwarzes Loch oder ein verbündetes Tor das Senderad für sie. Die Auswahl bleibt nach dem Abschicken bestehen, sodass du gleich das nächste Ziel wählen und wieder angreifen kannst.</p>
 <p>Die Knöpfe der Anzeige wirken auf die ganze Auswahl. Bei Planeten erhöht <b>Aufwerten</b> die Stufe jedes Planeten, der es sich leisten kann, und <b>Auto</b> schaltet die Upgrade-Automatik um. <b>AutoAus</b> entfernt die Angriffsautomatiken gewählter Planeten oder die Weiterleitungen gewählter Sonnen. Es ist immer nur eine Art gewählt: ein Planet, eine Sonne oder ein Schwarzes Loch löscht die anderen beiden aus der Auswahl.</p>
 <h2>Zoomstufen</h2>
 <p>Hinauszoomen nimmt in drei Schritten Details weg. Planeten und Sonnen werden zu Quadraten, und die Kartenknöpfe erscheinen. Weiter draussen werden nur noch Sonnen, Schwarze Löcher und Meteoriten gezeichnet, eine Galaxie liest sich also als Punktwolke. Ganz aussen ist eine Galaxie eine einzelne Scheibe in der Farbe dessen, der ihr Schwarzes Loch hält, grau, solange es neutral ist. Eine kollabierte Galaxie hinterlässt ein leeres Stück Raster. Die Anzeige des Schwarzen Lochs rückt in die Mitte der Scheibe.</p>
@@ -386,9 +386,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "automation",
       slug: "automation",
       nav: "Automatisierung",
-      title: "Automatisierung" + SUFFIX,
+      title: "Automatisierung: Angriffe und Upgrades" + SUFFIX,
       description:
-        "Automatisiere Angriffe, Sonnenverstärkung und Upgrades in Swarm MMO, damit dein Reich weiter expandiert und sich verstärkt, während du weg bist.",
+        "Was sich in Swarm MMO automatisieren lässt: Angriffe, Sonnenverstärkung und Planeten-Upgrades. Alles läuft auf dem Server, auch bei geschlossenem Spiel.",
       heading: "Automatisierung",
       body: `
 <p>Automatiken laufen auf dem Server, sie arbeiten also weiter, während das Spiel geschlossen ist.</p>
@@ -402,7 +402,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <h2>Sonnenautomatik</h2>
 <p>Eine Sonne leitet ihre Garnison weiter, sobald sie eine Schwelle deiner Wahl erreicht, an eine andere Sonne oder an ein Schwarzes Loch. Auf eine Sonne gerichtet reicht das Rad von <b>${b.sunRelayThresholdMin} bis ${b.thresholdMax} Supersonden</b>. Am unteren Ende leitet die Sonne weiter, sobald sie überhaupt welche hat; so hältst du Nachschub in Richtung Front in Bewegung. Weiter oben sammelt sie die Garnison und schickt sie auf einmal los. Auf ein Schwarzes Loch gerichtet beginnt das Rad stattdessen bei ${b.thresholdMin}, weil Supersonden bei der Ankunft zu Megasonden werden.</p>
 <p>Hältst du beim Ziehen von einer Sonne die LEERTASTE, setzt du sie auf die niedrigste Schwelle, die möglich ist. Über <b>Auto</b> und <b>Setzen</b> am Rad wählst du eine höhere.</p>
-<p>Eine Weiterleitung kann nicht schneller als <b>${b.automationMinFireIntervalSeconds} Sekunden</b> nach dem letzten Feuern erneut feuern.</p>
+<p>Eine Weiterleitung kann nicht schneller als <b>${b.automationMinFireIntervalSeconds} Sekunden</b> nach dem letzten Feuern erneut feuern. Eine Weiterleitung zu löschen und neu zu setzen setzt die Wartezeit nicht zurück: Eine, die vor weniger als dieser Zeit gefeuert hat, wartet den Rest trotzdem ab.</p>
 <h2>Upgrade-Automatik</h2>
 <p>Ein Planet wertet sich selbst auf, sobald er genug Sonden hat, dein Reich wächst also weiter, während du weg bist. Auf einem Meteoriten lässt sie sich nicht setzen, der nie aufgewertet werden kann. Ein Planet mit Auto lässt sich mit gehaltenem <b>C</b> in einem Zug auf die nächste Stufe auffüllen, das Upgrade feuert dann bei der Ankunft, statt zu warten, bis der Planet den Rest selbst produziert.</p>
 <p>Auto schaltet sich selbst ab, sobald ein Planet Stufe ${b.maxPlanetLevel} erreicht: Es gibt nichts mehr zu kaufen.</p>
@@ -422,9 +422,9 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
       page: "controls",
       slug: "controls",
       nav: "Steuerung",
-      title: "Steuerung & Tastenkürzel" + SUFFIX,
+      title: "Steuerung, Tastenkürzel und Touch" + SUFFIX,
       description:
-        "Die vollständige Steuerung von Swarm MMO: Mausgesten, Schnellsende-Tasten, Rahmenauswahl, Automatik-Kürzel, Touch-Gesten sowie Kameraschwenk und Zoom.",
+        "Steuerung von Swarm MMO: ziehen zum Senden, 1-9 halten für Schnellsenden, C für genau genug Sonden, B für Rahmenauswahl, dazu Touch-Gesten und Kamera.",
       heading: "Steuerung & Kürzel",
       body: `
 <p>Drück <b>?</b> ausserhalb eines Textfelds, oder klick die Schaltfläche <b>Tasten</b> unter den Zoom-Buttons auf der Karte, für dieselbe Liste im Spiel, betitelt <b>Tastatur und Maus</b>. Auf einem Touchscreen gibt es dafür keine Schaltfläche. Der Tipp verlinkt ebenfalls dorthin.</p>
@@ -493,6 +493,8 @@ das Rad über dem Ziel, mit dem Prozentbogen, einer Marke
 <tr><td>Eigenen Planeten oder eigene Sonne antippen, zu weit herausgezoomt, um von dort zu starten</td><td>Zoomt darauf hinein, damit du starten kannst (ein Mausklick tut dasselbe)</td></tr>
 <tr><td>Einen Finger etwa eine halbe Sekunde auf einem Körper halten</td><td>Öffnet dessen Menü, wenn er dir gehört, sonst die Spielerkarte des Besitzers, auch bei aktiver Auswahl. Das Menü des eigenen Planeten oder der eigenen Sonne hat dann einen Knopf <b>Verstärken</b>, der die Auswahl dorthin schickt</td></tr>
 <tr><td>Vom eigenen Planeten, von der eigenen Sonne oder einer eigenen Basis mit Werft ziehen</td><td>Schwarm starten; auf dem Ziel loslassen öffnet das Senderad, oder beim Ziehen von einem Planeten auf einer leeren Zelle loslassen, um eine <a href="/de/wiki/bases">Basis</a> zu errichten. Braucht genug Zoom; herausgezoomt schwenkt derselbe Zug stattdessen die Karte, mit einem Hinweis, näher heranzuzoomen</td></tr>
+<tr><td>Eigenen Planeten antippen, <b>Senden</b> wählen, dann ein Ziel antippen</td><td>Sendet von diesem Planeten, ohne zu ziehen. Das Ziel kann ein gegnerischer oder neutraler Planet, eine Sonne oder ein weiterer eigener Planet sein; das Antippen öffnet das Senderad. Den Ausgangsplaneten erneut antippen bricht ab</td></tr>
+<tr><td>Zug knapp neben einem Körper loslassen</td><td>Zählt als auf ihm losgelassen. Ein Zug, der klar auf leerem Raum losgelassen wird, bietet weiterhin an, eine <a href="/de/wiki/bases">Basis</a> zu errichten. Der Zug muss weiterhin auf deinem Planeten beginnen</td></tr>
 <tr><td>Einen Zug abbrechen</td><td>Wieder auf dem Körper loslassen, von dem er gestartet ist; am Rad vom Ring wegziehen, oder <b>Abbrechen</b> drücken</td></tr>
 <tr><td>Leeren Raum ziehen</td><td>Kamera schwenken</td></tr>
 <tr><td>Zwei Finger spreizen</td><td>Zoomen, verankert zwischen den Fingern. Der danach verbleibende Finger schwenkt weiter</td></tr>
@@ -519,7 +521,7 @@ Absetzziel, das unter den Finger kommt, das Einrasten des Rads auf eine Marke, u
 <p>Das Download-Symbol in der oberen Leiste installiert SWARM auf jedem Gerät, das dies
 unterstützt, und öffnet es danach im Vollbild ohne Adressleiste des Browsers. Auf dem Handy
 bietet ein Popup dasselbe bei jedem Laden an; <b>Schliessen</b> blendet es für dieses Laden aus,
-und <b>Nicht mehr zeigen</b> schaltet es endgültig ab. Unter iOS, wo es keine Installation per
+und <b>Nicht mehr zeigen</b> schaltet es endgültig ab. Während des Tutorials wartet das Popup, bis das Tutorial beendet ist. Unter iOS, wo es keine Installation per
 Antippen gibt, erklären sowohl das Symbol als auch das Popup stattdessen, wie man SWARM über das
 Teilen-Menü zum Startbildschirm hinzufügt.</p>
 
@@ -623,7 +625,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 </ul>
 <p>Jede Gruppe hat einen Schalter, der alles darin auf einmal stummschaltet oder zurückholt. Öffne eine Gruppe, um ihre Einträge einzeln zu setzen.</p>
 <p>Stummschalten hält den Vorfall davon ab, überhaupt festgehalten zu werden, es kommt also nichts in der Liste an und es wird nichts verschickt. Bereits gespeicherte Einträge kommen zurück, wenn du die Art wieder einschaltest; was in der Zwischenzeit passiert ist, ist weg.</p>
-<p>Greift derselbe Spieler denselben Planeten, dieselbe Sonne, dieselbe Basis oder dasselbe Schwarze Loch von dir erneut an, unterstützt es oder startet darauf, und der frühere Eintrag ist noch ungelesen und sein letztes Ereignis weniger als ${b.logGroupMinutes} Minuten alt, wird das neue Ereignis diesem Eintrag hinzugefügt, statt einen eigenen zu bekommen. Der Eintrag zeigt die Gesamtzahl der Sonden, Supersonden oder Megasonden und wie oft es passiert ist, und wandert an den Anfang des Fensters. Das Öffnen der Ereignisse markiert alles als gelesen, das nächste Ereignis beginnt also einen neuen Eintrag. Eroberungen, Verluste sowie Clan-, Basis- und Kommandozentrale-Einträge werden nie zusammengelegt.</p>
+<p>Greift derselbe Spieler deine Planeten, Sonnen, Basen oder Schwarzen Löcher erneut an, unterstützt sie oder startet darauf, und sein früherer Eintrag dieser Art ist bei irgendeinem Körper dieser Art (irgendeiner deiner Planeten, irgendeine deiner Sonnen und so weiter) noch ungelesen und sein letztes Ereignis weniger als ${b.logGroupMinutes} Minuten alt, wird das neue Ereignis diesem Eintrag hinzugefügt, statt einen eigenen zu bekommen. Der Eintrag zeigt die Gesamtzahl der Sonden, Supersonden oder Megasonden und wie oft es passiert ist, und wandert an den Anfang des Fensters, mit Verweis auf den zuletzt getroffenen Körper. Das Öffnen der Ereignisse markiert alles als gelesen, das nächste Ereignis beginnt also einen neuen Eintrag. Eroberungen, Verluste sowie Clan-, Basis- und Kommandozentrale-Einträge werden nie zusammengelegt.</p>
 <h2>Push-Benachrichtigungen</h2>
 <p>Unter den Abonnements sitzt ein Schalter für <b>Push-Benachrichtigungen</b>, in Browsern, die sie unterstützen. Ist er an, kommt das erste Ereignis einer Gruppe als Benachrichtigung auf diesem Gerät an, und jede zusammengelegte Wiederholung aktualisiert diese Benachrichtigung leise, ohne Ton und Vibration, statt eine weitere zu schicken. Das gilt pro Gerät, auf dem Handy einschalten lässt den Desktop also, wie er war, und eine stummgeschaltete Art schickt nichts. Bis zu <b>${b.pushDevices}</b> Geräte können gleichzeitig angemeldet sein; schaltest du darüber hinaus eines ein, hört das am längsten angemeldete auf, Benachrichtigungen zu bekommen.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
@@ -769,7 +771,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <ul>
 <li><b>Passend</b> ist, wie viele Körper die Filter bestehen.</li>
 <li><b>Ändert sich</b> lässt die weg, bei denen die Aktion nichts täte, etwa Auto-Upgrade auf einem Planeten, der es schon hat, oder einen neutralen Nachbarn, den Schwärme in der Luft schon abdecken.</li>
-<li><b>Übersprungen</b> zählt Sendungen, die zu klein sind, um etwas zu landen. Sonden werden an einer Sonne im Verhältnis ${b.superProbeCost}:1 zu Supersonden und Supersonden an einem Schwarzen Loch im Verhältnis ${b.megaProbeCost}:1 zu Megasonden, und ein Ziel in einer anderen Galaxie hebt diese Grenzen um ihren Grenzzoll.</li>
+<li><b>Übersprungen</b> zählt Sendungen, die zu klein sind, um etwas zu landen. Sonden werden an einer Sonne im Verhältnis ${b.superProbeCost}:1 zu Supersonden und Supersonden an einem Schwarzen Loch im Verhältnis ${b.megaProbeCost}:1 zu Megasonden, und ein Ziel in einer anderen Galaxie hebt diese Grenzen um ihren Grenzzoll. Übersprungen werden auch Sendungen unter dem Mindestversand: ${b.attackThresholdMin} Sonden von einem Planeten, ${b.thresholdMin} Supersonden von einer Sonne zu einem Schwarzen Loch, ${b.sunMultiSendMin} von einer Sonne zu einer anderen Sonne.</li>
 </ul>
 <p>Anwenden ist abgeschaltet, wenn sich nichts ändern würde.</p>
 <p>Unter den Zahlen steht die Liste der Treffer, eine Zeile pro Körper: ID, Sondenzahl und, bei einem Planeten, seine Stufe. Ein Klick auf eine Zeile zentriert die Kamera auf diesen Körper. Ein Klick auf eine Spaltenüberschrift ordnet die Liste nach dieser Spalte, ein weiterer Klick auf dieselbe Überschrift kehrt die Reihenfolge um; beim Öffnen ist sie nach Sonden geordnet, die höchste zuerst. Die Liste ist in Seiten aufgeteilt, sodass eine Abfrage mit mehr Treffern, als auf eine Seite passen, trotzdem alle auflistet.</p>
