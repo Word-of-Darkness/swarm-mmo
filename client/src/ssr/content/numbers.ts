@@ -12,6 +12,7 @@
 //
 // JSX-free: the content modules import this, and the Playwright specs import those.
 import {
+  ATTACK_THRESHOLD_MIN,
   AUTOMATION_MIN_FIRE_INTERVAL_MS,
   BLACK_HOLE_COLLAPSE_THRESHOLD,
   BLACK_HOLE_CONSUMPTION_ROWS,
@@ -278,6 +279,8 @@ export function balance(locale: Locale) {
 
     /** Automation threshold slider bounds, and the raised floor across a border. */
     thresholdMin: n(TIERED_THRESHOLD_MIN),
+    /** Fewest probes each planet must send in a multi-select send or a Command Center send. */
+    attackThresholdMin: n(ATTACK_THRESHOLD_MIN),
     thresholdMax: n(TIERED_THRESHOLD_MAX),
     thresholdMinFirstDayOpen: n(tieredThresholdFloor(SUPERPROBE_COST, 90)!),
     /** A PLANET's attack-automation floor also rises with its own level, so a level-10
