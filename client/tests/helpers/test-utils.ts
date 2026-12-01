@@ -547,7 +547,9 @@ export async function enterGame(
   } = {}
 ) {
   await enterGameUntilCanvas(page, { freshIdentity, showTips, showPatchNotes, showInstallPrompt, showSale });
-  if (!freshPlayer) await completeTutorial(page, { reload: showTips });
+  // Tips and the install popup both latch "tutorial done" at mount, so a spec that wants
+  // either one re-enters after the quests are recorded.
+  if (!freshPlayer) await completeTutorial(page, { reload: showTips || showInstallPrompt });
 }
 
 /** Every tutorial quest kind, mirroring QUESTS in src/quests.ts. */

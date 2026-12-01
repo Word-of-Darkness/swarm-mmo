@@ -358,13 +358,15 @@ export const zh: Catalog = {
   "quest.conquerPlanet.body":
     "从你的行星拖到目标行星上松手。会出现一个圆环：拖动它选择派出多少探针，松手即可出发。（快捷方式：拖动时按住 0 表示全部派出。）",
   "quest.conquerPlanet.bodyTouch":
-    "从你的行星拖到目标行星上，然后松开手指。会出现一个圆环：转动它选择派出多少探针，再点发送。",
+    "从你的行星拖到目标行星上，然后松开手指。会出现一个圆环：转动它选择派出多少探针，再点发送。也可以点你的行星，选择发送，再点目标。",
   "quest.expand.title": "扩张",
   "quest.expand.body": (f: Fmt, count: number) =>
     `继续占领中立行星，直到拥有 ${f.n(count)} 颗。行星上的数字是它的守军，任何比它大的探针群都能占领它。`,
   "quest.gather.title": "集结探针",
   "quest.gather.body":
     "从你的一颗行星拖到你的另一颗行星上，探针会加入它的守军。你的每颗行星都会生产探针，把它们集中到一颗行星上是攒够升级费用的快速方法。",
+  "quest.gather.bodyTouch":
+    "从你的一颗行星拖到你的另一颗行星上再点发送，或者点一颗行星、选择发送、再点另一颗。探针会加入它的守军，这是攒够升级费用的快速方法。",
   "quest.upgradePlanet.title": "升级一颗行星",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
     `在一颗行星上集结 ${f.n(cost)} 个探针，点击它并在菜单中选择升级。买得起升级的行星会闪烁。等级越高，生产越快。`,
@@ -1161,6 +1163,7 @@ export const zh: Catalog = {
   "drop.planetFromSun": "恒星虫群只能到达恒星和黑洞。",
   "drop.planetFromBase": "船坞只能到达恒星、黑洞和友方曲速门。",
   "toast.zoomInToLaunch": "放大后才能发射。缩得这么远时，拖动会平移地图。",
+  "toast.tapTargetToSend": "点要派出探针的目标行星。再点一次这颗行星可取消。",
   "radial.reinforce": "增援",
   "canvas.tapToEditSelection": "拖动以发送，点击自己的天体以加入或移出",
 
