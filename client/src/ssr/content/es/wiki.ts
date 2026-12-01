@@ -38,12 +38,12 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Si vienes de OGame, Galcon u otro juego de estrategia espacial, las <a href="/es/juegos-de-estrategia-espacial">páginas de comparativa</a> dicen qué se traslada y qué no.</p>
 <h2>Tus primeros movimientos</h2>
 <ol>
-<li><b>Toma los planetas libres.</b> Arrastra desde tu planeta natal hasta uno sin dueño que tengas cerca y envía sondas. Cada planeta que tomas suma a tu producción, así que expándete pronto.</li>
+<li><b>Toma los planetas libres.</b> Arrastra desde tu planeta natal hasta uno sin dueño que tengas cerca y envía sondas. Cada planeta que tomas suma a tu producción, así que expándete pronto. En una pantalla táctil, toca tu planeta, elige <b>Enviar</b> y toca el planeta sin dueño.</li>
 <li><b>Vigila tus fronteras.</b> Otros jugadores aparecen cerca de ti. Que los planetas cambien de color a tu alrededor significa que alguien se está expandiendo hacia ti. La galaxia en la que apareces está cerrada a los ataques desde otras galaxias durante sus primeros ${b.gracePeriodDays} días, pero los jugadores que aparecen dentro contigo no lo están.</li>
 <li><b>Mejora.</b> Un planeta de nivel 10 produce diez veces lo que uno de nivel 1. Mejora los planetas que pienses mantener.</li>
 </ol>
 <h2>Misiones</h2>
-<p>Hay cinco misiones de una sola vez en la esquina inferior izquierda que cubren esos primeros movimientos. Cada una paga <b>${b.questReward} créditos</b> una vez, y el panel desaparece cuando has hecho las cinco. El mapa marca el objetivo de la misión actual, y completar una misión posterior completa también las anteriores. <b>Saltar tutorial</b> bajo las misiones da por hechas todas las restantes y desbloquea al instante Clan, Tecnología, Centro de mando y Personalizar, pero las misiones saltadas no pagan créditos, ni ahora ni después.</p>
+<p>Hay cinco misiones de una sola vez en la esquina inferior izquierda que cubren esos primeros movimientos. Cada una paga <b>${b.questReward} créditos</b> una vez, y el panel desaparece cuando has hecho las cinco. El mapa marca el objetivo de la misión actual, y en el móvil una flecha en el borde de la pantalla lo señala mientras queda fuera de ella, y completar una misión posterior completa también las anteriores. <b>Saltar tutorial</b> bajo las misiones da por hechas todas las restantes y desbloquea al instante Clan, Tecnología, Centro de mando y Personalizar, pero las misiones saltadas no pagan créditos, ni ahora ni después.</p>
 <ol>
 <li><b>Conquista un planeta.</b> Ten un segundo planeta además del natal.</li>
 <li><b>Expándete.</b> Ten ${b.questExpandPlanets} planetas.</li>
@@ -492,6 +492,8 @@ anillo, para lanzarlo.</p>
 <tr><td>Tocar tu propio planeta o sol, con el zoom demasiado alejado para lanzar desde él</td><td>Hace zoom sobre él para que puedas lanzar (un clic de ratón hace lo mismo)</td></tr>
 <tr><td>Mantener un dedo sobre un cuerpo, cosa de medio segundo</td><td>Abre su menú si es tuyo, o si no, la ficha de su dueño, incluso con una selección activa. El menú de tu propio planeta o sol tiene entonces un botón <b>Reforzar</b> que le envía la selección</td></tr>
 <tr><td>Arrastrar desde tu propio planeta, sol o base con Astillero</td><td>Lanza un enjambre; suelta sobre el objetivo para abrir el dial de envío, o suelta un arrastre de planeta en una casilla vacía para <a href="/es/wiki/bases">alzar una base</a>. Hace falta tener el zoom bastante acercado; alejado, el mismo arrastre mueve la cámara en su lugar, con un aviso para acercar el zoom</td></tr>
+<tr><td>Tocar tu propio planeta, elegir <b>Enviar</b> y tocar un objetivo</td><td>Envía desde ese planeta sin arrastrar. El objetivo puede ser un planeta enemigo o sin dueño, un sol u otro planeta tuyo, y al tocarlo se abre el dial de envío. Tocar de nuevo el planeta de origen cancela</td></tr>
+<tr><td>Soltar un arrastre justo al lado de un cuerpo</td><td>Cuenta como soltado sobre él. Un arrastre soltado claramente en un espacio vacío sigue ofreciendo <a href="/es/wiki/bases">alzar una base</a>. El arrastre sigue teniendo que empezar en tu planeta</td></tr>
 <tr><td>Cancelar un arrastre</td><td>Suéltalo de vuelta sobre el cuerpo del que salió; en el dial, arrastra fuera del anillo o pulsa <b>Cancelar</b></td></tr>
 <tr><td>Arrastrar el vacío</td><td>Mover la cámara</td></tr>
 <tr><td>Pinza con dos dedos</td><td>Zoom, anclado entre los dedos. El dedo que queda en la pantalla después sigue moviendo la cámara</td></tr>
@@ -518,7 +520,7 @@ objetivo válido llegue bajo el dedo, que el dial se enganche a una marca, y un 
 <p>El icono de descarga de la barra superior instala SWARM en cualquier dispositivo compatible,
 y lo abre a pantalla completa sin la barra de direcciones del navegador. En el móvil, una ventana
 emergente ofrece lo mismo en cada carga; <b>Cerrar</b> la descarta para esa carga y <b>No volver a
-mostrar</b> la desactiva para siempre. En iOS, donde no existe instalación con un solo toque,
+mostrar</b> la desactiva para siempre. Durante el tutorial, la ventana espera a que el tutorial termine. En iOS, donde no existe instalación con un solo toque,
 tanto el icono como la ventana emergente explican en su lugar cómo añadirlo a la pantalla de
 inicio desde el menú Compartir.</p>
 

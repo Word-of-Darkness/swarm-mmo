@@ -35,12 +35,12 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>If you come from OGame, Galcon or another space strategy game, the <a href="/space-strategy-games">comparison pages</a> say what carries over and what does not.</p>
 <h2>Your first moves</h2>
 <ol>
-<li><b>Take the neutrals.</b> Drag from your home planet to a neutral one and send probes. Every planet you take adds to your production, so expand early.</li>
+<li><b>Take the neutrals.</b> Drag from your home planet to a neutral one and send probes. Every planet you take adds to your production, so expand early. On a touchscreen, tap your planet, choose <b>Send</b>, then tap the neutral planet.</li>
 <li><b>Watch your borders.</b> Other players spawn near you. Planets changing colour around you mean someone is expanding in your direction. The galaxy you spawn in is closed to attack from other galaxies for its first ${b.gracePeriodDays} days, but the players spawning alongside you inside it are not.</li>
 <li><b>Upgrade.</b> A level-10 planet makes ten times what a level-1 planet makes. Upgrade the planets you intend to hold.</li>
 </ol>
 <h2>Quests</h2>
-<p>Five one-off quests sit in the bottom-left corner and cover those first moves. Each pays <b>${b.questReward} credits</b> once, and the panel disappears when all five are done. The map marks the target of the current quest, and finishing a later quest completes the earlier ones. The <b>Skip tutorial</b> button under the quests marks all remaining quests as done and unlocks Clan, Tech, Command Center and Customize at once, but skipped quests pay no credits, now or later.</p>
+<p>Five one-off quests sit in the bottom-left corner and cover those first moves. Each pays <b>${b.questReward} credits</b> once, and the panel disappears when all five are done. The map marks the target of the current quest; on a phone, an arrow at the screen edge points to it while it is off screen. Finishing a later quest completes the earlier ones. The <b>Skip tutorial</b> button under the quests marks all remaining quests as done and unlocks Clan, Tech, Command Center and Customize at once, but skipped quests pay no credits, now or later.</p>
 <ol>
 <li><b>Conquer a planet.</b> Own a second planet alongside your home planet.</li>
 <li><b>Expand.</b> Own ${b.questExpandPlanets} planets.</li>
@@ -490,6 +490,8 @@ the ring only aims it; press <b>Send</b>, in the gap under the ring, to launch i
 <tr><td>Tap your own planet or sun, zoomed too far out to launch from it</td><td>Zooms in on it so you can launch (a mouse click does the same)</td></tr>
 <tr><td>Hold a finger on a body, about half a second</td><td>Opens its menu if it is yours, or the owner's player card otherwise, even with a selection live. Your own planet's or sun's menu then has a <b>Reinforce</b> button that sends the selection to it</td></tr>
 <tr><td>Drag from your own planet, sun or Shipyard base</td><td>Launch a swarm; release on the target to open the send dial, or release a planet drag on an empty cell to <a href="/wiki/bases">raise a base</a>. Needs to be zoomed in far enough; zoomed out, the same drag pans the map instead, with a notice to zoom in</td></tr>
+<tr><td>Tap your own planet, choose <b>Send</b>, then tap a target</td><td>Sends from that planet without dragging. The target can be an enemy or neutral planet, a sun, or another planet of your own, and tapping it opens the send dial. Tapping the source planet again cancels</td></tr>
+<tr><td>Release a drag just beside a body</td><td>Counts as released on it. A drag released on clearly empty space still offers to <a href="/wiki/bases">raise a base</a>. The drag still has to start on your planet</td></tr>
 <tr><td>Cancel a drag</td><td>Release it back on the body it started from; on the dial, drag off the ring, or press <b>Cancel</b></td></tr>
 <tr><td>Drag empty space</td><td>Pan camera</td></tr>
 <tr><td>Pinch</td><td>Zoom, anchored between your fingers. The finger left on the screen afterwards keeps panning</td></tr>
@@ -513,7 +515,7 @@ your finger, the dial locking onto a mark, and a send.</p>
 <p>Under the Global and Clan tabs there is a <b>Translate messages</b> switch, off by default. When on, other players' messages are translated into your interface language by your browser, on your device; nothing is sent to the game server. Each translated message says which language it came from, and <b>Show original</b> switches that message back. Your own messages and messages the browser cannot identify with confidence stay as written. The switch only appears in browsers with built-in translation, currently Chrome and Edge on desktop. The first time a language comes up, a <b>Download</b> button appears under the switch, naming the languages. One click fetches them, and those messages are translated once it finishes.</p>
 <p>When the server refuses something you tried, such as a clan invite to someone already invited, a purchase, or a message, a notice appears at the bottom of the screen. A refused chat message is put back in the input.</p>
 <h2>Installing as an app</h2>
-<p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>
+<p>The download icon in the top bar installs SWARM on a device that supports it, opening full screen with no browser address bar. On a phone, a popup offers the same on every load; <b>Close</b> dismisses it for that load and <b>Don't show again</b> turns it off for good. During the tutorial the popup waits until the tutorial is finished. On iOS, where there is no one-tap install, both the icon and the popup instead explain adding it to your home screen from the Share menu.</p>
 
 <h2>Colour vision</h2>
 <p>The <b>Account</b> panel has a <b>Colour vision</b> setting, with a red-green or blue-yellow colour-blind palette and a high-contrast mode. It covers the strategic map, player colours, the warning colour shared by meteorites, abandoned bases and comet timers, the grey used for neutral bodies, and the good and bad colours in panels and logs; in the colour-blind modes, logs are coloured only by bad, good or incoming, not by body type.</p>

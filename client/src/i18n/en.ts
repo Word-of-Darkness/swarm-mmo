@@ -376,13 +376,15 @@ export const en = {
   "quest.conquerPlanet.body":
     "Drag from your planet onto a target planet and release. A ring appears: drag it around to pick how many probes to send, then release to launch. (Shortcut: hold 0 while dragging to send everything.)",
   "quest.conquerPlanet.bodyTouch":
-    "Drag from your planet onto a target planet and lift your finger. A ring appears: turn it to pick how many probes to send, then press Send.",
+    "Drag from your planet onto a target planet and lift your finger. A ring appears: turn it to pick how many probes to send, then press Send. Or tap your planet, choose Send, and tap the target.",
   "quest.expand.title": "Expand",
   "quest.expand.body": (f: Fmt, count: number) =>
     `Take more neutral planets until you own ${f.n(count)}. The number on a planet is its garrison, and any swarm larger than that takes it.`,
   "quest.gather.title": "Gather Probes",
   "quest.gather.body":
     "Drag from one of your planets onto another of yours, and the probes join its garrison. Every planet you own produces probes, so gathering them on one planet is the quick way to afford an upgrade.",
+  "quest.gather.bodyTouch":
+    "Drag from one of your planets onto another of yours and press Send, or tap a planet, choose Send and tap the other. The probes join its garrison, which is the quick way to afford an upgrade.",
   "quest.upgradePlanet.title": "Upgrade a Planet",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
     `Gather ${f.n(cost)} probes on one planet, then click or tap it and pick Upgrade in its menu. A planet that can afford an upgrade pulses. Higher levels produce faster.`,
@@ -1307,6 +1309,7 @@ export const en = {
   "drop.planetFromSun": "Sun swarms only reach suns and black holes.",
   "drop.planetFromBase": "A Shipyard only reaches suns, black holes and friendly Warp Gates.",
   "toast.zoomInToLaunch": "Zoom in to launch. Zoomed this far out, a drag pans the map.",
+  "toast.tapTargetToSend": "Tap the planet to send probes to. Tap this planet again to cancel.",
   "radial.reinforce": "Reinforce",
   "canvas.tapToEditSelection": "drag to send, tap your own to add or remove",
 

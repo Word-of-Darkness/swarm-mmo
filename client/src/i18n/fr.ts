@@ -358,13 +358,15 @@ export const fr: Catalog = {
   "quest.conquerPlanet.body":
     "Traînez depuis votre planète vers une planète cible et relâchez. Une bague apparaît : traînez-la pour choisir le nombre de sondes à envoyer, puis relâchez pour lancer. (Raccourci : maintenez 0 pendant que vous traînez pour envoyer tout.)",
   "quest.conquerPlanet.bodyTouch":
-    "Faites glisser votre planète vers une planète cible et levez le doigt. Une bague apparaît : tournez-la pour choisir le nombre de sondes, puis appuyez sur Envoyer.",
+    "Faites glisser votre planète vers une planète cible et levez le doigt. Une bague apparaît : tournez-la pour choisir le nombre de sondes, puis appuyez sur Envoyer. Ou touchez votre planète, choisissez Envoyer, puis touchez la cible.",
   "quest.expand.title": "S'étendre",
   "quest.expand.body": (f: Fmt, count: number) =>
     `Prenez d'autres planètes neutres jusqu'à en posséder ${f.n(count)}. Le nombre sur une planète est sa garnison, et tout essaim plus grand la prend.`,
   "quest.gather.title": "Rassembler des sondes",
   "quest.gather.body":
     "Traînez depuis l'une de vos planètes vers une autre des vôtres : les sondes rejoignent sa garnison. Chacune de vos planètes produit des sondes, donc les rassembler sur une seule est le moyen rapide de payer une amélioration.",
+  "quest.gather.bodyTouch":
+    "Faites glisser l'une de vos planètes vers une autre des vôtres et appuyez sur Envoyer, ou touchez une planète, choisissez Envoyer et touchez l'autre. Les sondes rejoignent sa garnison, le moyen rapide de payer une amélioration.",
   "quest.upgradePlanet.title": "Améliorer une planète",
   "quest.upgradePlanet.body": (f: Fmt, cost: number) =>
     `Rassemblez ${f.n(cost)} sondes sur une planète, cliquez ou touchez-la et choisissez Améliorer dans son menu. Une planète qui peut payer une amélioration clignote. Les niveaux supérieurs produisent plus vite.`,
@@ -1183,6 +1185,7 @@ export const fr: Catalog = {
   "drop.planetFromSun": "Les essaims de soleil n'atteignent que les soleils et les trous noirs.",
   "drop.planetFromBase": "Un chantier naval n'atteint que les soleils, les trous noirs et les portails de saut alliés.",
   "toast.zoomInToLaunch": "Zoomez pour lancer. À ce niveau de dézoom, glisser déplace la carte.",
+  "toast.tapTargetToSend": "Touchez la planète où envoyer les sondes. Touchez de nouveau cette planète pour annuler.",
   "radial.reinforce": "Renforcer",
   "canvas.tapToEditSelection": "glissez pour envoyer, touchez les vôtres pour ajouter ou retirer",
 

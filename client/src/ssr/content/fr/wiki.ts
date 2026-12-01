@@ -41,12 +41,12 @@ export function wikiPages(b: Balance): WikiPage[] {
 <p>Si vous venez d'OGame, de Galcon ou d'un autre jeu de stratégie spatiale, les <a href="/fr/jeux-de-strategie-spatiale">pages de comparaison</a> disent ce qui reste valable et ce qui ne l'est pas.</p>
 <h2>Vos premiers mouvements</h2>
 <ol>
-<li><b>Prenez les neutres.</b> Faites glisser depuis votre planète natale jusqu'à une planète neutre proche et envoyez des sondes. Chaque planète prise s'ajoute à votre production, donc étendez-vous tôt.</li>
+<li><b>Prenez les neutres.</b> Faites glisser depuis votre planète natale jusqu'à une planète neutre proche et envoyez des sondes. Chaque planète prise s'ajoute à votre production, donc étendez-vous tôt. Sur un écran tactile, touchez votre planète, choisissez <b>Envoyer</b>, puis touchez la planète neutre.</li>
 <li><b>Surveillez vos frontières.</b> D'autres joueurs apparaissent près de vous. Des planètes qui changent de couleur autour de vous signifient que quelqu'un s'étend dans votre direction. La galaxie où vous apparaissez est fermée aux attaques venant d'autres galaxies pendant ses ${b.gracePeriodDays} premiers jours, mais les joueurs qui apparaissent avec vous à l'intérieur ne le sont pas.</li>
 <li><b>Améliorez.</b> Une planète de niveau 10 produit dix fois plus qu'une planète de niveau 1. Améliorez les planètes que vous comptez garder.</li>
 </ol>
 <h2>Quêtes</h2>
-<p>Cinq quêtes ponctuelles se trouvent dans le coin inférieur gauche et couvrent ces premiers mouvements. Chacune rapporte <b>${b.questReward} crédits</b> une seule fois, et le panneau disparaît une fois les cinq terminées. La carte marque la cible de la quête en cours, et terminer une quête ultérieure valide aussi les précédentes. <b>Passer le tutoriel</b> sous les quêtes marque toutes les quêtes restantes comme terminées et débloque aussitôt Clan, Technologie, Centre de commandement et Personnaliser, mais les quêtes passées ne rapportent aucun crédit, ni maintenant ni plus tard.</p>
+<p>Cinq quêtes ponctuelles se trouvent dans le coin inférieur gauche et couvrent ces premiers mouvements. Chacune rapporte <b>${b.questReward} crédits</b> une seule fois, et le panneau disparaît une fois les cinq terminées. La carte marque la cible de la quête en cours, et sur téléphone une flèche au bord de l'écran la désigne tant qu'elle est hors champ, et terminer une quête ultérieure valide aussi les précédentes. <b>Passer le tutoriel</b> sous les quêtes marque toutes les quêtes restantes comme terminées et débloque aussitôt Clan, Technologie, Centre de commandement et Personnaliser, mais les quêtes passées ne rapportent aucun crédit, ni maintenant ni plus tard.</p>
 <ol>
 <li><b>Conquérir une planète.</b> Possédez une deuxième planète en plus de votre planète natale.</li>
 <li><b>S'étendre.</b> Possédez ${b.questExpandPlanets} planètes.</li>
@@ -495,6 +495,8 @@ viser ; appuyez sur <b>Envoyer</b>, dans l'espace sous l'anneau, pour le lancer.
 <tr><td>Toucher votre propre planète ou soleil, trop dézoomé pour lancer depuis lui</td><td>Zoome dessus pour permettre le lancement (un clic de souris fait la même chose)</td></tr>
 <tr><td>Maintenir un doigt sur un corps, environ une demi-seconde</td><td>Ouvre son menu si c'est le vôtre, ou la fiche de son propriétaire sinon, même avec une sélection active. Le menu de votre propre planète ou soleil a alors un bouton <b>Renforcer</b> qui lui envoie la sélection</td></tr>
 <tr><td>Glisser depuis votre propre planète, soleil ou base dotée d'un Chantier naval</td><td>Lance un essaim ; relâchez sur la cible pour ouvrir le cadran d'envoi, ou relâchez un glissement de planète sur une case vide pour <a href="/fr/wiki/bases">ériger une base</a>. Ne fonctionne qu'assez zoomé ; dézoomé, le même glissement déplace la carte à la place, avec un avis pour zoomer</td></tr>
+<tr><td>Toucher votre propre planète, choisir <b>Envoyer</b>, puis toucher une cible</td><td>Envoie depuis cette planète sans glisser. La cible peut être une planète ennemie ou neutre, un soleil ou une autre de vos planètes, et la toucher ouvre le cadran d'envoi. Toucher de nouveau la planète d'origine annule</td></tr>
+<tr><td>Relâcher un glissement juste à côté d'un corps</td><td>Compte comme relâché dessus. Un glissement relâché nettement sur l'espace vide propose toujours d'<a href="/fr/wiki/bases">ériger une base</a>. Le glissement doit toujours partir de votre planète</td></tr>
 <tr><td>Annuler un glissement</td><td>Relâchez-le sur le corps d'où il est parti ; sur le cadran, faites-le glisser hors de l'anneau, ou appuyez sur <b>Annuler</b></td></tr>
 <tr><td>Glisser un espace vide</td><td>Déplacer la caméra</td></tr>
 <tr><td>Pincer</td><td>Zoomer, ancré entre les doigts. Le doigt laissé sur l'écran ensuite continue de déplacer la caméra</td></tr>
@@ -522,7 +524,7 @@ cadran sur une marque, et un envoi.</p>
 <p>L'icône de téléchargement de la barre du haut installe SWARM sur un appareil qui le permet, et
 l'ouvre en plein écran sans barre d'adresse du navigateur. Sur téléphone, une fenêtre contextuelle
 propose la même chose à chaque chargement ; <b>Fermer</b> l'écarte pour ce chargement et <b>Ne
-plus afficher</b> la désactive définitivement. Sur iOS, où il n'existe pas d'installation en un
+plus afficher</b> la désactive définitivement. Pendant le tutoriel, la fenêtre attend que le tutoriel soit terminé. Sur iOS, où il n'existe pas d'installation en un
 geste, l'icône et la fenêtre contextuelle expliquent plutôt comment l'ajouter à l'écran d'accueil
 depuis le menu Partager.</p>
 
