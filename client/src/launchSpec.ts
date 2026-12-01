@@ -44,7 +44,7 @@ export type LaunchKind =
   | "base->sun"
   | "base->blackhole";
 
-import { BULK_MAX_BODIES } from "./balance.generated";
+import { BULK_MAX_BODIES, SUN_MULTI_SEND_MIN } from "./balance.generated";
 
 /** Every variant, for the parity fixture and its coverage assertions. */
 export const LAUNCH_KINDS: LaunchKind[] = [
@@ -163,7 +163,9 @@ export function relayThresholdRange(
  *  floor an attack automation of that pairing is held to, at no border toll. Mirror of
  *  `multi_send_floor`. */
 export function multiSendFloor(kind: LaunchKind): number {
-  return relayThresholdRange(kind, 0)?.[0] ?? 1;
+  const relay = relayThresholdRange(kind, 0)?.[0] ?? 1;
+  // A sun relay fires at one super-probe but only once a minute; a manual send has no gap.
+  return kind === "sun->sun" || kind === "base->sun" ? Math.max(relay, SUN_MULTI_SEND_MIN) : relay;
 }
 
 /** The additional floor a PLANET-sourced automation's threshold is held to, given its

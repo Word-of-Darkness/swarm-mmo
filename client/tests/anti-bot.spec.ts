@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, callAsPlayer, querySql, execSql } from "./helpers/test-utils";
+import { enterGame, callAsPlayer, querySql, execSql, runMigrations } from "./helpers/test-utils";
 import { col, identityOf, querySqlAsOwner, UNOWNED_KEY } from "./helpers/db";
 import { BULK_MAX_BODIES } from "../src/launchSpec";
 import {
@@ -276,6 +276,21 @@ test.describe("bulk actions", () => {
     const single = [{ source_id: home, probe_count: 1 }];
     expect(await callAsPlayer(page, "launch_swarm_bulk", [BULK_KIND_PLANET_PLANET, targetB, single])).toBe("");
     expect(await swarmsAt(targetB)).toHaveLength(1);
+  });
+
+  test("migration_update runs once per build for anyone but the service", async ({ page }) => {
+    // Every run scans several whole tables, and any client may call it.
+    expect(await runMigrations()).toBe(true);
+    const markers = async () =>
+      (await querySqlAsOwner("SELECT name FROM applied_migration"))
+        .map((r) => String(col(r, "name", 0)))
+        .filter((n) => n.startsWith("migration_update@"));
+    expect(await markers()).toHaveLength(1);
+
+    await enterGame(page, { freshIdentity: true });
+    // Accepted, but a no-op: the marker for this build is already there.
+    expect(await callAsPlayer(page, "migration_update", [])).toBe("");
+    expect(await markers()).toHaveLength(1);
   });
 
   test("a repeat launch from one planet at one target joins the swarm in flight", async ({ page }) => {

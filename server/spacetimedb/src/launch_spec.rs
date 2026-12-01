@@ -22,7 +22,7 @@
 use crate::{
     apply_cross_galaxy_loss, min_payload_for, superprobe_cost_at_conversion,
     tiered_threshold_floor, ATTACK_AUTOMATION_THRESHOLD_MAX, ATTACK_AUTOMATION_THRESHOLD_MIN,
-    MEGAPROBE_COST, SUN_ATTACK_AUTO_THRESHOLD, SUPERPROBE_COST,
+    MEGAPROBE_COST, SUN_ATTACK_AUTO_THRESHOLD, SUN_MULTI_SEND_MIN, SUPERPROBE_COST,
     TIERED_ATTACK_AUTOMATION_THRESHOLD_MAX,
 };
 
@@ -163,7 +163,13 @@ pub(crate) fn relay_threshold_range(kind: LaunchKind, loss_pct: u32) -> Option<(
 /// rate token, and one-probe launches from thousands of planets were the cheapest way to
 /// load the server with swarm rows. A single manual send is not held to it.
 pub(crate) fn multi_send_floor(kind: LaunchKind) -> u32 {
-    relay_threshold_range(kind, 0).map_or(1, |(lo, _)| lo)
+    let relay = relay_threshold_range(kind, 0).map_or(1, |(lo, _)| lo);
+    match kind {
+        // A sun relay fires at a single super-probe, but only once a minute; a manual send
+        // has no such gap, so it gets a floor of its own.
+        LaunchKind::SunSun | LaunchKind::BaseSun => relay.max(SUN_MULTI_SEND_MIN),
+        _ => relay,
+    }
 }
 
 /// The garrison a relay of `kind` actually fires at: the threshold stored on its row, raised

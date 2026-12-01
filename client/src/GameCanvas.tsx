@@ -1338,7 +1338,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       const selfTargetable = descriptor.sourceKind === descriptor.targetKind;
 
       const full: Array<AttackSource & AttackSourceGeometry> = [];
-      for (const id of sourceIds) {
+      // Materialised once: the floor below needs the count, and an iterable may be single-use.
+      const ids = Array.from(sourceIds);
+      for (const id of ids) {
         if (selfTargetable && id === target.id) continue;
         let max: number;
         let sourceX: number;
@@ -1442,7 +1444,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const jumped = jumpTollPct != null ? jumpedFloor(directFloor, jumpTollPct) : directFloor;
         // A send from two or more planets or suns goes out as one bulk call, and each body
         // in it is held to the automation minimum. A base sends one call per source.
-        const floor = sourceIds.length >= 2 && descriptor.sourceKind !== "base"
+        const floor = ids.length >= 2 && descriptor.sourceKind !== "base"
           ? Math.max(jumped, multiSendFloor(descriptor.key))
           : jumped;
         const { cx, cy } = galaxyCenterFor(conn.db.galaxy.iter(), sourceX, sourceY);

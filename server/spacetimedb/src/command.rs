@@ -3187,8 +3187,8 @@ pub(crate) fn count_command(
 /// Deliberately NOT behind `require_feature`: the panel is explorable without renting it,
 /// so a player can build a query, read real counts and see what a command would cost
 /// before paying for the ability to press Apply. `run_command` is where the rent is
-/// enforced. The walk is bounded and covers only the caller's own bodies, so what this
-/// opens up is a read-only count of things the caller already owns.
+/// enforced. Each call costs one action token (`allow_read_action`), because the walk
+/// reaches up to `COMMAND_PREVIEW_SCAN_LIMIT` bodies.
 #[spacetimedb::procedure]
 pub(crate) fn preview_command(
     ctx: &mut spacetimedb::ProcedureContext,
@@ -3202,6 +3202,11 @@ pub(crate) fn preview_command(
         // `acting_identity` reads it off a ReducerContext; inside a procedure the
         // sender has to be carried in and resolved the same way.
         let sender = primary_identity(ctx, sender);
+        // One action token per preview. The panel debounces its calls and falls back to its
+        // own estimate when one is refused, so a player never notices this.
+        if !allow_read_action(ctx, sender) {
+            panic!("{}", ACTION_SHORT_ERR);
+        }
         let target_player = match parse_target_player(&target_player_hex)
             .and_then(|p| request_valid(&req, p).and(target_player_exists(ctx, &req, p)).map(|_| p))
         {

@@ -1739,12 +1739,15 @@
             assert!(!bulk_payload_allowed(kind, 200, min - 1), "{:?}", kind);
             assert!(bulk_payload_allowed(kind, 200, min), "{:?}", kind);
         }
-        // Super-probes: a black-hole send needs the tiered minimum, a sun-to-sun one the
-        // single super-probe its relay fires at.
+        // Super-probes: a black-hole send needs the tiered minimum, a sun-to-sun one its
+        // own minimum, above the single super-probe a sun relay fires at.
         let tiered = u64::from(TIERED_ATTACK_AUTOMATION_THRESHOLD_MIN);
         assert!(!bulk_payload_allowed(BulkPairing::SunBlackHole, 2, tiered - 1));
         assert!(bulk_payload_allowed(BulkPairing::SunBlackHole, 2, tiered));
-        assert!(bulk_payload_allowed(BulkPairing::SunSun, 2, 1));
+        let sun = u64::from(SUN_MULTI_SEND_MIN);
+        assert!(!bulk_payload_allowed(BulkPairing::SunSun, 2, sun - 1));
+        assert!(bulk_payload_allowed(BulkPairing::SunSun, 2, sun));
+        assert!(bulk_payload_allowed(BulkPairing::SunSun, 1, 1));
     }
 
     #[test]
@@ -2533,17 +2536,18 @@
     #[test]
     fn same_tier_unclaimed_sends_need_only_the_multi_send_minimum() {
         // Planet→planet and sun→sun stay in tier, so there is no conversion floor. What
-        // is left is the multi-send minimum: a relay's 100 probes for a planet, one
-        // super-probe for a sun.
+        // is left is the multi-send minimum: a relay's 100 probes for a planet,
+        // SUN_MULTI_SEND_MIN super-probes for a sun.
         let req = planet_req(A_SEND_NEAREST_NEUTRAL_PLANET, 100, vec![]);
         let enough = BodyFacts { probes: 100, nearest_target: 42, ..facts_for(&req, false, 0, 0) };
         assert_eq!(action_outcome(&req, &enough), OUTCOME_CHANGE);
         let short = BodyFacts { probes: 99, nearest_target: 42, ..facts_for(&req, false, 0, 0) };
         assert_eq!(action_outcome(&req, &short), OUTCOME_UNDER_FLOOR);
-        let req = planet_req(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, 1, vec![]);
-        let one = BodyFacts { probes: 100, nearest_target: 42, ..facts_for(&req, false, 0, 0) };
+        let req = planet_req(A_SEND_NEAREST_NEUTRAL_SUN_FROM_SUN, 100, vec![]);
+        let sun = u64::from(SUN_MULTI_SEND_MIN);
+        let one = BodyFacts { probes: sun, nearest_target: 42, ..facts_for(&req, false, 0, 0) };
         assert_eq!(action_outcome(&req, &one), OUTCOME_CHANGE);
-        let none = BodyFacts { probes: 99, nearest_target: 42, ..facts_for(&req, false, 0, 0) };
+        let none = BodyFacts { probes: sun - 1, nearest_target: 42, ..facts_for(&req, false, 0, 0) };
         assert_eq!(action_outcome(&req, &none), OUTCOME_UNDER_FLOOR);
     }
 
@@ -2783,7 +2787,7 @@
     }
 
     fn same_key() -> LogGroupKey<'static> {
-        LogGroupKey { log_type: LOG_TYPE_ATTACKED, planet_x: 10, planet_y: -4, actor: attacker() }
+        LogGroupKey { log_type: LOG_TYPE_ATTACKED, actor: attacker() }
     }
 
     #[test]
@@ -2805,15 +2809,22 @@
     }
 
     #[test]
-    fn a_different_attacker_type_or_body_starts_its_own_row() {
+    fn a_different_attacker_or_type_starts_its_own_row() {
         let row = grouped_row(20, 1_000_000);
         let now = 1_000_001;
         let other_actor = LogGroupKey { actor: Identity::from_byte_array([4; 32]), ..same_key() };
         let other_type = LogGroupKey { log_type: LOG_TYPE_SUPPORTED, ..same_key() };
-        let other_body = LogGroupKey { planet_x: 11, ..same_key() };
-        for key in [other_actor, other_type, other_body] {
+        for key in [other_actor, other_type] {
             assert!(!should_merge(&row, &key, now, 0, LOG_GROUP_WINDOW_MS));
         }
+    }
+
+    #[test]
+    fn one_attacker_at_several_bodies_merges_into_one_row() {
+        // One-probe swarms at a different planet each time were a row and a push apiece.
+        // The key carries no position, so a row elsewhere still matches.
+        let row = GameLog { planet_x: 500, planet_y: 500, ..grouped_row(20, 1_000_000) };
+        assert!(should_merge(&row, &same_key(), 1_000_001, 0, LOG_GROUP_WINDOW_MS));
     }
 
     #[test]
