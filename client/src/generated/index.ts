@@ -54,6 +54,7 @@ import CreateClanReducer from "./create_clan_reducer";
 import DeleteCommandPresetReducer from "./delete_command_preset_reducer";
 import DeletePendingCodeReducer from "./delete_pending_code_reducer";
 import DisbandClanReducer from "./disband_clan_reducer";
+import DismissModWarningReducer from "./dismiss_mod_warning_reducer";
 import EnsureReferralCodeReducer from "./ensure_referral_code_reducer";
 import FireCommandScheduleReducer from "./fire_command_schedule_reducer";
 import GiveBodiesReducer from "./give_bodies_reducer";
@@ -61,6 +62,7 @@ import GrantBaseReducer from "./grant_base_reducer";
 import GrantBlackHoleReducer from "./grant_black_hole_reducer";
 import GrantCreditsReducer from "./grant_credits_reducer";
 import GrantMeteoriteReducer from "./grant_meteorite_reducer";
+import GrantModeratorReducer from "./grant_moderator_reducer";
 import GrantPlanetsReducer from "./grant_planets_reducer";
 import GrantSunReducer from "./grant_sun_reducer";
 import IncrementPendingAttemptsReducer from "./increment_pending_attempts_reducer";
@@ -81,6 +83,10 @@ import MarkChatSeenReducer from "./mark_chat_seen_reducer";
 import MarkClanChatSeenReducer from "./mark_clan_chat_seen_reducer";
 import MarkLogsSeenReducer from "./mark_logs_seen_reducer";
 import MigrationUpdateReducer from "./migration_update_reducer";
+import ModActReducer from "./mod_act_reducer";
+import ModApproveReducer from "./mod_approve_reducer";
+import ModProposeReducer from "./mod_propose_reducer";
+import ModWithdrawReducer from "./mod_withdraw_reducer";
 import PlayAsGuestReducer from "./play_as_guest_reducer";
 import PlayAsGuestReferredReducer from "./play_as_guest_referred_reducer";
 import RaiseBaseReducer from "./raise_base_reducer";
@@ -90,9 +96,11 @@ import RegisterPushSubscriptionReducer from "./register_push_subscription_reduce
 import RegisterServiceReducer from "./register_service_reducer";
 import RejectClanInviteReducer from "./reject_clan_invite_reducer";
 import RenameBodyReducer from "./rename_body_reducer";
+import ReportPlayerReducer from "./report_player_reducer";
 import ResetPlayerTechReducer from "./reset_player_tech_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
+import RevokeModeratorReducer from "./revoke_moderator_reducer";
 import RunCommandReducer from "./run_command_reducer";
 import SaveCommandPresetReducer from "./save_command_preset_reducer";
 import ScheduleCommandPresetReducer from "./schedule_command_preset_reducer";
@@ -151,6 +159,12 @@ import GameLog2Row from "./game_log_2_table";
 import IdentityLinkRow from "./identity_link_table";
 import LogPreferenceRow from "./log_preference_table";
 import Meteorite2Row from "./meteorite_2_table";
+import ModActionRow from "./mod_action_table";
+import ModProposalRow from "./mod_proposal_table";
+import ModReportRow from "./mod_report_table";
+import ModReportInboxRow from "./mod_report_inbox_table";
+import ModWarningRow from "./mod_warning_table";
+import ModeratorRow from "./moderator_table";
 import PlanetRow from "./planet_table";
 import PlayerRow from "./player_table";
 import PlayerActionMeterRow from "./player_action_meter_table";
@@ -160,6 +174,7 @@ import PlayerQuest2Row from "./player_quest_2_table";
 import PlayerScoreRow from "./player_score_table";
 import PlayerTechRow from "./player_tech_table";
 import PlayerUnlockRow from "./player_unlock_table";
+import SanctionRow from "./sanction_table";
 import Sun2Row from "./sun_2_table";
 import SunAttackAutomationRow from "./sun_attack_automation_table";
 import SunSwarm2Row from "./sun_swarm_2_table";
@@ -466,6 +481,93 @@ const tablesSchema = __schema({
       { name: 'meteorite2_meteorite_id_key', constraint: 'unique', columns: ['meteoriteId'] },
     ],
   }, Meteorite2Row),
+  modAction: __table({
+    name: 'mod_action',
+    indexes: [
+      { accessor: 'action_id', name: 'mod_action_action_id_idx_btree', algorithm: 'btree', columns: [
+        'actionId',
+      ] },
+      { accessor: 'actor', name: 'mod_action_actor_idx_btree', algorithm: 'btree', columns: [
+        'actor',
+      ] },
+      { accessor: 'target', name: 'mod_action_target_idx_btree', algorithm: 'btree', columns: [
+        'target',
+      ] },
+    ],
+    constraints: [
+      { name: 'mod_action_action_id_key', constraint: 'unique', columns: ['actionId'] },
+    ],
+  }, ModActionRow),
+  modProposal: __table({
+    name: 'mod_proposal',
+    indexes: [
+      { accessor: 'proposal_id', name: 'mod_proposal_proposal_id_idx_btree', algorithm: 'btree', columns: [
+        'proposalId',
+      ] },
+    ],
+    constraints: [
+      { name: 'mod_proposal_proposal_id_key', constraint: 'unique', columns: ['proposalId'] },
+    ],
+  }, ModProposalRow),
+  modReport: __table({
+    name: 'mod_report',
+    indexes: [
+      { accessor: 'report_id', name: 'mod_report_report_id_idx_btree', algorithm: 'btree', columns: [
+        'reportId',
+      ] },
+      { accessor: 'reporter', name: 'mod_report_reporter_idx_btree', algorithm: 'btree', columns: [
+        'reporter',
+      ] },
+      { accessor: 'target', name: 'mod_report_target_idx_btree', algorithm: 'btree', columns: [
+        'target',
+      ] },
+    ],
+    constraints: [
+      { name: 'mod_report_report_id_key', constraint: 'unique', columns: ['reportId'] },
+    ],
+  }, ModReportRow),
+  modReportInbox: __table({
+    name: 'mod_report_inbox',
+    indexes: [
+      { accessor: 'inbox_id', name: 'mod_report_inbox_inbox_id_idx_btree', algorithm: 'btree', columns: [
+        'inboxId',
+      ] },
+      { accessor: 'moderator', name: 'mod_report_inbox_moderator_idx_btree', algorithm: 'btree', columns: [
+        'moderator',
+      ] },
+      { accessor: 'report_id', name: 'mod_report_inbox_report_id_idx_btree', algorithm: 'btree', columns: [
+        'reportId',
+      ] },
+    ],
+    constraints: [
+      { name: 'mod_report_inbox_inbox_id_key', constraint: 'unique', columns: ['inboxId'] },
+    ],
+  }, ModReportInboxRow),
+  modWarning: __table({
+    name: 'mod_warning',
+    indexes: [
+      { accessor: 'target', name: 'mod_warning_target_idx_btree', algorithm: 'btree', columns: [
+        'target',
+      ] },
+      { accessor: 'warning_id', name: 'mod_warning_warning_id_idx_btree', algorithm: 'btree', columns: [
+        'warningId',
+      ] },
+    ],
+    constraints: [
+      { name: 'mod_warning_warning_id_key', constraint: 'unique', columns: ['warningId'] },
+    ],
+  }, ModWarningRow),
+  moderator: __table({
+    name: 'moderator',
+    indexes: [
+      { accessor: 'identity', name: 'moderator_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'moderator_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, ModeratorRow),
   planet: __table({
     name: 'planet',
     indexes: [
@@ -593,6 +695,17 @@ const tablesSchema = __schema({
       { name: 'player_unlock_unlock_id_key', constraint: 'unique', columns: ['unlockId'] },
     ],
   }, PlayerUnlockRow),
+  sanction: __table({
+    name: 'sanction',
+    indexes: [
+      { accessor: 'identity', name: 'sanction_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'sanction_identity_key', constraint: 'unique', columns: ['identity'] },
+    ],
+  }, SanctionRow),
   sun2: __table({
     name: 'sun2',
     indexes: [
@@ -725,6 +838,7 @@ const reducersSchema = __reducers(
   __reducerSchema("delete_command_preset", DeleteCommandPresetReducer),
   __reducerSchema("delete_pending_code", DeletePendingCodeReducer),
   __reducerSchema("disband_clan", DisbandClanReducer),
+  __reducerSchema("dismiss_mod_warning", DismissModWarningReducer),
   __reducerSchema("ensure_referral_code", EnsureReferralCodeReducer),
   __reducerSchema("fire_command_schedule", FireCommandScheduleReducer),
   __reducerSchema("give_bodies", GiveBodiesReducer),
@@ -732,6 +846,7 @@ const reducersSchema = __reducers(
   __reducerSchema("grant_black_hole", GrantBlackHoleReducer),
   __reducerSchema("grant_credits", GrantCreditsReducer),
   __reducerSchema("grant_meteorite", GrantMeteoriteReducer),
+  __reducerSchema("grant_moderator", GrantModeratorReducer),
   __reducerSchema("grant_planets", GrantPlanetsReducer),
   __reducerSchema("grant_sun", GrantSunReducer),
   __reducerSchema("increment_pending_attempts", IncrementPendingAttemptsReducer),
@@ -752,6 +867,10 @@ const reducersSchema = __reducers(
   __reducerSchema("mark_clan_chat_seen", MarkClanChatSeenReducer),
   __reducerSchema("mark_logs_seen", MarkLogsSeenReducer),
   __reducerSchema("migration_update", MigrationUpdateReducer),
+  __reducerSchema("mod_act", ModActReducer),
+  __reducerSchema("mod_approve", ModApproveReducer),
+  __reducerSchema("mod_propose", ModProposeReducer),
+  __reducerSchema("mod_withdraw", ModWithdrawReducer),
   __reducerSchema("play_as_guest", PlayAsGuestReducer),
   __reducerSchema("play_as_guest_referred", PlayAsGuestReferredReducer),
   __reducerSchema("raise_base", RaiseBaseReducer),
@@ -761,9 +880,11 @@ const reducersSchema = __reducers(
   __reducerSchema("register_service", RegisterServiceReducer),
   __reducerSchema("reject_clan_invite", RejectClanInviteReducer),
   __reducerSchema("rename_body", RenameBodyReducer),
+  __reducerSchema("report_player", ReportPlayerReducer),
   __reducerSchema("reset_player_tech", ResetPlayerTechReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
+  __reducerSchema("revoke_moderator", RevokeModeratorReducer),
   __reducerSchema("run_command", RunCommandReducer),
   __reducerSchema("save_command_preset", SaveCommandPresetReducer),
   __reducerSchema("schedule_command_preset", ScheduleCommandPresetReducer),
@@ -835,6 +956,16 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "identity_link": Omit<typeof tablesSchema.schemaType.tables["identityLink"], "accessorName"> & { readonly accessorName: "identity_link" };
     /** @deprecated Use `logPreference` instead. This alias will be removed in the next major version. */
     readonly "log_preference": Omit<typeof tablesSchema.schemaType.tables["logPreference"], "accessorName"> & { readonly accessorName: "log_preference" };
+    /** @deprecated Use `modAction` instead. This alias will be removed in the next major version. */
+    readonly "mod_action": Omit<typeof tablesSchema.schemaType.tables["modAction"], "accessorName"> & { readonly accessorName: "mod_action" };
+    /** @deprecated Use `modProposal` instead. This alias will be removed in the next major version. */
+    readonly "mod_proposal": Omit<typeof tablesSchema.schemaType.tables["modProposal"], "accessorName"> & { readonly accessorName: "mod_proposal" };
+    /** @deprecated Use `modReport` instead. This alias will be removed in the next major version. */
+    readonly "mod_report": Omit<typeof tablesSchema.schemaType.tables["modReport"], "accessorName"> & { readonly accessorName: "mod_report" };
+    /** @deprecated Use `modReportInbox` instead. This alias will be removed in the next major version. */
+    readonly "mod_report_inbox": Omit<typeof tablesSchema.schemaType.tables["modReportInbox"], "accessorName"> & { readonly accessorName: "mod_report_inbox" };
+    /** @deprecated Use `modWarning` instead. This alias will be removed in the next major version. */
+    readonly "mod_warning": Omit<typeof tablesSchema.schemaType.tables["modWarning"], "accessorName"> & { readonly accessorName: "mod_warning" };
     /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
     readonly "player_action_meter": Omit<typeof tablesSchema.schemaType.tables["playerActionMeter"], "accessorName"> & { readonly accessorName: "player_action_meter" };
     /** @deprecated Use `playerBoost` instead. This alias will be removed in the next major version. */
@@ -887,6 +1018,11 @@ const tableAccessorAliases = {
   "game_log2": "gameLog2",
   "identity_link": "identityLink",
   "log_preference": "logPreference",
+  "mod_action": "modAction",
+  "mod_proposal": "modProposal",
+  "mod_report": "modReport",
+  "mod_report_inbox": "modReportInbox",
+  "mod_warning": "modWarning",
   "player_action_meter": "playerActionMeter",
   "player_boost": "playerBoost",
   "player_private": "playerPrivate",
@@ -945,6 +1081,16 @@ export type DbView = __DbViewBase & {
   readonly "identity_link": __DbViewBase["identityLink"];
   /** @deprecated Use `logPreference` instead. This alias will be removed in the next major version. */
   readonly "log_preference": __DbViewBase["logPreference"];
+  /** @deprecated Use `modAction` instead. This alias will be removed in the next major version. */
+  readonly "mod_action": __DbViewBase["modAction"];
+  /** @deprecated Use `modProposal` instead. This alias will be removed in the next major version. */
+  readonly "mod_proposal": __DbViewBase["modProposal"];
+  /** @deprecated Use `modReport` instead. This alias will be removed in the next major version. */
+  readonly "mod_report": __DbViewBase["modReport"];
+  /** @deprecated Use `modReportInbox` instead. This alias will be removed in the next major version. */
+  readonly "mod_report_inbox": __DbViewBase["modReportInbox"];
+  /** @deprecated Use `modWarning` instead. This alias will be removed in the next major version. */
+  readonly "mod_warning": __DbViewBase["modWarning"];
   /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
   readonly "player_action_meter": __DbViewBase["playerActionMeter"];
   /** @deprecated Use `playerBoost` instead. This alias will be removed in the next major version. */
@@ -997,6 +1143,16 @@ export type Tables = __TablesBase & {
   readonly "identity_link": __TablesBase["identityLink"];
   /** @deprecated Use `logPreference` instead. This alias will be removed in the next major version. */
   readonly "log_preference": __TablesBase["logPreference"];
+  /** @deprecated Use `modAction` instead. This alias will be removed in the next major version. */
+  readonly "mod_action": __TablesBase["modAction"];
+  /** @deprecated Use `modProposal` instead. This alias will be removed in the next major version. */
+  readonly "mod_proposal": __TablesBase["modProposal"];
+  /** @deprecated Use `modReport` instead. This alias will be removed in the next major version. */
+  readonly "mod_report": __TablesBase["modReport"];
+  /** @deprecated Use `modReportInbox` instead. This alias will be removed in the next major version. */
+  readonly "mod_report_inbox": __TablesBase["modReportInbox"];
+  /** @deprecated Use `modWarning` instead. This alias will be removed in the next major version. */
+  readonly "mod_warning": __TablesBase["modWarning"];
   /** @deprecated Use `playerActionMeter` instead. This alias will be removed in the next major version. */
   readonly "player_action_meter": __TablesBase["playerActionMeter"];
   /** @deprecated Use `playerBoost` instead. This alias will be removed in the next major version. */

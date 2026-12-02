@@ -407,6 +407,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Un planeta se mejora solo en cuanto tiene sondas de sobra, así que tu imperio sigue creciendo mientras no estás. No se puede poner en un meteorito, que nunca se puede mejorar. Un planeta con Auto se puede completar hasta su próximo nivel en un solo arrastre con <b>C</b> pulsado, y la mejora se aplica al llegar en vez de esperar a que el planeta produzca el resto.</p>
 <p>Auto se desactiva solo en cuanto un planeta alcanza el nivel ${b.maxPlanetLevel}: ya no queda nada que comprar.</p>
 <p>Una automatización se borra cuando un cuerpo es conquistado. El nuevo dueño pone la suya.</p>
+<p>Un moderador puede restablecer todas las automatizaciones de un jugador (véase <a href="/es/wiki/moderation">Moderación</a>).</p>
 <h2>Las ráfagas de acciones están limitadas</h2>
 <p>El servidor limita cuántas acciones puede lanzar una cuenta en poco tiempo. Jugando normal nunca se llega al límite; el tráfico automatizado sí. Al saltar, las acciones se rechazan unos segundos, con una cuenta atrás abajo en el mapa.</p>
 <p>Seleccionar un grupo y actuar sobre él cuenta como una acción, no una por cuerpo, así que un recuadro sobre cien planetas cuesta lo mismo que un solo clic. Las automatizaciones no cuestan nada.</p>
@@ -628,6 +629,43 @@ inicio desde el menú Compartir.</p>
 <h2>Notificaciones push</h2>
 <p>Debajo de las suscripciones hay un interruptor de <b>notificaciones push</b>, en los navegadores que las admiten. Con él activo, el primer suceso de un grupo llega como notificación en ese dispositivo, y cada repetición fusionada actualiza esa notificación en silencio, sin sonido ni vibración, en lugar de enviar otra. Es por dispositivo, así que activarlo en el móvil deja el ordenador como estaba, y un tipo silenciado no manda nada. Puede haber hasta <b>${b.pushDevices}</b> dispositivos registrados a la vez; si lo activas en uno más, el que lleva registrado más tiempo deja de recibir notificaciones.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
+    },
+    {
+      page: "moderation",
+      slug: "moderation",
+      nav: "Moderación",
+      title: "Moderación" + SUFFIX,
+      description:
+        "Los moderadores de Swarm MMO advierten, silencian, vetan y expulsan jugadores. Qué hace cada acción, cuáles exigen dos moderadores y los límites diarios.",
+      heading: "Moderación",
+      body: `
+<p>Los moderadores son jugadores nombrados por el dueño del juego. Muestran una insignia <b>Mod</b> junto a su nombre en el chat y en su tarjeta de jugador. Un moderador no puede actuar sobre sí mismo, sobre otro moderador ni sobre el dueño, y toda acción necesita un motivo por escrito.</p>
+<h2>Dónde actúan los moderadores</h2>
+<p>Haz clic en un jugador en el mapa, en la clasificación o en un nombre del chat para abrir su tarjeta de jugador; las acciones del moderador están ahí. El panel <b>Moderación</b>, que se abre desde el panel <b>Cuenta</b>, lista las propuestas abiertas que esperan a un segundo moderador y el registro de moderación.</p>
+<h2>Acciones</h2>
+<ul>
+<li><b>Advertir:</b> el jugador ve un mensaje la próxima vez que abre el juego y lo descarta.</li>
+<li><b>Borrar un mensaje de chat:</b> elimina un mensaje del chat global.</li>
+<li><b>Restablecer el nombre:</b> el nombre de usuario pasa a ser un nombre generado <b>Guest-...</b> y se borran todos los nombres que el jugador puso a cuerpos.</li>
+<li><b>Silenciar:</b> el jugador no puede escribir en el chat global ni en el del clan.</li>
+<li><b>Vetar:</b> el jugador no puede atacar, mejorar, chatear, cambiar nombres ni empezar de nuevo. Sus automatizaciones y los ajustes guardados del Centro de mando que estén programados siguen funcionando, y aún puede desactivar automatizaciones.</li>
+<li><b>Restablecer automatizaciones:</b> borra todas las automatizaciones de relé y de mejora y quita la programación de todos los ajustes guardados del Centro de mando. Los ajustes guardados se conservan.</li>
+<li><b>Expulsar:</b> cada planeta, sol, base y agujero negro del jugador pasa a ser neutral y conserva sus sondas. Sus enjambres y automatizaciones se borran, abandona su clan (un clan que dirigía se disuelve) y queda vetado de forma permanente. Con la dirección de correo y el dispositivo de invitado no se puede crear una cuenta nueva.</li>
+</ul>
+<h2>Denunciar a un jugador</h2>
+<p>Pulsa <b>Denunciar</b> en la tarjeta de otro jugador, o en uno de sus mensajes del chat global, para avisar a los moderadores. Elige un motivo (trampas o bots, chat abusivo, nombre ofensivo, acoso a otros jugadores u otro) y añade una nota si quieres. Una denuncia hecha desde un mensaje del chat incluye ese mensaje, así que los moderadores pueden leerlo aunque el chat ya haya avanzado.</p>
+<p>Solo los moderadores ven las denuncias; tú ves las tuyas como <b>Has denunciado a este jugador</b> en la tarjeta. Puedes tener una denuncia abierta por jugador y presentar como máximo <b>${b.modReportsPerDay}</b> en 24 horas, contadas desde la primera. Los jugadores vetados no pueden denunciar.</p>
+<p>Las denuncias aparecen en la cola <b>Denuncias</b>, al principio del panel <b>Moderación</b>, agrupadas por jugador y con los más denunciados primero. Una denuncia se cierra cuando un moderador actúa contra ese jugador, cuando un moderador la descarta (el descarte queda en el registro de moderación) o pasados <b>${b.modReportExpiryDays} días</b>.</p>
+<h2>Un moderador o dos</h2>
+<p>Un moderador por sí solo puede advertir, borrar un mensaje, restablecer un nombre, restablecer automatizaciones y silenciar o vetar hasta por <b>${b.modSoloBanHours} horas</b>. También puede levantar un veto o un silencio que un solo moderador impuso.</p>
+<p>Un segundo moderador tiene que aprobar un veto o silencio de más de ${b.modSoloBanHours} horas (el máximo es de <b>${b.modBanDays} días</b>), una expulsión y el levantamiento de un veto o silencio que necesitó a dos moderadores. La acción se ejecuta en cuanto el segundo moderador la aprueba. Una propuesta que nadie aprueba se descarta tras <b>${b.modProposalExpiryHours} horas</b>.</p>
+<h2>Límites diarios</h2>
+<p>En cualquier periodo de 24 horas, un moderador puede actuar solo como máximo <b>${b.modSoloSanctionsPerDay}</b> veces en advertencias, mensajes borrados, restablecimientos de nombre, silencios y vetos, y <b>${b.modSoloResetsPerDay}</b> veces en restablecimientos de automatizaciones. Pasado ese número, cada acción adicional necesita a un segundo moderador.</p>
+<h2>Registro público</h2>
+<p>Cada acción queda anotada en el registro de moderación, que puede leer cualquier jugador. Los vetos también son públicos: la tarjeta de un jugador vetado lo indica. Si el dueño retira el rol a un moderador, se levantan los vetos y silencios que ese moderador impuso solo.</p>
+<h2>Si te vetan</h2>
+<p>Un jugador vetado ve una pantalla con el motivo y la hora en que termina el veto, o con la indicación de que es permanente.</p>`,
+      related: ["controls", "automation", "clans", "notifications"],
     },
     {
       page: "cosmetics",

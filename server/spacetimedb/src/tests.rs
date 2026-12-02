@@ -6774,3 +6774,148 @@
         assert_eq!(row.name, "Kepler Prime");
         assert_eq!(row.body_key, NamedBody::Sun(3).key());
     }
+
+// ── Moderation ───────────────────────────────────────────────────────────────
+
+mod moderation_rules {
+    use crate::balance::*;
+    use crate::moderation::*;
+    use spacetimedb::Identity;
+
+    const H: u64 = 60 * 60 * 1000;
+
+    #[test]
+    fn short_sanctions_are_solo_long_ones_need_a_second_moderator() {
+        let m = ModRole::Moderator;
+        assert_eq!(mod_authorize(m, MOD_BAN, MOD_SOLO_BAN_MAX_HOURS * H, false, 0), ModDecision::Solo);
+        assert_eq!(mod_authorize(m, MOD_BAN, MOD_SOLO_BAN_MAX_HOURS * H + 1, false, 0), ModDecision::NeedsCosign);
+        assert_eq!(mod_authorize(m, MOD_MUTE, H, false, 0), ModDecision::Solo);
+        assert_eq!(mod_authorize(m, MOD_MUTE, 48 * H, false, 0), ModDecision::NeedsCosign);
+        assert_eq!(mod_authorize(m, MOD_REMOVE, 0, false, 0), ModDecision::NeedsCosign);
+        assert_eq!(mod_authorize(m, MOD_RESET_AUTOMATIONS, 0, false, 0), ModDecision::Solo);
+        assert_eq!(mod_authorize(m, MOD_WARN, 0, false, 0), ModDecision::Solo);
+    }
+
+    #[test]
+    fn durations_are_bounded() {
+        let m = ModRole::Moderator;
+        assert!(matches!(mod_authorize(m, MOD_BAN, 0, false, 0), ModDecision::Denied(_)));
+        assert!(matches!(
+            mod_authorize(m, MOD_BAN, MOD_BAN_MAX_DAYS * 24 * H + 1, false, 0),
+            ModDecision::Denied(_)
+        ));
+        assert!(matches!(
+            mod_authorize(ModRole::Owner, MOD_BAN, MOD_BAN_MAX_DAYS * 24 * H + 1, false, 0),
+            ModDecision::Denied(_)
+        ));
+    }
+
+    #[test]
+    fn the_owner_acts_alone_and_only_the_owner_appoints() {
+        assert_eq!(mod_authorize(ModRole::Owner, MOD_REMOVE, 0, false, 0), ModDecision::Solo);
+        assert_eq!(mod_authorize(ModRole::Owner, MOD_LIFT_BAN, 0, true, 0), ModDecision::Solo);
+        assert!(matches!(mod_authorize(ModRole::Moderator, MOD_GRANT, 0, false, 0), ModDecision::Denied(_)));
+        assert!(matches!(mod_authorize(ModRole::Moderator, 200, 0, false, 0), ModDecision::Denied(_)));
+    }
+
+    #[test]
+    fn lifting_a_binding_sanction_needs_a_second_moderator() {
+        let m = ModRole::Moderator;
+        assert_eq!(mod_authorize(m, MOD_LIFT_BAN, 0, false, 0), ModDecision::Solo);
+        assert_eq!(mod_authorize(m, MOD_LIFT_BAN, 0, true, 0), ModDecision::NeedsCosign);
+        assert_eq!(mod_authorize(m, MOD_UNMUTE, 0, true, 0), ModDecision::NeedsCosign);
+    }
+
+    #[test]
+    fn the_daily_cap_turns_solo_actions_into_proposals() {
+        let m = ModRole::Moderator;
+        let cap = MOD_SOLO_SANCTIONS_PER_DAY;
+        assert_eq!(mod_authorize(m, MOD_BAN, H, false, cap - 1), ModDecision::Solo);
+        assert_eq!(mod_authorize(m, MOD_BAN, H, false, cap), ModDecision::NeedsCosign);
+        let resets = MOD_SOLO_RESETS_PER_DAY;
+        assert_eq!(mod_authorize(m, MOD_RESET_AUTOMATIONS, 0, false, resets), ModDecision::NeedsCosign);
+        // Lifting is never capped.
+        assert_eq!(mod_authorize(m, MOD_LIFT_BAN, 0, false, 10_000), ModDecision::Solo);
+        assert_eq!(mod_cap(MOD_LIFT_BAN), None);
+    }
+
+    #[test]
+    fn moderators_cannot_target_themselves_each_other_or_the_owner() {
+        let a = Identity::from_byte_array([1; 32]);
+        let b = Identity::from_byte_array([2; 32]);
+        let m = ModRole::Moderator;
+        assert!(mod_can_target(m, a, a, true, false).is_err());
+        assert!(mod_can_target(m, a, b, true, false).is_err());
+        assert!(mod_can_target(m, a, b, false, true).is_err());
+        assert!(mod_can_target(m, a, b, false, false).is_ok());
+        assert!(mod_can_target(ModRole::Owner, a, b, true, false).is_ok());
+        assert!(mod_can_target(ModRole::Owner, a, a, false, true).is_err());
+    }
+
+    #[test]
+    fn a_proposal_needs_a_different_moderator() {
+        let a = Identity::from_byte_array([1; 32]);
+        let b = Identity::from_byte_array([2; 32]);
+        assert!(!mod_can_approve(a, a));
+        assert!(mod_can_approve(a, b));
+    }
+
+    #[test]
+    fn sanctions_and_proposals_expire_by_the_clock() {
+        assert!(sanction_active(1000, false, 999));
+        assert!(!sanction_active(1000, false, 1000));
+        assert!(sanction_active(0, true, 5_000_000));
+        let life = MOD_PROPOSAL_EXPIRY_HOURS * H;
+        assert!(!proposal_expired(10, 10 + life - 1));
+        assert!(proposal_expired(10, 10 + life));
+    }
+
+    #[test]
+    fn reasons_are_required_and_bounded() {
+        assert!(clean_mod_reason("   ").is_err());
+        assert_eq!(clean_mod_reason("  spam  ").unwrap(), "spam");
+        assert!(clean_mod_reason(&"x".repeat(MOD_REASON_MAX_LENGTH + 1)).is_err());
+    }
+}
+
+mod report_rules {
+    use crate::balance::*;
+    use crate::moderation::*;
+    use spacetimedb::Identity;
+
+    const DAY: u64 = 24 * 60 * 60 * 1000;
+
+    #[test]
+    fn reports_are_refused_for_self_duplicates_unknown_categories_and_past_the_cap() {
+        let a = Identity::from_byte_array([1; 32]);
+        let b = Identity::from_byte_array([2; 32]);
+        assert!(report_refusal(a, b, REPORT_CHAT, false, 0).is_none());
+        assert!(report_refusal(a, a, REPORT_CHAT, false, 0).is_some());
+        assert!(report_refusal(a, b, REPORT_OTHER + 1, false, 0).is_some());
+        assert!(report_refusal(a, b, REPORT_CHAT, true, 0).is_some());
+        assert!(report_refusal(a, b, REPORT_CHAT, false, MOD_REPORTS_PER_DAY - 1).is_none());
+        assert!(report_refusal(a, b, REPORT_CHAT, false, MOD_REPORTS_PER_DAY).is_some());
+    }
+
+    #[test]
+    fn the_report_window_resets_after_a_day() {
+        assert_eq!(report_quota_step(0, 0, 5 * DAY), (5 * DAY, 1));
+        assert_eq!(report_quota_step(5 * DAY, 3, 5 * DAY + 10), (5 * DAY, 4));
+        assert_eq!(report_quota_used(5 * DAY, 3, 5 * DAY + 10), 3);
+        assert_eq!(report_quota_used(5 * DAY, 3, 6 * DAY), 0);
+        assert_eq!(report_quota_step(5 * DAY, 3, 6 * DAY), (6 * DAY, 1));
+    }
+
+    #[test]
+    fn reports_expire() {
+        let life = MOD_REPORT_EXPIRY_DAYS * DAY;
+        assert!(!report_expired(100, 100 + life - 1));
+        assert!(report_expired(100, 100 + life));
+    }
+
+    #[test]
+    fn dismissing_reports_is_solo_and_uncapped() {
+        assert_eq!(mod_authorize(ModRole::Moderator, MOD_DISMISS_REPORTS, 0, false, 10_000), ModDecision::Solo);
+        assert_eq!(mod_cap(MOD_DISMISS_REPORTS), None);
+    }
+}

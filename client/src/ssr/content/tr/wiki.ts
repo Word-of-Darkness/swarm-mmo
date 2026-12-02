@@ -408,6 +408,7 @@ ${b.prestigeIncome.map((row) => `<tr><td>${row.level}</td><td>${row.perSun}</td>
 <p>Bir gezegen yeterli sondası olur olmaz kendini yükseltir, böylece sen yokken de imparatorluğun büyümeye devam eder. Hiçbir zaman yükseltilemeyen bir göktaşında ayarlanamaz. Oto açık bir gezegen, <b>C</b> tuşu basılı tek bir sürüklemeyle bir sonraki seviyesine tamamlanabilir; yükseltme, gezegenin kalanını üretmesini beklemek yerine varışta gerçekleşir.</p>
 <p>Bir gezegen ${b.maxPlanetLevel}. seviyeye ulaştığında Oto kendini kapatır: satın alınacak bir şey kalmaz.</p>
 <p>Bir cisim ele geçirildiğinde üzerindeki otomasyon temizlenir. Yeni sahip kendi otomasyonunu kurar.</p>
+<p>Bir moderatör bir oyuncunun tüm otomasyonlarını sıfırlayabilir (bkz. <a href="/tr/wiki/moderation">Moderasyon</a>).</p>
 <h2>Eylem patlamaları kısıtlanır</h2>
 <p>Sunucu, bir hesabın kısa aralıkla kaç eylem gönderebileceğini sınırlar. Normal oynayış sınıra hiç ulaşmaz, betikle üretilen trafik ulaşır. Sınırı aşarsan eylemler birkaç saniye reddedilir ve haritanın altında bir geri sayım belirir.</p>
 <p>Bir grubu seçip üzerinde işlem yapmak tek bir eylem sayılır, cisim başına bir değil; yüz gezegeni kapsayan bir kutu seçimi tek tıklama kadar tutar. Otomasyonlar hiçbir şeye mal olmaz.</p>
@@ -627,6 +628,43 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
 <h2>Anlık bildirimler</h2>
 <p>Aboneliklerin altında, destekleyen tarayıcılarda bir <b>anlık bildirim</b> anahtarı var. Açıkken bir grubun ilk olayı o cihaza bildirim olarak gelir; birleştirilen her tekrar yeni bir bildirim göndermek yerine o bildirimi sessizce, sesiz ve titreşimsiz günceller. Cihaz başınadır, yani telefonunda açmak masaüstünü olduğu gibi bırakır; susturulmuş bir tür hiçbir şey göndermez. Aynı anda en çok <b>${b.pushDevices}</b> cihaz kayıtlı olabilir; bunun üstüne bir tane daha açarsan en uzun süredir kayıtlı olan bildirim almayı bırakır.</p>`,
       related: ["controls", "attacking", "black-holes", "clans"],
+    },
+    {
+      page: "moderation",
+      slug: "moderation",
+      nav: "Moderasyon",
+      title: "Moderasyon" + SUFFIX,
+      description:
+        "Swarm MMO moderatörleri oyuncuları uyarır, susturur, yasaklar ve kaldırır. Her eylemin ne yaptığı, ikinci moderatör gereken durumlar ve günlük sınırlar.",
+      heading: "Moderasyon",
+      body: `
+<p>Moderatörler, oyunun sahibinin atadığı oyunculardır. Sohbette ve oyuncu kartında adlarının yanında bir <b>Mod</b> rozeti görünür. Bir moderatör kendi üzerinde, başka bir moderatör üzerinde ya da sahip üzerinde işlem yapamaz ve her işlem yazılı bir gerekçe ister.</p>
+<h2>Moderatörler nerede işlem yapar</h2>
+<p>Oyuncu kartını açmak için haritada, sıralamada ya da sohbette bir oyuncunun adına tıkla; moderatörün eylemleri kartın üzerindedir. <b>Hesap</b> panelinden açılan <b>Moderasyon</b> paneli, ikinci bir moderatörü bekleyen açık önerileri ve moderasyon kaydını listeler.</p>
+<h2>Eylemler</h2>
+<ul>
+<li><b>Uyar:</b> Oyuncu oyunu bir sonraki açışında bir ileti görür ve onu kapatır.</li>
+<li><b>Sohbet iletisini sil:</b> Genel sohbetten bir iletiyi kaldırır.</li>
+<li><b>Adı sıfırla:</b> Kullanıcı adı üretilmiş bir <b>Guest-...</b> adına dönüşür ve oyuncunun cisimlere verdiği tüm adlar silinir.</li>
+<li><b>Sustur:</b> Oyuncu genel sohbete ve klan sohbetine yazamaz.</li>
+<li><b>Yasakla:</b> Oyuncu saldıramaz, yükseltemez, sohbet edemez, ad değiştiremez ve baştan başlayamaz. Otomasyonları ve zamanlanmış Komuta Merkezi hazır ayarları çalışmaya devam eder; otomasyonları kapatabilir.</li>
+<li><b>Otomasyonları sıfırla:</b> Tüm aktarıcı ve yükseltme otomasyonlarını siler ve zamanlanmış tüm Komuta Merkezi hazır ayarlarının zamanlamasını kaldırır. Kayıtlı hazır ayarlar kalır.</li>
+<li><b>Kaldır:</b> Oyuncunun elindeki her gezegen, güneş, üs ve kara delik tarafsız olur ve sondalarını korur. Sürüleri ve otomasyonları silinir, klanından ayrılır (liderlik ettiği klan dağıtılır) ve süresiz yasaklanır. E-posta adresi ve misafir cihaz yeni bir hesap açmak için kullanılamaz.</li>
+</ul>
+<h2>Bir oyuncuyu bildirme</h2>
+<p>Moderatörlere bildirmek için başka bir oyuncunun kartındaki ya da genel sohbetteki iletilerinden birindeki <b>Bildir</b> düğmesine tıkla. Bir neden seç (hile ya da bot kullanımı, hakaret içeren sohbet, uygunsuz ad, kötü niyetli rahatsızlık veya diğer) ve istersen bir not ekle. Sohbetteki bir iletiden yapılan bildirim o iletiyi de taşır; böylece sohbet kaysa bile moderatörler iletiyi okuyabilir.</p>
+<p>Bildirimleri yalnızca moderatörler görür; kendi bildirimini kartta <b>Bu oyuncuyu bildirdin</b> olarak görürsün. Her oyuncu için tek bir açık bildirimin olabilir ve 24 saat içinde, ilkinden başlayarak en çok <b>${b.modReportsPerDay}</b> bildirim gönderebilirsin. Yasaklı oyuncular bildirim yapamaz.</p>
+<p>Bildirimler, <b>Moderasyon</b> panelinin en üstündeki <b>Bildirimler</b> kuyruğunda oyuncuya göre gruplanmış ve en çok bildirilen önce olacak biçimde listelenir. Bir bildirim, bir moderatör o oyuncuya işlem yaptığında, bir moderatör onu reddettiğinde (ret moderasyon kaydına yazılır) ya da <b>${b.modReportExpiryDays} gün</b> sonra kapanır.</p>
+<h2>Bir moderatör mü iki mi</h2>
+<p>Tek bir moderatör uyarabilir, bir iletiyi silebilir, bir adı sıfırlayabilir, otomasyonları sıfırlayabilir ve en çok <b>${b.modSoloBanHours} saat</b> için susturabilir ya da yasaklayabilir. Tek bir moderatörün tek başına verdiği yasağı ya da susturmayı da kaldırabilir.</p>
+<p>${b.modSoloBanHours} saatten uzun bir yasağı ya da susturmayı (en uzunu <b>${b.modBanDays} gün</b>), bir oyuncunun oyundan kaldırılmasını ve iki moderatör gerektirmiş bir yasağın ya da susturmanın kaldırılmasını ikinci bir moderatör onaylamalıdır. İşlem, ikinci moderatör onaylar onaylamaz çalışır. Kimsenin onaylamadığı bir öneri <b>${b.modProposalExpiryHours} saat</b> sonra düşer.</p>
+<h2>Günlük sınırlar</h2>
+<p>Herhangi bir 24 saatte bir moderatör, uyarılar, silinen iletiler, ad sıfırlamaları, susturmalar ve yasaklar için en fazla <b>${b.modSoloSanctionsPerDay}</b> kez, otomasyon sıfırlamaları için <b>${b.modSoloResetsPerDay}</b> kez tek başına işlem yapabilir. Bunun ötesinde her yeni işlem ikinci bir moderatör ister.</p>
+<h2>Herkese açık kayıt</h2>
+<p>Her işlem, tüm oyuncuların okuyabildiği moderasyon kaydına yazılır. Yasaklar da herkese açıktır: yasaklı bir oyuncunun kartı bunu söyler. Sahip bir moderatörün rolünü alırsa, o moderatörün tek başına verdiği yasaklar ve susturmalar kaldırılır.</p>
+<h2>Yasaklanırsan</h2>
+<p>Yasaklı bir oyuncu, gerekçeyi ve yasağın ne zaman biteceğini ya da süresiz olduğunu gösteren bir ekran görür.</p>`,
+      related: ["controls", "automation", "clans", "notifications"],
     },
     {
       page: "cosmetics",

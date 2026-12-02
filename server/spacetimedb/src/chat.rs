@@ -482,6 +482,7 @@ pub fn send_chat_message(ctx: &ReducerContext, content: String) -> Result<(), St
     if player.eliminated {
         return Err("Eliminated players cannot chat".to_string());
     }
+    require_not_muted(ctx, sender)?;
 
     let content = clean_chat_content(&content)?;
     spend_chat_rate(ctx, sender, &content)?;
@@ -550,6 +551,7 @@ pub fn send_clan_chat_message(ctx: &ReducerContext, content: String) -> Result<(
     if player.eliminated {
         return Err("Eliminated players cannot chat".to_string());
     }
+    require_not_muted(ctx, sender)?;
 
     let membership = ctx.db.clan_member2().player_id().filter(sender).next()
         .ok_or("You are not in a clan")?;
