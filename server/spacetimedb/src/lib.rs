@@ -15,6 +15,7 @@ const MAX_LEVEL: u32 = balance::MAX_LEVEL;
 const SUPERPROBE_COST: u32 = balance::SUPERPROBE_COST;
 /// Super-probe garrison at which an automated sun relaunches at its target.
 const SUN_ATTACK_AUTO_THRESHOLD: u32 = balance::SUN_ATTACK_AUTO_THRESHOLD;
+const SUN_MULTI_SEND_MIN: u32 = balance::SUN_MULTI_SEND_MIN;
 /// Default probe count at which planet attack-automation fires (it then sends
 /// everything). Players may override this per-automation within
 /// `[ATTACK_AUTOMATION_THRESHOLD_MIN, ATTACK_AUTOMATION_THRESHOLD_MAX]`. Mirrors the
@@ -439,10 +440,10 @@ const CPU_REGEN_INTERVAL_MS: u64 = 60_000 / CPU_REGEN_PER_MIN as u64;
 // This is NOT the Command Center's CPU pool and shares no state or code with it. CPU is a
 // priced gameplay mechanic — players rent it, the wiki quotes its numbers, and
 // `action_cpu_cost` is a balance table. This is an abuse guard whose numbers get tuned
-// against live traffic. `apply_action_regen` below is deliberately a near-duplicate of
-// `apply_cpu_regen`'s arithmetic rather than a shared generic helper: folding them together
-// would mean every future tightening of the anti-bot budget silently re-prices a rented
-// feature, and vice versa. Leave the duplication alone.
+// against live traffic. Its arithmetic is `rate_bucket`'s, shared with the chat cooldown
+// and the per-kind buckets in `player_rate_meter`, and deliberately not with
+// `apply_cpu_regen`: folding CPU in would mean every future tightening of the anti-bot
+// budget silently re-prices a rented feature, and vice versa.
 //
 // A batch is one call. `run_command` pays a single token for the Apply no matter how many
 // bodies it touches, and its continuations pay nothing at all (see `allow_action`).
@@ -736,6 +737,95 @@ pub struct PlayerActionMeter {
     pub last_trip_ms: u64,
 }
 
+impl PlayerActionMeter {
+    pub(crate) fn state(&self) -> rate_bucket::MeterState {
+        rate_bucket::MeterState {
+            tokens: self.tokens,
+            tick_ms: self.tick_ms,
+            violations: self.violations,
+            locked_until_ms: self.locked_until_ms,
+            last_trip_ms: self.last_trip_ms,
+        }
+    }
+
+    pub(crate) fn with_state(self, s: rate_bucket::MeterState) -> Self {
+        PlayerActionMeter {
+            tokens: s.tokens,
+            tick_ms: s.tick_ms,
+            violations: s.violations,
+            locked_until_ms: s.locked_until_ms,
+            last_trip_ms: s.last_trip_ms,
+            ..self
+        }
+    }
+}
+
+/// Per-kind rate buckets, one row per account and `RATE_BUCKET_*` kind, for actions that
+/// are cheap to issue and expensive to host (small sends first). Each kind has its own
+/// slow budget and its own lockout ladder (`rate_bucket::bucket_spec`), so running one dry
+/// refuses only that kind of action and the rest of the game keeps working.
+///
+/// Spent by `rate_bucket::allow_bucket` from `#[reducer]` entry points only. The Command
+/// Center and automations reach the world through the `*_as` helpers and are never charged.
+///
+/// `public` and scoped to the owner by `rls.rs`, like `player_action_meter`, so the client
+/// can show why a send did nothing. A missing row means a full bucket.
+///
+/// NOT cleared by elimination, respawn, `restart_player` or `reset_world`, for the same
+/// reason as `PlayerActionMeter`: a botter must not wipe their history by pressing Restart.
+#[table(
+    accessor = player_rate_meter,
+    public,
+    index(accessor = rate_meter_by_owner_bucket, btree(columns = [identity, bucket]))
+)]
+pub struct PlayerRateMeter {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    /// The account's primary identity.
+    pub identity: Identity,
+    /// Which bucket: a `RATE_BUCKET_*` value.
+    pub bucket: u8,
+    pub tokens: u32,
+    pub tick_ms: u64,
+    pub violations: u32,
+    pub locked_until_ms: u64,
+    pub last_trip_ms: u64,
+}
+
+impl PlayerRateMeter {
+    pub(crate) fn new(identity: Identity, bucket: u8, s: rate_bucket::MeterState) -> Self {
+        PlayerRateMeter {
+            id: 0,
+            identity,
+            bucket,
+            tokens: s.tokens,
+            tick_ms: s.tick_ms,
+            violations: s.violations,
+            locked_until_ms: s.locked_until_ms,
+            last_trip_ms: s.last_trip_ms,
+        }
+    }
+
+    pub(crate) fn state(&self) -> rate_bucket::MeterState {
+        rate_bucket::MeterState {
+            tokens: self.tokens,
+            tick_ms: self.tick_ms,
+            violations: self.violations,
+            locked_until_ms: self.locked_until_ms,
+            last_trip_ms: self.last_trip_ms,
+        }
+    }
+
+    pub(crate) fn with_state(self, s: rate_bucket::MeterState) -> Self {
+        PlayerRateMeter::new(self.identity, self.bucket, s).with_id(self.id)
+    }
+
+    fn with_id(self, id: u64) -> Self {
+        PlayerRateMeter { id, ..self }
+    }
+}
+
 /// Canonical name `player_email2`: the original `player_email` carried a retired `token`
 /// column, and dropping a column in place is a schema change SpacetimeDB refuses without
 /// `--delete-data`. The rows were copied over by `migrate_player_email_split`; see
@@ -768,8 +858,15 @@ pub struct PendingVerification {
 pub struct GuestFingerprint {
     #[primary_key]
     pub fingerprint: String,
+    /// Indexed so a guest's rows can be counted and dropped without a table scan.
+    #[index(btree)]
     pub identity: Identity,
 }
+
+/// Fingerprints one guest may hold. A real guest has one and picks up another only when the
+/// browser's changes; without a cap, resuming with a fresh made-up fingerprint on every call
+/// added a permanent row each time.
+const MAX_FINGERPRINTS_PER_GUEST: usize = 4;
 
 /// How many guest accounts one client address has created in its current window. Enforces
 /// GUEST_CREATIONS_PER_IP_PER_DAY in `play_as_guest`; see `creation_quota_step` for the window.
@@ -956,6 +1053,12 @@ mod clan_ops;
 /// Row-level security: which rows of a `public` table each connected identity may read.
 /// See its own doc comment for what is and is not covered and why.
 mod rls;
+/// Moderators: bans, mutes, warnings, name and automation resets, removal.
+mod moderation;
+#[allow(unused_imports)]
+mod rate_bucket;
+#[allow(unused_imports)]
+use moderation::*;
 #[allow(unused_imports)]
 use chat::*;
 #[allow(unused_imports)]
@@ -970,7 +1073,7 @@ use base_modules::{
     fit_radius, jump_check, next_step, BaseFit, BaseLine, GateFacts,
 };
 use launch_spec::{
-    arriving_units, loss_free_payload, payload_floor, payload_to_deliver,
+    arriving_units, loss_free_payload, multi_send_floor, payload_floor, payload_to_deliver,
     planet_relay_firing_threshold, planet_relay_threshold_range, relay_firing_threshold,
     relay_targets_upper_tier, relay_threshold_range, same_tier, unit_cost, LaunchKind,
 };
@@ -1006,6 +1109,42 @@ pub struct AttackAutomation {
     /// migration itself. Declared last with a default, as a non-breaking migration.
     #[default(Timestamp::UNIX_EPOCH)]
     pub last_fired_at: Timestamp,
+}
+
+/// When a cleared relay last fired, kept only while its firing gap is still running.
+///
+/// Clearing a relay deletes its row and the `last_fired_at` with it, so clearing and
+/// re-setting it used to make it fire again at once: two bulk calls re-fired up to 200
+/// relays, with no regard for `AUTOMATION_MIN_FIRE_INTERVAL_MS`. The clear paths park the
+/// timestamp here and the set paths take it back. Keyed by `NamedBody::key`, so a planet
+/// and a sun sharing an id never collide. Private: nothing on the client reads it.
+#[table(accessor = relay_cooldown)]
+pub struct RelayCooldown {
+    #[primary_key]
+    pub body_key: u64,
+    pub last_fired_at: Timestamp,
+}
+
+/// Park a cleared relay's `last_fired_at`, if its firing gap has not run out yet. One that
+/// has is no different from a relay that never fired, so nothing is written for it.
+fn park_relay_cooldown(ctx: &ReducerContext, body: NamedBody, last_fired_at: Timestamp) {
+    if ctx.timestamp >= cooldown_clears_at(last_fired_at) {
+        return;
+    }
+    let body_key = body.key();
+    ctx.db.relay_cooldown().body_key().delete(body_key);
+    ctx.db.relay_cooldown().insert(RelayCooldown { body_key, last_fired_at });
+}
+
+/// The `last_fired_at` a relay being set on `body` starts from: the later of its current
+/// row's (`existing`) and whatever a clear parked, which is removed here.
+fn resume_relay_cooldown(ctx: &ReducerContext, body: NamedBody, existing: Option<Timestamp>) -> Timestamp {
+    let body_key = body.key();
+    let parked = ctx.db.relay_cooldown().body_key().find(body_key).map(|r| r.last_fired_at);
+    if parked.is_some() {
+        ctx.db.relay_cooldown().body_key().delete(body_key);
+    }
+    existing.unwrap_or(Timestamp::UNIX_EPOCH).max(parked.unwrap_or(Timestamp::UNIX_EPOCH))
 }
 
 #[table(accessor = upgrade_automation, public)]
@@ -3308,83 +3447,33 @@ fn cpu_available(cpu: u32, cpu_tick_ms: u64, now_ms: u64, boost_expires_ms: u64)
     apply_cpu_regen(cpu, cpu_tick_ms, now_ms, boost_expires_ms).0
 }
 
+/// The burst-rate gate's numbers, as a `rate_bucket` spec.
+const ACTION_SPEC: rate_bucket::BucketSpec = rate_bucket::BucketSpec {
+    max: ACTION_BUDGET_MAX,
+    regen_ms: ACTION_REGEN_INTERVAL_MS,
+    lockouts_ms: &ACTION_LOCKOUT_MS,
+    decay_ms: ACTION_VIOLATION_DECAY_MS,
+};
+
 /// Burst-rate tokens regained by `now_ms`, and the tick that value is stamped at.
 ///
-/// The same arithmetic as `apply_cpu_regen` immediately above, kept as a separate function
-/// on purpose: see the "Burst-rate meter" comment by `ACTION_BUDGET_MAX` for why these two
-/// must not be folded into one generic helper. Pure: no DB, no Timestamp.
-///
-/// Unlike the CPU pool, `tick_ms == 0` is not a "hand out a full bucket" sentinel — a fresh
+/// Unlike the CPU pool, `tick_ms == 0` is not a "hand out a full bucket" sentinel: a fresh
 /// row is constructed full by `action_meter`, so this only ever sees a real stamp.
 fn apply_action_regen(tokens: u32, tick_ms: u64, now_ms: u64) -> (u32, u64) {
-    if tokens >= ACTION_BUDGET_MAX {
-        return (ACTION_BUDGET_MAX, now_ms);
-    }
-    let elapsed_ms = now_ms.saturating_sub(tick_ms);
-    let gained = (elapsed_ms / ACTION_REGEN_INTERVAL_MS).min(ACTION_BUDGET_MAX as u64) as u32;
-    if gained == 0 {
-        return (tokens, tick_ms);
-    }
-    let pool = tokens.saturating_add(gained);
-    if pool >= ACTION_BUDGET_MAX {
-        return (ACTION_BUDGET_MAX, now_ms);
-    }
-    (pool, tick_ms + gained as u64 * ACTION_REGEN_INTERVAL_MS)
+    rate_bucket::regen(&ACTION_SPEC, tokens, tick_ms, now_ms)
 }
 
 /// How long a lockout lasts for a player who has now tripped the gate `violations` times.
-/// Saturates at the last step rather than growing without bound: a permanent lockout is a
-/// ban, and a ban should be a decision someone makes, not something a loop arrives at.
 fn action_lockout_ms(violations: u32) -> u64 {
-    let step = (violations.max(1) - 1) as usize;
-    ACTION_LOCKOUT_MS[step.min(ACTION_LOCKOUT_MS.len() - 1)]
+    rate_bucket::lockout_ms(&ACTION_SPEC, violations)
 }
 
-/// What the gate should do about one call, and what to persist if anything.
-#[derive(Debug, PartialEq)]
-enum RateDecision {
-    /// Within budget. Store these two on the meter and run the reducer.
-    Allow { tokens: u32, tick_ms: u64 },
-    /// Inside an existing lockout. Refuse and write NOTHING — a script hammering through a
-    /// ten-minute lockout would otherwise rewrite the row on every call.
-    Locked,
-    /// Tokens left, but fewer than this call costs. Refuse and write nothing: the caller is
-    /// told to wait, and no lockout follows, because the bucket is not empty.
-    Short,
-    /// The bucket just ran dry. Refuse, and persist these.
-    Trip { violations: u32, locked_until_ms: u64 },
-}
+use rate_bucket::RateDecision;
 
-/// The whole gate, as one pure function over the meter's columns plus the clock, so
-/// `mod tests` can drive every branch without a `ReducerContext`.
-///
-/// `cost` is the tokens this call spends: 1 for every ordinary reducer, more for a bulk call.
+/// The burst-rate gate for one call costing `cost` tokens: `rate_bucket::decide` over the
+/// action meter's columns.
 fn rate_decision(meter: &PlayerActionMeter, now_ms: u64, cost: u32) -> RateDecision {
-    assert!(
-        (1..=ACTION_BUDGET_MAX).contains(&cost),
-        "a call costing {} tokens could never pass a {}-token bucket", cost, ACTION_BUDGET_MAX,
-    );
-    if now_ms < meter.locked_until_ms {
-        return RateDecision::Locked;
-    }
-    let (tokens, tick_ms) = apply_action_regen(meter.tokens, meter.tick_ms, now_ms);
-    if tokens >= cost {
-        // Spending the last token is still an Allow. The trip happens on the call that
-        // finds the bucket already empty, so a player who uses exactly their budget and
-        // stops is never penalised.
-        return RateDecision::Allow { tokens: tokens - cost, tick_ms };
-    }
-    if tokens > 0 {
-        return RateDecision::Short;
-    }
-    // The ladder resets after a quiet spell. Measured from the last trip, not from the
-    // lockout's end, so the decay window is the same length whatever step it was on.
-    let decayed = now_ms.saturating_sub(meter.last_trip_ms) >= ACTION_VIOLATION_DECAY_MS;
-    let violations = if decayed { 1 } else { meter.violations.saturating_add(1) };
-    RateDecision::Trip {
-        violations,
-        locked_until_ms: now_ms.saturating_add(action_lockout_ms(violations)),
-    }
+    rate_bucket::decide(&ACTION_SPEC, &meter.state(), now_ms, cost)
 }
 
 /// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
@@ -5265,14 +5354,15 @@ fn allow_action(ctx: &ReducerContext, actor: Identity) -> bool {
 fn allow_action_cost(ctx: &ReducerContext, actor: Identity, cost: u32) -> Result<bool, String> {
     let meter = action_meter(ctx, actor);
     let now_ms = timestamp_ms(ctx.timestamp);
-    Ok(match rate_decision(&meter, now_ms, cost) {
-        RateDecision::Allow { tokens, tick_ms } => {
-            put_action_meter(ctx, PlayerActionMeter { tokens, tick_ms, ..meter });
-            true
-        }
+    let decision = rate_decision(&meter, now_ms, cost);
+    if let Some(next) = rate_bucket::next_state(&meter.state(), &decision, now_ms) {
+        put_action_meter(ctx, meter.with_state(next));
+    }
+    Ok(match decision {
+        RateDecision::Allow { .. } => true,
         RateDecision::Locked => false,
         RateDecision::Short => return Err(ACTION_SHORT_ERR.to_string()),
-        RateDecision::Trip { violations, locked_until_ms } => {
+        RateDecision::Trip { violations, .. } => {
             // The only forensic record of a trip, and what the numbers get tuned against.
             log::warn!(
                 "burst-rate gate tripped by {} (violation {}, locked out for {} ms)",
@@ -5280,17 +5370,24 @@ fn allow_action_cost(ctx: &ReducerContext, actor: Identity, cost: u32) -> Result
                 violations,
                 action_lockout_ms(violations),
             );
-            put_action_meter(ctx, PlayerActionMeter {
-                tokens: 0,
-                tick_ms: now_ms,
-                violations,
-                locked_until_ms,
-                last_trip_ms: now_ms,
-                ..meter
-            });
             false
         }
     })
+}
+
+/// `allow_action` for a read that should never cost the player a lockout: takes one token if
+/// there is one and otherwise refuses, without counting a violation. For the Command Center
+/// preview, which walks up to `COMMAND_PREVIEW_SCAN_LIMIT` bodies per call and used to be
+/// free to repeat as fast as the socket allowed.
+pub(crate) fn allow_read_action(ctx: &ReducerContext, actor: Identity) -> bool {
+    let meter = action_meter(ctx, actor);
+    match rate_decision(&meter, timestamp_ms(ctx.timestamp), 1) {
+        RateDecision::Allow { tokens, tick_ms } => {
+            put_action_meter(ctx, PlayerActionMeter { tokens, tick_ms, ..meter });
+            true
+        }
+        RateDecision::Locked | RateDecision::Short | RateDecision::Trip { .. } => false,
+    }
 }
 
 fn random_u32(ctx: &ReducerContext, min: u32, max: u32) -> u32 {
@@ -5625,6 +5722,9 @@ fn record_guest_fingerprint(ctx: &ReducerContext, fingerprint: &str, identity: I
             }
         }
         None => {
+            if ctx.db.guest_fingerprint().identity().filter(identity).count() >= MAX_FINGERPRINTS_PER_GUEST {
+                return;
+            }
             ctx.db.guest_fingerprint().insert(GuestFingerprint {
                 fingerprint: fingerprint.to_string(),
                 identity,
@@ -5636,8 +5736,7 @@ fn record_guest_fingerprint(ctx: &ReducerContext, fingerprint: &str, identity: I
 /// Drop every fingerprint row pointing at `identity`. Called when a guest stops being one:
 /// it verified an address, or it logged into an account and was discarded.
 pub(crate) fn forget_guest_fingerprints(ctx: &ReducerContext, identity: Identity) {
-    let rows: Vec<String> = ctx.db.guest_fingerprint().iter()
-        .filter(|gf| gf.identity == identity)
+    let rows: Vec<String> = ctx.db.guest_fingerprint().identity().filter(identity)
         .map(|gf| gf.fingerprint)
         .collect();
     for fingerprint in rows {
@@ -5842,6 +5941,7 @@ fn attestation_fresh(expires_at: Timestamp, now: Timestamp) -> bool {
 /// NEVER from a shared `*_as` helper, or `run_command` batches and the automation
 /// schedulers would be gated per body.
 fn allow_player_action(ctx: &ReducerContext, actor: Identity) -> Result<bool, String> {
+    require_not_banned(ctx, actor)?;
     require_attested(ctx, actor)?;
     Ok(allow_action(ctx, actor))
 }
@@ -5861,6 +5961,28 @@ macro_rules! player_reducer {
         pub fn $name(ctx: &ReducerContext, $($param: $ty),*) -> Result<(), String> {
             let sender = acting_identity(ctx);
             if !allow_player_action(ctx, sender)? { return Ok(()); }
+            $inner(ctx, sender, $($param),*)
+        }
+    };
+}
+
+/// `player_reducer!` for a manual send: after the standard gate, a send below the
+/// multi-send minimum of `kind` also spends from the small-send bucket
+/// (`rate_bucket::allow_small_send`). `count` names the parameter holding the payload.
+///
+/// The Command Center, the bulk reducers and relay firings reach the same `*_as` helper
+/// directly, so none of them is charged here.
+macro_rules! send_reducer {
+    (
+        kind = $kind:expr, count = $count:ident;
+        $(#[$meta:meta])* pub fn $name:ident($($param:ident : $ty:ty),* $(,)?) => $inner:ident
+    ) => {
+        $(#[$meta])*
+        #[reducer]
+        pub fn $name(ctx: &ReducerContext, $($param: $ty),*) -> Result<(), String> {
+            let sender = acting_identity(ctx);
+            if !allow_player_action(ctx, sender)? { return Ok(()); }
+            if !rate_bucket::allow_small_send(ctx, sender, $kind, $count) { return Ok(()); }
             $inner(ctx, sender, $($param),*)
         }
     };
@@ -5983,18 +6105,7 @@ fn purge_player_rows(ctx: &ReducerContext, identity: Identity) {
     release_player_assets(ctx, identity);
 
     // Clean up clan membership / leadership.
-    if let Some(membership) = ctx.db.clan_member2().player_id().filter(identity).next() {
-        let clan_id = membership.clan_id;
-        match ctx.db.clan2().clan_id().find(clan_id) {
-            Some(clan) if clan.leader == identity => {
-                // Disband the clan this identity led.
-                clan_ops::disband_clan_rows(ctx, clan_id);
-            }
-            _ => {
-                ctx.db.clan_member2().member_id().delete(membership.member_id);
-            }
-        }
-    }
+    leave_clan_rows(ctx, identity);
 
     // Remove any invites addressed to or sent by this identity.
     let invites: Vec<u64> = ctx.db.clan_invite2().iter()
@@ -6111,9 +6222,35 @@ fn purge_player_rows(ctx: &ReducerContext, identity: Identity) {
         ctx.db.player_action_meter().identity().delete(identity);
     }
 
+    // Moderation rows only this player reads or that count against them. Reports they
+    // filed about others stay: those concern someone else and expire on their own.
+    let warnings: Vec<u64> = ctx.db.mod_warning().target().filter(identity)
+        .map(|w| w.warning_id)
+        .collect();
+    for id in warnings {
+        ctx.db.mod_warning().warning_id().delete(id);
+    }
+    ctx.db.report_quota().reporter().delete(identity);
+
     // Finally remove the player row and its owner-only companion.
     ctx.db.player().identity().delete(identity);
     ctx.db.player_private().identity().delete(identity);
+}
+
+/// Take a player out of their clan, disbanding it if they led it.
+fn leave_clan_rows(ctx: &ReducerContext, identity: Identity) {
+    if let Some(membership) = ctx.db.clan_member2().player_id().filter(identity).next() {
+        let clan_id = membership.clan_id;
+        match ctx.db.clan2().clan_id().find(clan_id) {
+            Some(clan) if clan.leader == identity => {
+                // Disband the clan this identity led.
+                clan_ops::disband_clan_rows(ctx, clan_id);
+            }
+            _ => {
+                ctx.db.clan_member2().member_id().delete(membership.member_id);
+            }
+        }
+    }
 }
 
 fn release_player_assets(ctx: &ReducerContext, player_id: Identity) {
@@ -7488,6 +7625,8 @@ fn play_as_guest_inner(
                     record_guest_fingerprint(ctx, fp, sender);
                 }
             }
+            // A banned (or removed, hence eliminated) player stays where they are.
+            require_not_banned(ctx, sender)?;
             // Unreachable: `Respawn` is only returned when the row exists. An `Err` rather
             // than an unwrap, because a panic takes the whole WASM instance down.
             let Some(p) = player else { return Err("Player not found".to_string()) };
@@ -7496,6 +7635,11 @@ fn play_as_guest_inner(
         GuestEntry::RequireAccount => return Err(GUEST_NEEDS_ACCOUNT_ERR.to_string()),
         GuestEntry::DeviceTaken => return Err(GUEST_DEVICE_TAKEN_ERR.to_string()),
         GuestEntry::Create => {}
+    }
+
+    // A device a removed player used gets no new guest.
+    if fp.as_ref().is_some_and(|fp| fingerprint_banned(ctx, fp)) {
+        return Err(ERR_BANNED.to_string());
     }
 
     // Only a brand-new ACCOUNT needs a browser check. Every branch above has returned by
@@ -7585,6 +7729,7 @@ fn play_as_guest_inner(
 #[reducer]
 pub fn restart_player(ctx: &ReducerContext) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    require_not_banned(ctx, sender)?;
     if !allow_action(ctx, sender) {
         return Err("Too many actions in a row. Wait a moment and try again.".to_string());
     }
@@ -7675,6 +7820,8 @@ fn decay_guests(ctx: &ReducerContext) {
                 inactive: guest_inactive(pp.has_interacted, now_ms.saturating_sub(last_ms)),
                 credits: pp.credits,
                 is_referrer: ctx.db.referral2().referrer().filter(p.identity).next().is_some(),
+                moderated: ctx.db.sanction().identity().find(p.identity).is_some()
+                    || ctx.db.mod_report().target().filter(p.identity).next().is_some(),
             });
             (verdict != GuestDecay::Keep).then_some((p.identity, verdict))
         })
@@ -7748,17 +7895,21 @@ pub(crate) struct GuestDecayFacts {
     pub credits: u64,
     /// Is the referrer on any `referral2` row, paid or not.
     pub is_referrer: bool,
+    /// Carries a ban or mute (`sanction`) or is the target of an open report. A removed
+    /// player's row is kept on purpose so the ban stays attached and the name reserved
+    /// (`moderation::remove_player`), and a report needs its target to still exist.
+    pub moderated: bool,
 }
 
 /// Pure core of `process_guest_decay`. A quiet guest is deleted unless it holds something a
-/// returning player would miss: credits, or invites that may still pay out. Those are only
-/// released, as every decayed guest was before, and once released there is nothing more to
-/// do with them.
+/// returning player would miss, credits or invites that may still pay out, or is under
+/// moderation. Those are only released, as every decayed guest was before, and once
+/// released there is nothing more to do with them.
 pub(crate) fn guest_decay_verdict(f: GuestDecayFacts) -> GuestDecay {
     if f.verified || f.owns_unlock || !f.inactive {
         return GuestDecay::Keep;
     }
-    if f.credits > 0 || f.is_referrer {
+    if f.credits > 0 || f.is_referrer || f.moderated {
         return if f.eliminated { GuestDecay::Keep } else { GuestDecay::Release };
     }
     GuestDecay::Purge
@@ -8091,7 +8242,8 @@ fn do_launch_swarm(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetPlanet, count = probe_count;
     pub fn launch_swarm(source_planet_id: u64, target_planet_id: u64, probe_count: u64) => launch_swarm_as
 );
 
@@ -8128,7 +8280,8 @@ fn launch_swarm_as(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetSun, count = probe_count;
     /// Launch an ordinary probe swarm from a planet at a sun. The probes travel as
     /// probes; on arrival they convert at SUPERPROBE_COST:1 into super-probes and
     /// fight the sun's garrison (see `process_swarm_arrival`).
@@ -8184,7 +8337,8 @@ fn launch_swarm_at_sun_as(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetPlanet, count = probe_count;
     /// Send probes at a comet. A comet's garrison is in probes, so nothing converts on
     /// arrival: this is an ordinary planet fight against a body on its own table.
     pub fn launch_swarm_at_meteorite(source_planet_id: u64, target_meteorite_id: u64, probe_count: u64) => launch_swarm_at_meteorite_as
@@ -8333,7 +8487,8 @@ fn discard_base(ctx: &ReducerContext, base: Base) {
     }
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetSun, count = probe_count;
     /// Send probes at a base: to supply one of your own, dormant or not, or to attack
     /// anyone else's.
     /// The payload converts at SUPERPROBE_COST on arrival, as it does at a sun.
@@ -8667,7 +8822,8 @@ fn launch_from_shipyard(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::BaseSun, count = probe_count;
     /// Launch super-probes from a Shipyard base at a sun, the way a sun does. With
     /// `via_gate_id` nonzero the swarm jumps through that Warp Gate first; 0 flies direct.
     pub fn launch_base_swarm(source_base_id: u64, target_sun_id: u64, probe_count: u64, via_gate_id: u64) => launch_base_swarm_as
@@ -8684,7 +8840,8 @@ fn launch_base_swarm_as(
     launch_from_shipyard(ctx, sender, source_base_id, ShipyardTarget::Sun(target_sun_id), probe_count, via_gate_id)
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::BaseBlackHole, count = probe_count;
     /// Launch super-probes from a Shipyard base at a galaxy's black hole. They convert
     /// MEGAPROBE_COST:1 on arrival, as from a sun. `via_gate_id` as for `launch_base_swarm`.
     pub fn launch_base_swarm_at_black_hole(source_base_id: u64, target_galaxy_id: u64, probe_count: u64, via_gate_id: u64) => launch_base_swarm_at_black_hole_as
@@ -9697,7 +9854,8 @@ pub fn process_sun_production_v2(ctx: &ReducerContext, _job: SunProductionSchedu
     }
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::SunSun, count = probe_count;
     pub fn launch_sun_swarm(source_sun_id: u64, target_sun_id: u64, probe_count: u64) => launch_sun_swarm_as
 );
 
@@ -9802,7 +9960,8 @@ fn launch_sun_swarm_as(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::SunBlackHole, count = probe_count;
     /// Launch a super-probe swarm from a sun at a galaxy's black hole. On arrival the
     /// super-probes convert MEGAPROBE_COST:1 into megaprobes and fight the black hole's
     /// garrison (see `process_sun_swarm_black_hole_arrival`). Cross-galaxy is allowed; the
@@ -9941,7 +10100,13 @@ fn set_sun_black_hole_attack_automation_as(
     // repointing or retuning a relay must not reset it back to "never fired" and reopen the
     // burst this gap exists to close.
     let existing = ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id);
-    let last_fired_at = existing.as_ref().map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    // Re-saving the same relay changes nothing; see `planet_relay_unchanged`.
+    if existing.as_ref().is_some_and(|a| {
+        a.owner_id == sender && a.target_sun_id == target_galaxy_id && a.target_black_hole == true && a.threshold == threshold
+    }) {
+        return Ok(());
+    }
+    let last_fired_at = resume_relay_cooldown(ctx, NamedBody::Sun(source_sun_id), existing.as_ref().map(|a| a.last_fired_at));
     if existing.is_some() {
         ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
             source_sun_id,
@@ -10112,7 +10277,13 @@ fn set_sun_attack_automation_as(
     }
     // `last_fired_at` carries over; see the black-hole setter's twin of this upsert for why.
     let existing = ctx.db.sun_attack_automation().source_sun_id().find(source_sun_id);
-    let last_fired_at = existing.as_ref().map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    // Re-saving the same relay changes nothing; see `planet_relay_unchanged`.
+    if existing.as_ref().is_some_and(|a| {
+        a.owner_id == sender && a.target_sun_id == target_sun_id && a.target_black_hole == false && a.threshold == threshold
+    }) {
+        return Ok(());
+    }
+    let last_fired_at = resume_relay_cooldown(ctx, NamedBody::Sun(source_sun_id), existing.as_ref().map(|a| a.last_fired_at));
     if existing.is_some() {
         ctx.db.sun_attack_automation().source_sun_id().update(SunAttackAutomation {
             source_sun_id,
@@ -10155,6 +10326,7 @@ fn clear_sun_attack_automation_as(
         return Err("Not your automation".to_string());
     }
     ctx.db.sun_attack_automation().source_sun_id().delete(source_sun_id);
+    park_relay_cooldown(ctx, NamedBody::Sun(source_sun_id), auto.last_fired_at);
     reschedule_sun_automation(ctx, source_sun_id);
     Ok(())
 }
@@ -10336,6 +10508,25 @@ player_reducer!(
     pub fn set_attack_automation(source_planet_id: u64, target_planet_id: u64, threshold: u32) => set_attack_automation_as
 );
 
+/// Whether `source_planet_id` already relays exactly as asked: same owner, same
+/// `(planet, sun, base)` target and threshold. A setter returns early on it, because
+/// re-saving a relay rewrote its row and its schedule even when nothing changed, which
+/// made repeating a bulk set a cheap way to load the server with writes.
+fn planet_relay_unchanged(
+    ctx: &ReducerContext,
+    sender: Identity,
+    source_planet_id: u64,
+    targets: (u64, u64, u64),
+    threshold: u32,
+) -> bool {
+    ctx.db.attack_automation().source_planet_id().find(source_planet_id).is_some_and(|a| {
+        a.owner_id == sender
+            && (a.target_planet_id, a.target_sun_id, a.target_base_id) == targets
+            && a.threshold == threshold
+    })
+}
+
+
 // Deliberately NOT gated by `allow_action`: the Command Center's slices, its scheduled
 // continuations and the bulk reducers all reach the world through here, so a gate at this
 // level would cap a whole batch at `ACTION_BUDGET_MAX` bodies. The gate belongs in the
@@ -10381,8 +10572,14 @@ fn set_attack_automation_as(
     // whatever automation this planet already had: the cooldown is about how often THIS
     // SOURCE may fire, not about a specific target or threshold, so repointing or retuning
     // it must not reopen the burst the gap exists to close.
-    let last_fired_at = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
-        .map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    if planet_relay_unchanged(ctx, sender, source_planet_id, (target_planet_id, 0, 0), threshold) {
+        return Ok(());
+    }
+    let last_fired_at = resume_relay_cooldown(
+        ctx,
+        NamedBody::Planet(source_planet_id),
+        ctx.db.attack_automation().source_planet_id().find(source_planet_id).map(|a| a.last_fired_at),
+    );
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
         target_base_id: 0,
@@ -10438,8 +10635,14 @@ fn set_planet_base_attack_automation_as(
         return Err(format!("Threshold must be between {} and {}", floor, ceiling));
     }
     // `last_fired_at` carries over; see `set_attack_automation_as`'s twin of this upsert.
-    let last_fired_at = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
-        .map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    if planet_relay_unchanged(ctx, sender, source_planet_id, (0, 0, target_base_id), threshold) {
+        return Ok(());
+    }
+    let last_fired_at = resume_relay_cooldown(
+        ctx,
+        NamedBody::Planet(source_planet_id),
+        ctx.db.attack_automation().source_planet_id().find(source_planet_id).map(|a| a.last_fired_at),
+    );
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
         source_planet_id,
@@ -10497,8 +10700,14 @@ fn set_planet_sun_attack_automation_as(
     }
     // Upsert (sun target → target_planet_id = 0). `last_fired_at` carries over; see
     // `set_attack_automation_as`'s twin of this upsert.
-    let last_fired_at = ctx.db.attack_automation().source_planet_id().find(source_planet_id)
-        .map_or(Timestamp::UNIX_EPOCH, |a| a.last_fired_at);
+    if planet_relay_unchanged(ctx, sender, source_planet_id, (0, target_sun_id, 0), threshold) {
+        return Ok(());
+    }
+    let last_fired_at = resume_relay_cooldown(
+        ctx,
+        NamedBody::Planet(source_planet_id),
+        ctx.db.attack_automation().source_planet_id().find(source_planet_id).map(|a| a.last_fired_at),
+    );
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
     ctx.db.attack_automation().insert(AttackAutomation {
         target_base_id: 0,
@@ -10532,6 +10741,7 @@ fn clear_attack_automation_as(
         return Err("Not your automation".to_string());
     }
     ctx.db.attack_automation().source_planet_id().delete(source_planet_id);
+    park_relay_cooldown(ctx, NamedBody::Planet(source_planet_id), auto.last_fired_at);
     // Reschedule: may still have upgrade automation, or clear stale schedule
     reschedule_planet_automation(ctx, source_planet_id);
     Ok(())
@@ -10557,7 +10767,13 @@ fn set_upgrade_automation_as(
     )?;
     // Nothing for the automation to do: `do_upgrade_planet` refuses a meteorite, and it
     // produces nothing, so the row would sit there until the body expired under it.
-    if ctx.db.upgrade_automation().planet_id().find(planet_id).is_none() {
+    let existing = ctx.db.upgrade_automation().planet_id().find(planet_id);
+    // Already on: nothing to write. Re-saving it used to reschedule the planet anyway, which
+    // made a repeated bulk set a cheap way to load the server with writes.
+    if existing.as_ref().is_some_and(|a| a.owner_id == sender) {
+        return Ok(());
+    }
+    if existing.is_none() {
         ctx.db.upgrade_automation().insert(UpgradeAutomation {
             planet_id,
             owner_id: sender,
@@ -10938,6 +11154,7 @@ pub fn set_locale(ctx: &ReducerContext, locale: String) -> Result<(), String> {
 #[reducer]
 pub fn set_username(ctx: &ReducerContext, username: String) -> Result<(), String> {
     let sender = acting_identity(ctx);
+    require_not_banned(ctx, sender)?;
     if !allow_action(ctx, sender) { return Ok(()); }
     let player = ctx.db.player().identity().find(sender)
         .ok_or("Player not found")?;
