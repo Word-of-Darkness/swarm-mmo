@@ -84,7 +84,8 @@ test.describe("A new player on a phone", () => {
     );
   });
 
-  test("a drop just off the target still opens the dial, not the base prompt", async ({ page }) => {
+  test("a drop just off the target still opens the dial, not the base prompt", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", "WebKit refuses `new Touch(...)`; see the note in mobile-layout.spec.ts.");
     await enterGame(page, { freshIdentity: true, freshPlayer: true });
     const me = await identityOf(page);
     const homeRows = await querySql(`SELECT planet_id FROM planet WHERE owner_key = x'${me}'`);
