@@ -5835,6 +5835,65 @@
     }
 
     #[test]
+    fn a_quota_row_is_collectable_exactly_when_its_window_has_passed() {
+        let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
+        let window = 24 * 60 * 60 * 1000;
+        assert!(!creation_quota_window_passed(t(0), t(window - 1), window));
+        assert!(creation_quota_window_passed(t(0), t(window), window));
+        // The sweep and the step agree: a row the sweep would delete is one the next
+        // creation would have started over anyway.
+        assert_eq!(creation_quota_step(Some((t(0), 3)), t(window), 3, window), creation_quota_step(None, t(window), 3, window));
+    }
+
+    // ─── guest decay ──────────────────────────────────────────────────────
+
+    fn quiet_guest() -> GuestDecayFacts {
+        GuestDecayFacts {
+            verified: false,
+            eliminated: false,
+            owns_unlock: false,
+            inactive: true,
+            credits: 0,
+            is_referrer: false,
+        }
+    }
+
+    #[test]
+    fn a_quiet_guest_with_nothing_to_keep_is_purged() {
+        assert_eq!(guest_decay_verdict(quiet_guest()), GuestDecay::Purge);
+        // Already eliminated, by decay before purging existed or by combat: same answer,
+        // which is how the backlog clears.
+        assert_eq!(guest_decay_verdict(GuestDecayFacts { eliminated: true, ..quiet_guest() }), GuestDecay::Purge);
+    }
+
+    #[test]
+    fn verified_paying_or_active_accounts_are_never_touched() {
+        assert_eq!(guest_decay_verdict(GuestDecayFacts { verified: true, ..quiet_guest() }), GuestDecay::Keep);
+        assert_eq!(guest_decay_verdict(GuestDecayFacts { owns_unlock: true, ..quiet_guest() }), GuestDecay::Keep);
+        assert_eq!(guest_decay_verdict(GuestDecayFacts { inactive: false, ..quiet_guest() }), GuestDecay::Keep);
+    }
+
+    #[test]
+    fn credits_or_invites_keep_the_account_but_not_its_world() {
+        for facts in [
+            GuestDecayFacts { credits: 1, ..quiet_guest() },
+            GuestDecayFacts { is_referrer: true, ..quiet_guest() },
+        ] {
+            assert_eq!(guest_decay_verdict(facts), GuestDecay::Release);
+            // Once released there is nothing left to do, so the hourly run skips it.
+            assert_eq!(guest_decay_verdict(GuestDecayFacts { eliminated: true, ..facts }), GuestDecay::Keep);
+        }
+    }
+
+    #[test]
+    fn guest_inactivity_depends_on_whether_it_ever_played() {
+        assert!(!guest_inactive(false, GUEST_DECAY_NEVER_ACTIVE_MS - 1));
+        assert!(guest_inactive(false, GUEST_DECAY_NEVER_ACTIVE_MS));
+        assert!(!guest_inactive(true, GUEST_DECAY_INACTIVE_MS - 1));
+        assert!(guest_inactive(true, GUEST_DECAY_INACTIVE_MS));
+    }
+
+    #[test]
     fn a_closed_window_starts_over() {
         let t = |ms: i64| Timestamp::from_micros_since_unix_epoch(ms * 1000);
         let window = 24 * 60 * 60 * 1000;

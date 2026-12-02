@@ -37,6 +37,7 @@ import {
 import AbandonBaseReducer from "./abandon_base_reducer";
 import AcceptClanInviteReducer from "./accept_clan_invite_reducer";
 import AgeGalaxyReducer from "./age_galaxy_reducer";
+import AgePlayerActivityReducer from "./age_player_activity_reducer";
 import BuildBaseModuleReducer from "./build_base_module_reducer";
 import BuyBoostReducer from "./buy_boost_reducer";
 import BuyCommandCenterReducer from "./buy_command_center_reducer";
@@ -94,6 +95,7 @@ import ResetPlayerTechReducer from "./reset_player_tech_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import RestartPlayerReducer from "./restart_player_reducer";
 import RunCommandReducer from "./run_command_reducer";
+import RunGuestDecayReducer from "./run_guest_decay_reducer";
 import SaveCommandPresetReducer from "./save_command_preset_reducer";
 import ScheduleCommandPresetReducer from "./schedule_command_preset_reducer";
 import SendChatMessageReducer from "./send_chat_message_reducer";
@@ -708,6 +710,7 @@ const reducersSchema = __reducers(
   __reducerSchema("abandon_base", AbandonBaseReducer),
   __reducerSchema("accept_clan_invite", AcceptClanInviteReducer),
   __reducerSchema("age_galaxy", AgeGalaxyReducer),
+  __reducerSchema("age_player_activity", AgePlayerActivityReducer),
   __reducerSchema("build_base_module", BuildBaseModuleReducer),
   __reducerSchema("buy_boost", BuyBoostReducer),
   __reducerSchema("buy_command_center", BuyCommandCenterReducer),
@@ -765,6 +768,7 @@ const reducersSchema = __reducers(
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("restart_player", RestartPlayerReducer),
   __reducerSchema("run_command", RunCommandReducer),
+  __reducerSchema("run_guest_decay", RunGuestDecayReducer),
   __reducerSchema("save_command_preset", SaveCommandPresetReducer),
   __reducerSchema("schedule_command_preset", ScheduleCommandPresetReducer),
   __reducerSchema("send_chat_message", SendChatMessageReducer),

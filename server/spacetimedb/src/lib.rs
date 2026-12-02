@@ -775,9 +775,9 @@ pub struct GuestFingerprint {
 /// GUEST_CREATIONS_PER_IP_PER_DAY in `play_as_guest`; see `creation_quota_step` for the window.
 ///
 /// `ip_key` is the opaque key Express derives from the address that solved the browser check
-/// (see `HumanAttestation.ip_key`), never the address itself. Rows are not collected: a stale
-/// one is reset in place by the next creation from that address, and there is one per address
-/// that ever created a guest, which the fingerprint table already outgrows.
+/// (see `HumanAttestation.ip_key`), never the address itself. A stale row is reset in place by
+/// the next creation from that address, and `sweep_expired_rows` deletes it once its window has
+/// passed, since by then it means the same as no row.
 #[table(accessor = guest_creation_quota, private)]
 pub struct GuestCreationQuota {
     #[primary_key]
@@ -1604,7 +1604,8 @@ pub struct FeatureSubscription {
     pub player_id: Identity,
     /// See the `FEATURE_*` constants. 1 = Command Center.
     pub feature_id: u32,
-    /// Access lasts while this is strictly in the future. There is no expiry job.
+    /// Access lasts while this is strictly in the future. `sweep_expired_rows` deletes the
+    /// row hourly once it has run out; renewing then starts a new period, as it would anyway.
     pub expires_at: Timestamp,
 }
 
@@ -1625,8 +1626,8 @@ pub struct PlayerBoost {
     pub player_id: Identity,
     /// One of the `BOOST_*` kinds.
     pub kind: u8,
-    /// Millis since the epoch; active while this is strictly in the future. There is no
-    /// expiry job: an expired row stays until the next purchase overwrites it. Millis
+    /// Millis since the epoch; active while this is strictly in the future. An expired row
+    /// is deleted by `sweep_expired_rows` within the hour. Millis
     /// rather than a `Timestamp`, like `cpu_tick_ms` and the preset timer columns, since
     /// the regen arithmetic that reads it works in millis.
     pub expires_ms: u64,
@@ -1641,9 +1642,9 @@ pub struct PlayerBoost {
 /// Private: the client learns its attestation state over HTTP from Express (which verifies
 /// the Turnstile token in the first place), so nothing subscribes to this table.
 ///
-/// Expiry is lazy, compared against `ctx.timestamp` at the gate. There is no expiry job,
-/// for the same reason `FeatureSubscription` has none: a row that has run out is
-/// indistinguishable from one that was never written, so nothing has to collect it.
+/// Expiry is checked against `ctx.timestamp` at the gate. A row that has run out is
+/// indistinguishable from one that was never written, so `sweep_expired_rows` deletes it
+/// hourly to keep the table from growing with every account that ever solved a check.
 ///
 /// Canonical name `human_attestation2`: renamed to drop a dead `verified_at` column; see
 /// the note in `migrations.rs`.
@@ -5540,6 +5541,12 @@ const GUEST_NETWORK_LIMIT_ERR: &str =
 /// Length of one per-address creation window.
 const GUEST_CREATION_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
 
+/// Whether a guest-creation window that opened at `start` has run out by `now`. A row past
+/// it counts for nothing: the next creation starts a fresh window over it.
+pub(crate) fn creation_quota_window_passed(start: Timestamp, now: Timestamp, window_ms: i64) -> bool {
+    now.to_micros_since_unix_epoch() - start.to_micros_since_unix_epoch() >= window_ms * 1000
+}
+
 /// Charge one guest creation against an address's quota.
 ///
 /// `prev` is the address's current `(window_start, count)`, if it has one. Returns the row to
@@ -5553,10 +5560,7 @@ fn creation_quota_step(
     window_ms: i64,
 ) -> Option<(Timestamp, u32)> {
     match prev {
-        Some((start, count))
-            if now.to_micros_since_unix_epoch() - start.to_micros_since_unix_epoch()
-                < window_ms * 1000 =>
-        {
+        Some((start, count)) if !creation_quota_window_passed(start, now, window_ms) => {
             (count < cap).then_some((start, count + 1))
         }
         _ => (cap > 0).then_some((now, 1)),
@@ -5927,6 +5931,54 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         }
     }
 
+    // Move completed quests to `into` rather than deleting them. The guest's credits went
+    // across above, so a quest deleted here would be re-earned and paid a second time the
+    // next time `evaluate_quests` runs. Kinds `into` already holds are dropped instead.
+    if identity != into {
+        let quest_rows: Vec<(u64, u8)> = ctx.db.player_quest2().player_id().filter(identity)
+            .map(|q| (q.quest_row_id, q.quest_kind))
+            .collect();
+        let target_kinds = completed_quest_kinds(ctx, into);
+        for (row_id, kind) in quest_rows {
+            match ctx.db.player_quest2().quest_row_id().find(row_id) {
+                Some(q) if !target_kinds.contains(&kind) => {
+                    ctx.db.player_quest2().quest_row_id().update(PlayerQuest { player_id: into, ..q });
+                }
+                _ => {
+                    ctx.db.player_quest2().quest_row_id().delete(row_id);
+                }
+            }
+        }
+    }
+
+    // Hand this account's invites to `into`, for the same reason the credits move: it is
+    // the same human, and a link they shared as a guest keeps paying them.
+    //
+    // Re-pointing can produce a self-referral — A invites B, then A logs into B's account
+    // — so drop those rows rather than create one. Every other referral invariant assumes
+    // `referrer != invitee`.
+    let as_referrer: Vec<Referral> = ctx.db.referral2().referrer().filter(identity).collect();
+    for r in as_referrer {
+        if r.invitee == into {
+            ctx.db.referral2().invitee().delete(r.invitee);
+        } else {
+            ctx.db.referral2().invitee().update(Referral { referrer: into, ..r });
+        }
+    }
+
+    // Everything worth keeping has moved to `into`; the rest goes.
+    purge_player_rows(ctx, identity);
+}
+
+/// Delete an account's whole row family: world assets are released, then every row keyed
+/// to `identity` is removed, so nothing is left behind that only costs memory.
+///
+/// Callers own what must survive the account. `discard_guest_account` moves credits,
+/// quests and the invites it issued to the account being logged into first;
+/// `purge_decayed_guest` only reaches here for a guest holding neither credits nor
+/// invites. Rows where `identity` is a referrer are therefore not touched here, and
+/// neither are `identity_link` rows, which the login path re-points itself.
+fn purge_player_rows(ctx: &ReducerContext, identity: Identity) {
     // Release world assets (planets, swarms, suns, automations).
     release_player_assets(ctx, identity);
 
@@ -5996,48 +6048,20 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         ctx.db.player_unlock().unlock_id().delete(id);
     }
 
-    // Move completed quests to `into` rather than deleting them. The guest's credits went
-    // across above, so a quest deleted here would be re-earned and paid a second time the
-    // next time `evaluate_quests` runs. Kinds `into` already holds are dropped instead.
-    if identity != into {
-        let quest_rows: Vec<(u64, u8)> = ctx.db.player_quest2().player_id().filter(identity)
-            .map(|q| (q.quest_row_id, q.quest_kind))
-            .collect();
-        let target_kinds = completed_quest_kinds(ctx, into);
-        for (row_id, kind) in quest_rows {
-            match ctx.db.player_quest2().quest_row_id().find(row_id) {
-                Some(q) if !target_kinds.contains(&kind) => {
-                    ctx.db.player_quest2().quest_row_id().update(PlayerQuest { player_id: into, ..q });
-                }
-                _ => {
-                    ctx.db.player_quest2().quest_row_id().delete(row_id);
-                }
-            }
-        }
+    // Quests `discard_guest_account` did not move to another account are deleted.
+    let quest_rows: Vec<u64> = ctx.db.player_quest2().player_id().filter(identity)
+        .map(|q| q.quest_row_id)
+        .collect();
+    for id in quest_rows {
+        ctx.db.player_quest2().quest_row_id().delete(id);
     }
 
-    // Remove this device's push subscriptions so no orphaned rows remain pointing at
-    // the deleted identity (the aliased device now receives pushes under the primary).
+    // Remove this identity's push subscriptions so no orphaned rows remain pointing at it.
     let push_subs: Vec<u64> = ctx.db.push_subscription().identity().filter(identity)
         .map(|s| s.sub_id)
         .collect();
     for id in push_subs {
         ctx.db.push_subscription().sub_id().delete(id);
-    }
-
-    // Hand this account's invites to `into`, for the same reason the credits move: it is
-    // the same human, and a link they shared as a guest keeps paying them.
-    //
-    // Re-pointing can produce a self-referral — A invites B, then A logs into B's account
-    // — so drop those rows rather than create one. Every other referral invariant assumes
-    // `referrer != invitee`.
-    let as_referrer: Vec<Referral> = ctx.db.referral2().referrer().filter(identity).collect();
-    for r in as_referrer {
-        if r.invitee == into {
-            ctx.db.referral2().invitee().delete(r.invitee);
-        } else {
-            ctx.db.referral2().invitee().update(Referral { referrer: into, ..r });
-        }
     }
 
     // Void an unpaid invite naming this identity as the *invitee*. Somebody who owns
@@ -6056,6 +6080,35 @@ fn discard_guest_account(ctx: &ReducerContext, identity: Identity, into: Identit
         .collect();
     for code in codes {
         ctx.db.referral_code2().code().delete(code);
+    }
+
+    // The player's log, leaderboard row and paid-feature rows. A log or score row left
+    // behind outlives its player forever and still costs memory in every snapshot, and an
+    // expired feature or boost row means nothing without the player it was bought for.
+    let logs: Vec<u64> = ctx.db.game_log2().player_id().filter(identity)
+        .map(|l| l.log_id)
+        .collect();
+    for id in logs {
+        ctx.db.game_log2().log_id().delete(id);
+    }
+    ctx.db.player_score().identity().delete(identity);
+    let features: Vec<u64> = ctx.db.feature_subscription().player_id().filter(&identity)
+        .map(|f| f.subscription_id)
+        .collect();
+    for id in features {
+        ctx.db.feature_subscription().subscription_id().delete(id);
+    }
+    let boosts: Vec<u64> = ctx.db.player_boost().player_id().filter(&identity)
+        .map(|b| b.boost_id)
+        .collect();
+    for id in boosts {
+        ctx.db.player_boost().boost_id().delete(id);
+    }
+    // The action meter is abuse bookkeeping that must survive anything the player can
+    // trigger themselves (see `PlayerActionMeter`), so a row carrying a violation stays.
+    // A clean one equals a missing one, a full bucket, and goes with the player.
+    if ctx.db.player_action_meter().identity().find(identity).is_some_and(|m| m.violations == 0) {
+        ctx.db.player_action_meter().identity().delete(identity);
     }
 
     // Finally remove the player row and its owner-only companion.
@@ -7551,55 +7604,231 @@ pub fn client_disconnected(_ctx: &ReducerContext) {}
 #[reducer]
 pub fn process_guest_decay(ctx: &ReducerContext, _job: GuestDecaySchedule) {
     if !is_scheduler(ctx, "process_guest_decay") { return; }
+    decay_guests(ctx);
+}
+
+/// Service-only: run one guest-decay pass now, exactly as the hourly loop does.
+///
+/// Exists for the reason `age_galaxy` does: the loop runs hourly and `process_guest_decay`
+/// refuses every caller but the scheduler, so without this no end-to-end test could see a
+/// guest decay. Pair it with `age_player_activity` to make an account read as inactive.
+#[reducer]
+pub fn run_guest_decay(ctx: &ReducerContext) -> Result<(), String> {
+    require_service(ctx)?;
+    decay_guests(ctx);
+    Ok(())
+}
+
+/// Service-only: backdate `player_hex`'s last activity so it reads `age_ms` ago, and mark
+/// whether it ever interacted. A test's only route to an inactive account: SQL cannot write
+/// a `Timestamp` from an integer literal.
+#[reducer]
+pub fn age_player_activity(
+    ctx: &ReducerContext,
+    player_hex: String,
+    age_ms: u64,
+    has_interacted: bool,
+) -> Result<(), String> {
+    require_service(ctx)?;
+    let id = primary_identity(ctx, parse_identity(&player_hex)?);
+    let pp = get_private_seeded(ctx, id).ok_or("No such player")?;
+    let last_active = if age_ms >= timestamp_ms(ctx.timestamp) {
+        Timestamp::UNIX_EPOCH
+    } else {
+        ctx.timestamp - std::time::Duration::from_millis(age_ms)
+    };
+    ctx.db.player_private().identity().update(PlayerPrivate { last_active, has_interacted, ..pp });
+    Ok(())
+}
+
+/// One guest-decay pass: release or delete every unverified account that has gone quiet,
+/// then sweep expired rows. Shared by the hourly loop and `run_guest_decay`.
+fn decay_guests(ctx: &ReducerContext) {
     let now_ms = ctx.timestamp
         .to_duration_since_unix_epoch()
         .unwrap_or_default()
         .as_millis() as u64;
 
-    // Find inactive guest players (not verified, not paying, not eliminated).
-    // "Paying" = owns any cosmetic unlock — protect them too.
+    // Every unverified account that has gone quiet, and what to do with it. Eliminated ones
+    // are included on purpose: a guest knocked out and never back is just as abandoned, and
+    // the ones decayed before purging existed are cleared from here too, a batch per run.
     //
-    // Deliberately NOT a credit-balance check. Meteorites pay guests
-    // (`process_meteorite_expiry`), so a balance no longer implies a purchase, and
-    // treating it as one would make any guest who ever won a meteorite unreapable —
-    // the world would fill with abandoned one-credit accounts. An unlock still implies
-    // a verified purchase, so that term stands.
-    let inactive_guests: Vec<Identity> = ctx.db.player().iter()
-        .filter(|p| {
-            if p.verified || p.eliminated {
-                return false;
-            }
+    // Deliberately NOT a credit-balance check for releasing. Meteorites pay guests
+    // (`process_meteorite_expiry`), so a balance no longer implies a purchase, and treating
+    // it as one would make any guest who ever won a meteorite unreapable. A balance does
+    // stop the row from being deleted, though: see `guest_decay_verdict`.
+    let verdicts: Vec<(Identity, GuestDecay)> = ctx.db.player().iter()
+        .filter(|p| !p.verified)
+        .filter_map(|p| {
             // Private fields (last_active / has_interacted) live on the companion
             // table; read them without mutating (this is a scan, it must not create
             // rows).
-            let Some(pp) = effective_private(ctx, p.identity) else { return false; };
-            if ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some() {
-                return false;
-            }
+            let pp = effective_private(ctx, p.identity)?;
             let last_ms = pp.last_active
                 .to_duration_since_unix_epoch()
                 .unwrap_or_default()
                 .as_millis() as u64;
-            let elapsed = now_ms.saturating_sub(last_ms);
-            if pp.has_interacted {
-                elapsed >= GUEST_DECAY_INACTIVE_MS
-            } else {
-                elapsed >= GUEST_DECAY_NEVER_ACTIVE_MS
-            }
+            let verdict = guest_decay_verdict(GuestDecayFacts {
+                verified: p.verified,
+                eliminated: p.eliminated,
+                owns_unlock: ctx.db.player_unlock().player_id().filter(&p.identity).next().is_some(),
+                inactive: guest_inactive(pp.has_interacted, now_ms.saturating_sub(last_ms)),
+                credits: pp.credits,
+                is_referrer: ctx.db.referral2().referrer().filter(p.identity).next().is_some(),
+            });
+            (verdict != GuestDecay::Keep).then_some((p.identity, verdict))
         })
-        .map(|p| p.identity)
+        .take(GUEST_DECAY_BATCH)
         .collect();
 
-    for guest_id in inactive_guests {
-        // `release_player_assets` recounts both planets and suns itself.
-        release_player_assets(ctx, guest_id);
-        // Mark as eliminated
-        if let Some(player) = ctx.db.player().identity().find(guest_id) {
-            ctx.db.player().identity().update(Player {
-                eliminated: true,
-                ..player
-            });
+    let (mut released, mut purged) = (0u32, 0u32);
+    for (guest_id, verdict) in verdicts {
+        match verdict {
+            GuestDecay::Keep => {}
+            GuestDecay::Release => {
+                // `release_player_assets` recounts both planets and suns itself.
+                release_player_assets(ctx, guest_id);
+                if let Some(player) = ctx.db.player().identity().find(guest_id) {
+                    ctx.db.player().identity().update(Player {
+                        eliminated: true,
+                        ..player
+                    });
+                }
+                released += 1;
+            }
+            GuestDecay::Purge => {
+                purge_decayed_guest(ctx, guest_id);
+                purged += 1;
+            }
         }
+    }
+    if released + purged > 0 {
+        log::info!("guest decay: released {} and purged {} quiet guest(s)", released, purged);
+    }
+
+    sweep_expired_rows(ctx);
+}
+
+/// Most guests one `process_guest_decay` run acts on. A purge deletes a few dozen rows, so
+/// this keeps one run short; the thousands decayed before purging existed clear over a few
+/// hourly runs instead of in one long transaction. Ordinary decay is far below it.
+const GUEST_DECAY_BATCH: usize = 500;
+
+/// Whether an unverified account has been quiet long enough to decay: an hour if it never
+/// did anything, a week otherwise.
+pub(crate) fn guest_inactive(has_interacted: bool, elapsed_ms: u64) -> bool {
+    if has_interacted {
+        elapsed_ms >= GUEST_DECAY_INACTIVE_MS
+    } else {
+        elapsed_ms >= GUEST_DECAY_NEVER_ACTIVE_MS
+    }
+}
+
+/// What `process_guest_decay` does with one account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GuestDecay {
+    /// Leave it alone: verified, paying, still active, or already released.
+    Keep,
+    /// Release its world assets and mark it eliminated, but keep the account: it holds
+    /// credits or has invited someone, and both outlive a quiet spell.
+    Release,
+    /// Delete the account outright (`purge_decayed_guest`).
+    Purge,
+}
+
+/// The facts `guest_decay_verdict` decides on, read from the player's rows.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GuestDecayFacts {
+    pub verified: bool,
+    pub eliminated: bool,
+    /// Owns any cosmetic unlock, which only a verified purchase can give.
+    pub owns_unlock: bool,
+    /// `guest_inactive` for this account.
+    pub inactive: bool,
+    pub credits: u64,
+    /// Is the referrer on any `referral2` row, paid or not.
+    pub is_referrer: bool,
+}
+
+/// Pure core of `process_guest_decay`. A quiet guest is deleted unless it holds something a
+/// returning player would miss: credits, or invites that may still pay out. Those are only
+/// released, as every decayed guest was before, and once released there is nothing more to
+/// do with them.
+pub(crate) fn guest_decay_verdict(f: GuestDecayFacts) -> GuestDecay {
+    if f.verified || f.owns_unlock || !f.inactive {
+        return GuestDecay::Keep;
+    }
+    if f.credits > 0 || f.is_referrer {
+        return if f.eliminated { GuestDecay::Keep } else { GuestDecay::Release };
+    }
+    GuestDecay::Purge
+}
+
+/// Delete a decayed guest and every row it left. Its token, if it ever comes back, finds no
+/// player and goes through guest creation like a new device.
+///
+/// On top of `purge_player_rows`, which the login path shares, this removes the account's
+/// `identity_link` rows: its own and those of devices aliased to it, which would otherwise
+/// resolve to an account that no longer exists.
+fn purge_decayed_guest(ctx: &ReducerContext, identity: Identity) {
+    purge_player_rows(ctx, identity);
+    let aliases: Vec<Identity> = ctx.db.identity_link().primary_identity().filter(identity)
+        .map(|l| l.identity)
+        .collect();
+    for id in aliases {
+        ctx.db.identity_link().identity().delete(id);
+    }
+    ctx.db.identity_link().identity().delete(identity);
+}
+
+/// Delete rows that have run out, in tables where an expired row and a missing one mean
+/// the same thing, so nothing reads a difference. Each of these used to wait for its
+/// owner's next purchase or check to be overwritten, which for an account that never came
+/// back was never.
+fn sweep_expired_rows(ctx: &ReducerContext) {
+    let now = ctx.timestamp;
+    let now_ms = timestamp_ms(now);
+
+    let attestations: Vec<Identity> = ctx.db.human_attestation2().iter()
+        .filter(|a| a.expires_at <= now)
+        .map(|a| a.identity)
+        .collect();
+    for id in attestations {
+        ctx.db.human_attestation2().identity().delete(id);
+    }
+
+    let pending: Vec<Identity> = ctx.db.pending_verification().iter()
+        .filter(|v| v.expires_at <= now)
+        .map(|v| v.identity)
+        .collect();
+    for id in pending {
+        ctx.db.pending_verification().identity().delete(id);
+    }
+
+    let features: Vec<u64> = ctx.db.feature_subscription().iter()
+        .filter(|f| f.expires_at <= now)
+        .map(|f| f.subscription_id)
+        .collect();
+    for id in features {
+        ctx.db.feature_subscription().subscription_id().delete(id);
+    }
+
+    let boosts: Vec<u64> = ctx.db.player_boost().iter()
+        .filter(|b| b.expires_ms <= now_ms)
+        .map(|b| b.boost_id)
+        .collect();
+    for id in boosts {
+        ctx.db.player_boost().boost_id().delete(id);
+    }
+
+    // A quota row whose window has passed is reset in place by the next creation from its
+    // address (`creation_quota_step`), which is exactly what a missing row gets.
+    let quotas: Vec<String> = ctx.db.guest_creation_quota().iter()
+        .filter(|q| creation_quota_window_passed(q.window_start, now, GUEST_CREATION_WINDOW_MS))
+        .map(|q| q.ip_key)
+        .collect();
+    for key in quotas {
+        ctx.db.guest_creation_quota().ip_key().delete(key);
     }
 }
 
