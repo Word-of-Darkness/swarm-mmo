@@ -658,6 +658,8 @@ export const en = {
     `Auto-attack set on ${f.n(count)} ${noun} at ${f.n(threshold)} ${unit}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Too many actions at once. Actions resume in ${f.n(seconds)}s.`,
+  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
+    `Small sends paused. Sends below the minimum resume in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Auto-upgrade set on ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
@@ -1462,6 +1464,7 @@ export const en = {
   "report.cat.name": "Offensive name",
   "report.cat.griefing": "Griefing",
   "report.cat.other": "Other",
+  "report.cat.automatic": "Automatic: rate limit",
 
   // ── Page title ────────────────────────────────────────────────────────────────────
   "a11y.pageTitle": "Play Swarm MMO",

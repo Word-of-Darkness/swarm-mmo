@@ -596,6 +596,8 @@ export const de: Catalog = {
     `Auto-Angriff auf ${f.n(count)} ${noun} bei ${f.n(threshold)} ${unit} gesetzt.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Zu viele Aktionen auf einmal. Aktionen wieder möglich in ${f.n(seconds)}s.`,
+  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
+    `Kleine Sendungen pausiert. Sendungen unter dem Minimum wieder möglich in ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Auto-Upgrade auf ${f.n(count)} ${noun} gesetzt.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
@@ -1363,6 +1365,7 @@ export const de: Catalog = {
   "report.cat.name": "Anstössiger Name",
   "report.cat.griefing": "Griefing",
   "report.cat.other": "Anderes",
+  "report.cat.automatic": "Automatisch: Ratenlimit",
 
   // ── Seitentitel ───────────────────────────────────────────────────────────────────
   "a11y.pageTitle": "Swarm MMO spielen",

@@ -95,6 +95,8 @@ import {
   RADIUS_STEP_SLOTS,
   WARP_GATE_LOSS_PCT,
   SUN_MULTI_SEND_MIN,
+  SMALL_SEND_BURST_MAX,
+  SMALL_SEND_REGEN_MS,
 } from "../../balance.generated.js";
 import { sourceLevelFloor } from "../../launchSpec.js";
 import {
@@ -300,6 +302,10 @@ export function balance(locale: Locale) {
     /** Fewest super-probes each sun must send at another sun in a multi-select send or a
      *  Command Center send. */
     sunMultiSendMin: n(SUN_MULTI_SEND_MIN),
+    /** Small manual sends (below the multi-send minimum) allowed back to back. */
+    smallSendBurstMax: n(SMALL_SEND_BURST_MAX),
+    /** Seconds to regain one small send once the burst is spent. */
+    smallSendRegenSeconds: n(SMALL_SEND_REGEN_MS / 1000),
     /** Shortest gap between two firings of the same relay, whatever triggers the check. */
     automationMinFireIntervalSeconds: n(AUTOMATION_MIN_FIRE_INTERVAL_MS / 1000),
 

@@ -163,6 +163,11 @@ pub const SUN_ATTACK_AUTO_THRESHOLD: u32 = 1;
 /// Command Center sun-to-sun send. Higher than a sun relay's floor because a manual send has no
 /// firing gap.
 pub const SUN_MULTI_SEND_MIN: u32 = 10;
+/// Manual sends below the multi-send minimum one account may make back to back before small
+/// sends are paused. Command Center sends and relays never count.
+pub const SMALL_SEND_BURST_MAX: u32 = 20;
+/// Milliseconds per small send regained after the burst is spent: 10 per minute.
+pub const SMALL_SEND_REGEN_MS: u64 = 6000;
 /// Default only; players set their own within the MIN/MAX band.
 pub const ATTACK_AUTOMATION_THRESHOLD: u32 = 1000;
 pub const ATTACK_AUTOMATION_THRESHOLD_MIN: u32 = 100;
@@ -376,6 +381,13 @@ pub const MOD_GRANT: u8 = 9;
 pub const MOD_REVOKE: u8 = 10;
 pub const MOD_DISMISS_REPORTS: u8 = 11;
 
+// ── rateBucket ────────────────────────────────────────────────────────────
+//
+// Which per-account rate bucket a player_rate_meter row is. Wire format: never renumber, only
+// append.
+
+pub const RATE_BUCKET_SMALL_SEND: u8 = 0;
+
 // ── reportCategory ────────────────────────────────────────────────────────
 //
 // Why a player reported another. Stored on the report. Wire format: never renumber, only
@@ -386,6 +398,7 @@ pub const REPORT_CHAT: u8 = 1;
 pub const REPORT_NAME: u8 = 2;
 pub const REPORT_GRIEFING: u8 = 3;
 pub const REPORT_OTHER: u8 = 4;
+pub const REPORT_AUTOMATIC: u8 = 5;
 
 // ── boost ─────────────────────────────────────────────────────────────────
 //

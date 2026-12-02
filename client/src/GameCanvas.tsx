@@ -24,7 +24,7 @@ import { emoteAlpha, emoteGlyph, emoteTarget, targetBody } from "./emotes";
 import type { EmoteTarget, NamedBody } from "./generated/types";
 import { isTouchDevice, PHONE_MAX_WIDTH, useViewport } from "./useViewport";
 import { arrivingToCaptureAt, arrivingToCaptureBase } from "./combat";
-import { SWARM_SPEED_RIM } from "./balance.generated";
+import { RATE_BUCKET_SMALL_SEND, SWARM_SPEED_RIM } from "./balance.generated";
 import { collectMovements, sunSwarmTargetOwner, swarmTargetOwner, type Movement } from "./movements";
 import { automationTargetPos, isFriendly, strategicRelation } from "./mapRelations";
 import {
@@ -186,7 +186,7 @@ import { DRAG_END_REPORTS, trackFirstN, trackOnce, wasTracked } from "./track";
 import { attackDescriptorFor, autoUpgradeToggle, dropVerdict, groupPreviewAnchor, groupTargetAllowed, LONG_PRESS_MS, tapOnOwnBodyWhileSelected, TIER, touchDropSlopPx, touchSlopPx, UNIT_KEY, type BodyKind } from "./targeting";
 import { haptic } from "./haptics";
 import { safeAreaInsets } from "./safeArea";
-import { useActionLockout } from "./useActionLockout";
+import { useActionLockout, useRateLockout, type RateSource } from "./useActionLockout";
 import { getMyClan, getAllianceHexes } from "./dbHelpers";
 import {
   IMPACT_SPARKS,
@@ -231,6 +231,7 @@ function travelTimeRangeLabel(
 // readable when the whole scene scales down. The probe count is knocked out in BG_COLOR
 // because it sits on a bright body. Everything below is measured off SUN_BODY_RADIUS_PX,
 // which is why that one is pinned in constants.ts rather than derived from a planet.
+const SMALL_SEND_SOURCE: RateSource = { kind: "bucket", bucket: RATE_BUCKET_SMALL_SEND };
 const SUN_HALO_INNER_R = SUN_BODY_RADIUS_PX * 1.09;
 const SUN_HALO_INNER_W = 3;
 const SUN_HALO_OUTER_R = SUN_BODY_RADIUS_PX * 1.22;
@@ -946,6 +947,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // Only on the transition into a lockout; the seconds are read at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lockedOut]);
+  // Seconds left on the small-send pause: only sends below the multi-send minimum are
+  // refused, so the rest of the game keeps working and the notice says which sends.
+  const smallSendSeconds = useRateLockout(conn, myIdentity, SMALL_SEND_SOURCE);
+  const smallSendsPaused = smallSendSeconds > 0;
+  useEffect(() => {
+    if (smallSendsPaused) announce(t("toast.smallSendsPaused", smallSendSeconds), "assertive");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [smallSendsPaused]);
 
   // Say why an action did nothing, at the point on the map where it was attempted.
   const showFlash = useCallback((text: string, worldX: number, worldY: number) => {
@@ -7295,6 +7304,19 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           color: cssVar.alert,
         }}>
           {t("toast.rateLimited", lockoutSeconds)}
+        </OverlayChip>
+      )}
+      {lockoutSeconds === 0 && smallSendSeconds > 0 && (
+        <OverlayChip ariaHidden testId="small-send-paused" style={{
+          position: "absolute",
+          bottom: phone ? "calc(120px + env(safe-area-inset-bottom))" : 64,
+          ...bottomNoticeSlot(phone),
+          padding: "6px 12px",
+          pointerEvents: "none",
+          zIndex: Z_NOTICE,
+          color: cssVar.alert,
+        }}>
+          {t("toast.smallSendsPaused", smallSendSeconds)}
         </OverlayChip>
       )}
       {(selectedPlanetCount > 0 || selectedSunCount > 0 || selectedBlackHoleCount > 0 || selectedBaseCount > 0) && (

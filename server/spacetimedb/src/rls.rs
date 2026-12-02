@@ -93,6 +93,17 @@ const PLAYER_ACTION_METER_LINKED: Filter = Filter::Sql(
 );
 
 #[client_visibility_filter]
+const PLAYER_RATE_METER_OWN: Filter = Filter::Sql(
+    "SELECT * FROM player_rate_meter WHERE identity = :sender"
+);
+#[client_visibility_filter]
+const PLAYER_RATE_METER_LINKED: Filter = Filter::Sql(
+    "SELECT player_rate_meter.* FROM player_rate_meter \
+     JOIN identity_link ON player_rate_meter.identity = identity_link.primary_identity \
+     WHERE identity_link.identity = :sender"
+);
+
+#[client_visibility_filter]
 const GAME_LOG_OWN: Filter = Filter::Sql(
     "SELECT * FROM game_log2 WHERE player_id = :sender"
 );

@@ -332,6 +332,7 @@ pub(crate) fn report_refusal(
     if reporter == target {
         return Some("You cannot report yourself");
     }
+    // `REPORT_AUTOMATIC`, above `REPORT_OTHER`, is the server's own and refused here too.
     if category > REPORT_OTHER {
         return Some("Unknown report category");
     }
@@ -1016,9 +1017,23 @@ pub fn report_player(
     } else {
         ctx.db.report_quota().insert(row);
     }
+    file_report(ctx, me, target, category, text, evidence);
+    Ok(())
+}
+
+/// Store a report and put a copy in every moderator's inbox. Shared by player reports and
+/// the automatic ones `flag_for_moderation` files.
+fn file_report(
+    ctx: &ReducerContext,
+    reporter: Identity,
+    target: Identity,
+    category: u8,
+    text: String,
+    evidence: String,
+) {
     let report = ctx.db.mod_report().insert(ModReport {
         report_id: 0,
-        reporter: me,
+        reporter,
         target,
         category,
         text,
@@ -1029,7 +1044,36 @@ pub fn report_player(
     for m in moderators {
         ctx.db.mod_report_inbox().insert(inbox_copy(m, &report));
     }
-    Ok(())
+}
+
+/// The detail line of an automatic report; the category (`REPORT_AUTOMATIC`) is what the
+/// moderator inbox labels it by, translated.
+pub(crate) fn automatic_report_text(bucket: u8, violations: u32) -> String {
+    format!("{} tripped, violation {}", crate::rate_bucket::bucket_label(bucket), violations)
+}
+
+/// File a `REPORT_AUTOMATIC` report against `target` for tripping a rate bucket. The
+/// reporter is the module's own identity; `report_refusal` keeps players from filing the
+/// category themselves.
+///
+/// Module logs reach no one, so this report is how a moderator learns a script is running.
+/// At most one is open per target: while one is unresolved, later trips only log, so a
+/// script stuck on the ladder does not fill the inbox.
+pub(crate) fn flag_for_moderation(ctx: &ReducerContext, target: Identity, bucket: u8, violations: u32) {
+    let reporter = ctx.database_identity();
+    prune_expired_reports(ctx);
+    let already_open = ctx.db.mod_report().reporter().filter(reporter).any(|r| r.target == target);
+    if already_open {
+        return;
+    }
+    file_report(
+        ctx,
+        reporter,
+        target,
+        crate::balance::REPORT_AUTOMATIC,
+        automatic_report_text(bucket, violations),
+        String::new(),
+    );
 }
 
 /// The recipient dismisses a warning after reading it.

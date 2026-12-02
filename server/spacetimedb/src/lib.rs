@@ -440,10 +440,10 @@ const CPU_REGEN_INTERVAL_MS: u64 = 60_000 / CPU_REGEN_PER_MIN as u64;
 // This is NOT the Command Center's CPU pool and shares no state or code with it. CPU is a
 // priced gameplay mechanic — players rent it, the wiki quotes its numbers, and
 // `action_cpu_cost` is a balance table. This is an abuse guard whose numbers get tuned
-// against live traffic. `apply_action_regen` below is deliberately a near-duplicate of
-// `apply_cpu_regen`'s arithmetic rather than a shared generic helper: folding them together
-// would mean every future tightening of the anti-bot budget silently re-prices a rented
-// feature, and vice versa. Leave the duplication alone.
+// against live traffic. Its arithmetic is `rate_bucket`'s, shared with the chat cooldown
+// and the per-kind buckets in `player_rate_meter`, and deliberately not with
+// `apply_cpu_regen`: folding CPU in would mean every future tightening of the anti-bot
+// budget silently re-prices a rented feature, and vice versa.
 //
 // A batch is one call. `run_command` pays a single token for the Apply no matter how many
 // bodies it touches, and its continuations pay nothing at all (see `allow_action`).
@@ -737,6 +737,95 @@ pub struct PlayerActionMeter {
     pub last_trip_ms: u64,
 }
 
+impl PlayerActionMeter {
+    pub(crate) fn state(&self) -> rate_bucket::MeterState {
+        rate_bucket::MeterState {
+            tokens: self.tokens,
+            tick_ms: self.tick_ms,
+            violations: self.violations,
+            locked_until_ms: self.locked_until_ms,
+            last_trip_ms: self.last_trip_ms,
+        }
+    }
+
+    pub(crate) fn with_state(self, s: rate_bucket::MeterState) -> Self {
+        PlayerActionMeter {
+            tokens: s.tokens,
+            tick_ms: s.tick_ms,
+            violations: s.violations,
+            locked_until_ms: s.locked_until_ms,
+            last_trip_ms: s.last_trip_ms,
+            ..self
+        }
+    }
+}
+
+/// Per-kind rate buckets, one row per account and `RATE_BUCKET_*` kind, for actions that
+/// are cheap to issue and expensive to host (small sends first). Each kind has its own
+/// slow budget and its own lockout ladder (`rate_bucket::bucket_spec`), so running one dry
+/// refuses only that kind of action and the rest of the game keeps working.
+///
+/// Spent by `rate_bucket::allow_bucket` from `#[reducer]` entry points only. The Command
+/// Center and automations reach the world through the `*_as` helpers and are never charged.
+///
+/// `public` and scoped to the owner by `rls.rs`, like `player_action_meter`, so the client
+/// can show why a send did nothing. A missing row means a full bucket.
+///
+/// NOT cleared by elimination, respawn, `restart_player` or `reset_world`, for the same
+/// reason as `PlayerActionMeter`: a botter must not wipe their history by pressing Restart.
+#[table(
+    accessor = player_rate_meter,
+    public,
+    index(accessor = rate_meter_by_owner_bucket, btree(columns = [identity, bucket]))
+)]
+pub struct PlayerRateMeter {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    /// The account's primary identity.
+    pub identity: Identity,
+    /// Which bucket: a `RATE_BUCKET_*` value.
+    pub bucket: u8,
+    pub tokens: u32,
+    pub tick_ms: u64,
+    pub violations: u32,
+    pub locked_until_ms: u64,
+    pub last_trip_ms: u64,
+}
+
+impl PlayerRateMeter {
+    pub(crate) fn new(identity: Identity, bucket: u8, s: rate_bucket::MeterState) -> Self {
+        PlayerRateMeter {
+            id: 0,
+            identity,
+            bucket,
+            tokens: s.tokens,
+            tick_ms: s.tick_ms,
+            violations: s.violations,
+            locked_until_ms: s.locked_until_ms,
+            last_trip_ms: s.last_trip_ms,
+        }
+    }
+
+    pub(crate) fn state(&self) -> rate_bucket::MeterState {
+        rate_bucket::MeterState {
+            tokens: self.tokens,
+            tick_ms: self.tick_ms,
+            violations: self.violations,
+            locked_until_ms: self.locked_until_ms,
+            last_trip_ms: self.last_trip_ms,
+        }
+    }
+
+    pub(crate) fn with_state(self, s: rate_bucket::MeterState) -> Self {
+        PlayerRateMeter::new(self.identity, self.bucket, s).with_id(self.id)
+    }
+
+    fn with_id(self, id: u64) -> Self {
+        PlayerRateMeter { id, ..self }
+    }
+}
+
 /// Canonical name `player_email2`: the original `player_email` carried a retired `token`
 /// column, and dropping a column in place is a schema change SpacetimeDB refuses without
 /// `--delete-data`. The rows were copied over by `migrate_player_email_split`; see
@@ -966,6 +1055,8 @@ mod clan_ops;
 mod rls;
 /// Moderators: bans, mutes, warnings, name and automation resets, removal.
 mod moderation;
+#[allow(unused_imports)]
+mod rate_bucket;
 #[allow(unused_imports)]
 use moderation::*;
 #[allow(unused_imports)]
@@ -3355,83 +3446,33 @@ fn cpu_available(cpu: u32, cpu_tick_ms: u64, now_ms: u64, boost_expires_ms: u64)
     apply_cpu_regen(cpu, cpu_tick_ms, now_ms, boost_expires_ms).0
 }
 
+/// The burst-rate gate's numbers, as a `rate_bucket` spec.
+const ACTION_SPEC: rate_bucket::BucketSpec = rate_bucket::BucketSpec {
+    max: ACTION_BUDGET_MAX,
+    regen_ms: ACTION_REGEN_INTERVAL_MS,
+    lockouts_ms: &ACTION_LOCKOUT_MS,
+    decay_ms: ACTION_VIOLATION_DECAY_MS,
+};
+
 /// Burst-rate tokens regained by `now_ms`, and the tick that value is stamped at.
 ///
-/// The same arithmetic as `apply_cpu_regen` immediately above, kept as a separate function
-/// on purpose: see the "Burst-rate meter" comment by `ACTION_BUDGET_MAX` for why these two
-/// must not be folded into one generic helper. Pure: no DB, no Timestamp.
-///
-/// Unlike the CPU pool, `tick_ms == 0` is not a "hand out a full bucket" sentinel — a fresh
+/// Unlike the CPU pool, `tick_ms == 0` is not a "hand out a full bucket" sentinel: a fresh
 /// row is constructed full by `action_meter`, so this only ever sees a real stamp.
 fn apply_action_regen(tokens: u32, tick_ms: u64, now_ms: u64) -> (u32, u64) {
-    if tokens >= ACTION_BUDGET_MAX {
-        return (ACTION_BUDGET_MAX, now_ms);
-    }
-    let elapsed_ms = now_ms.saturating_sub(tick_ms);
-    let gained = (elapsed_ms / ACTION_REGEN_INTERVAL_MS).min(ACTION_BUDGET_MAX as u64) as u32;
-    if gained == 0 {
-        return (tokens, tick_ms);
-    }
-    let pool = tokens.saturating_add(gained);
-    if pool >= ACTION_BUDGET_MAX {
-        return (ACTION_BUDGET_MAX, now_ms);
-    }
-    (pool, tick_ms + gained as u64 * ACTION_REGEN_INTERVAL_MS)
+    rate_bucket::regen(&ACTION_SPEC, tokens, tick_ms, now_ms)
 }
 
 /// How long a lockout lasts for a player who has now tripped the gate `violations` times.
-/// Saturates at the last step rather than growing without bound: a permanent lockout is a
-/// ban, and a ban should be a decision someone makes, not something a loop arrives at.
 fn action_lockout_ms(violations: u32) -> u64 {
-    let step = (violations.max(1) - 1) as usize;
-    ACTION_LOCKOUT_MS[step.min(ACTION_LOCKOUT_MS.len() - 1)]
+    rate_bucket::lockout_ms(&ACTION_SPEC, violations)
 }
 
-/// What the gate should do about one call, and what to persist if anything.
-#[derive(Debug, PartialEq)]
-enum RateDecision {
-    /// Within budget. Store these two on the meter and run the reducer.
-    Allow { tokens: u32, tick_ms: u64 },
-    /// Inside an existing lockout. Refuse and write NOTHING — a script hammering through a
-    /// ten-minute lockout would otherwise rewrite the row on every call.
-    Locked,
-    /// Tokens left, but fewer than this call costs. Refuse and write nothing: the caller is
-    /// told to wait, and no lockout follows, because the bucket is not empty.
-    Short,
-    /// The bucket just ran dry. Refuse, and persist these.
-    Trip { violations: u32, locked_until_ms: u64 },
-}
+use rate_bucket::RateDecision;
 
-/// The whole gate, as one pure function over the meter's columns plus the clock, so
-/// `mod tests` can drive every branch without a `ReducerContext`.
-///
-/// `cost` is the tokens this call spends: 1 for every ordinary reducer, more for a bulk call.
+/// The burst-rate gate for one call costing `cost` tokens: `rate_bucket::decide` over the
+/// action meter's columns.
 fn rate_decision(meter: &PlayerActionMeter, now_ms: u64, cost: u32) -> RateDecision {
-    assert!(
-        (1..=ACTION_BUDGET_MAX).contains(&cost),
-        "a call costing {} tokens could never pass a {}-token bucket", cost, ACTION_BUDGET_MAX,
-    );
-    if now_ms < meter.locked_until_ms {
-        return RateDecision::Locked;
-    }
-    let (tokens, tick_ms) = apply_action_regen(meter.tokens, meter.tick_ms, now_ms);
-    if tokens >= cost {
-        // Spending the last token is still an Allow. The trip happens on the call that
-        // finds the bucket already empty, so a player who uses exactly their budget and
-        // stops is never penalised.
-        return RateDecision::Allow { tokens: tokens - cost, tick_ms };
-    }
-    if tokens > 0 {
-        return RateDecision::Short;
-    }
-    // The ladder resets after a quiet spell. Measured from the last trip, not from the
-    // lockout's end, so the decay window is the same length whatever step it was on.
-    let decayed = now_ms.saturating_sub(meter.last_trip_ms) >= ACTION_VIOLATION_DECAY_MS;
-    let violations = if decayed { 1 } else { meter.violations.saturating_add(1) };
-    RateDecision::Trip {
-        violations,
-        locked_until_ms: now_ms.saturating_add(action_lockout_ms(violations)),
-    }
+    rate_bucket::decide(&ACTION_SPEC, &meter.state(), now_ms, cost)
 }
 
 /// Linear proximity-to-core factor in [0, 1] used to scale gameplay quantities toward
@@ -5312,14 +5353,15 @@ fn allow_action(ctx: &ReducerContext, actor: Identity) -> bool {
 fn allow_action_cost(ctx: &ReducerContext, actor: Identity, cost: u32) -> Result<bool, String> {
     let meter = action_meter(ctx, actor);
     let now_ms = timestamp_ms(ctx.timestamp);
-    Ok(match rate_decision(&meter, now_ms, cost) {
-        RateDecision::Allow { tokens, tick_ms } => {
-            put_action_meter(ctx, PlayerActionMeter { tokens, tick_ms, ..meter });
-            true
-        }
+    let decision = rate_decision(&meter, now_ms, cost);
+    if let Some(next) = rate_bucket::next_state(&meter.state(), &decision, now_ms) {
+        put_action_meter(ctx, meter.with_state(next));
+    }
+    Ok(match decision {
+        RateDecision::Allow { .. } => true,
         RateDecision::Locked => false,
         RateDecision::Short => return Err(ACTION_SHORT_ERR.to_string()),
-        RateDecision::Trip { violations, locked_until_ms } => {
+        RateDecision::Trip { violations, .. } => {
             // The only forensic record of a trip, and what the numbers get tuned against.
             log::warn!(
                 "burst-rate gate tripped by {} (violation {}, locked out for {} ms)",
@@ -5327,14 +5369,6 @@ fn allow_action_cost(ctx: &ReducerContext, actor: Identity, cost: u32) -> Result
                 violations,
                 action_lockout_ms(violations),
             );
-            put_action_meter(ctx, PlayerActionMeter {
-                tokens: 0,
-                tick_ms: now_ms,
-                violations,
-                locked_until_ms,
-                last_trip_ms: now_ms,
-                ..meter
-            });
             false
         }
     })
@@ -5923,6 +5957,28 @@ macro_rules! player_reducer {
         pub fn $name(ctx: &ReducerContext, $($param: $ty),*) -> Result<(), String> {
             let sender = acting_identity(ctx);
             if !allow_player_action(ctx, sender)? { return Ok(()); }
+            $inner(ctx, sender, $($param),*)
+        }
+    };
+}
+
+/// `player_reducer!` for a manual send: after the standard gate, a send below the
+/// multi-send minimum of `kind` also spends from the small-send bucket
+/// (`rate_bucket::allow_small_send`). `count` names the parameter holding the payload.
+///
+/// The Command Center, the bulk reducers and relay firings reach the same `*_as` helper
+/// directly, so none of them is charged here.
+macro_rules! send_reducer {
+    (
+        kind = $kind:expr, count = $count:ident;
+        $(#[$meta:meta])* pub fn $name:ident($($param:ident : $ty:ty),* $(,)?) => $inner:ident
+    ) => {
+        $(#[$meta])*
+        #[reducer]
+        pub fn $name(ctx: &ReducerContext, $($param: $ty),*) -> Result<(), String> {
+            let sender = acting_identity(ctx);
+            if !allow_player_action(ctx, sender)? { return Ok(()); }
+            if !rate_bucket::allow_small_send(ctx, sender, $kind, $count) { return Ok(()); }
             $inner(ctx, sender, $($param),*)
         }
     };
@@ -7941,7 +7997,8 @@ fn do_launch_swarm(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetPlanet, count = probe_count;
     pub fn launch_swarm(source_planet_id: u64, target_planet_id: u64, probe_count: u64) => launch_swarm_as
 );
 
@@ -7978,7 +8035,8 @@ fn launch_swarm_as(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetSun, count = probe_count;
     /// Launch an ordinary probe swarm from a planet at a sun. The probes travel as
     /// probes; on arrival they convert at SUPERPROBE_COST:1 into super-probes and
     /// fight the sun's garrison (see `process_swarm_arrival`).
@@ -8034,7 +8092,8 @@ fn launch_swarm_at_sun_as(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetPlanet, count = probe_count;
     /// Send probes at a comet. A comet's garrison is in probes, so nothing converts on
     /// arrival: this is an ordinary planet fight against a body on its own table.
     pub fn launch_swarm_at_meteorite(source_planet_id: u64, target_meteorite_id: u64, probe_count: u64) => launch_swarm_at_meteorite_as
@@ -8183,7 +8242,8 @@ fn discard_base(ctx: &ReducerContext, base: Base) {
     }
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::PlanetSun, count = probe_count;
     /// Send probes at a base: to supply one of your own, dormant or not, or to attack
     /// anyone else's.
     /// The payload converts at SUPERPROBE_COST on arrival, as it does at a sun.
@@ -8517,7 +8577,8 @@ fn launch_from_shipyard(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::BaseSun, count = probe_count;
     /// Launch super-probes from a Shipyard base at a sun, the way a sun does. With
     /// `via_gate_id` nonzero the swarm jumps through that Warp Gate first; 0 flies direct.
     pub fn launch_base_swarm(source_base_id: u64, target_sun_id: u64, probe_count: u64, via_gate_id: u64) => launch_base_swarm_as
@@ -8534,7 +8595,8 @@ fn launch_base_swarm_as(
     launch_from_shipyard(ctx, sender, source_base_id, ShipyardTarget::Sun(target_sun_id), probe_count, via_gate_id)
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::BaseBlackHole, count = probe_count;
     /// Launch super-probes from a Shipyard base at a galaxy's black hole. They convert
     /// MEGAPROBE_COST:1 on arrival, as from a sun. `via_gate_id` as for `launch_base_swarm`.
     pub fn launch_base_swarm_at_black_hole(source_base_id: u64, target_galaxy_id: u64, probe_count: u64, via_gate_id: u64) => launch_base_swarm_at_black_hole_as
@@ -9547,7 +9609,8 @@ pub fn process_sun_production_v2(ctx: &ReducerContext, _job: SunProductionSchedu
     }
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::SunSun, count = probe_count;
     pub fn launch_sun_swarm(source_sun_id: u64, target_sun_id: u64, probe_count: u64) => launch_sun_swarm_as
 );
 
@@ -9652,7 +9715,8 @@ fn launch_sun_swarm_as(
     Ok(())
 }
 
-player_reducer!(
+send_reducer!(
+    kind = LaunchKind::SunBlackHole, count = probe_count;
     /// Launch a super-probe swarm from a sun at a galaxy's black hole. On arrival the
     /// super-probes convert MEGAPROBE_COST:1 into megaprobes and fight the black hole's
     /// garrison (see `process_sun_swarm_black_hole_arrival`). Cross-galaxy is allowed; the

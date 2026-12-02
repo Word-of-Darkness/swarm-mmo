@@ -669,6 +669,8 @@ export const ru: Catalog = {
     `Автоатака установлена у ${f.n(count)} ${noun} на ${f.n(threshold)} ${unit}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Слишком много действий подряд. Действия снова доступны через ${f.n(seconds)} с.`,
+  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
+    `Малые отправки приостановлены. Отправки ниже минимума снова доступны через ${f.n(seconds)} с.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Автоулучшение установлено у ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
@@ -1563,6 +1565,7 @@ export const ru: Catalog = {
   "report.cat.name": "Неприемлемое имя",
   "report.cat.griefing": "Гриферство",
   "report.cat.other": "Другое",
+  "report.cat.automatic": "Автоматически: лимит частоты",
 
   // ── Заголовок страницы ────────────────────────────────────────────────────────────
   "a11y.pageTitle": "Играть в Swarm MMO",
