@@ -268,6 +268,15 @@ export const SUN_ATTACK_AUTO_THRESHOLD: number = 1;
  */
 export const SUN_MULTI_SEND_MIN: number = 10;
 
+/**
+ * Manual sends below the multi-send minimum one account may make back to back before small
+ * sends are paused. Command Center sends and relays never count.
+ */
+export const SMALL_SEND_BURST_MAX: number = 20;
+
+/** Milliseconds per small send regained after the burst is spent: 10 per minute. */
+export const SMALL_SEND_REGEN_MS: number = 6000;
+
 export const ATTACK_THRESHOLD_MIN: number = 100;
 
 export const ATTACK_THRESHOLD_MAX: number = 10000;
@@ -632,6 +641,15 @@ export const MOD_GRANT: number = 9;
 export const MOD_REVOKE: number = 10;
 export const MOD_DISMISS_REPORTS: number = 11;
 
+// ── rateBucket ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Which per-account rate bucket a player_rate_meter row is. Wire format: never renumber, only
+ * append.
+ */
+
+export const RATE_BUCKET_SMALL_SEND: number = 0;
+
 // ── reportCategory ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -644,6 +662,7 @@ export const REPORT_CHAT: number = 1;
 export const REPORT_NAME: number = 2;
 export const REPORT_GRIEFING: number = 3;
 export const REPORT_OTHER: number = 4;
+export const REPORT_AUTOMATIC: number = 5;
 
 // ── boost ─────────────────────────────────────────────────────────────────────
 

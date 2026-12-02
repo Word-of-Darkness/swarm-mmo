@@ -6892,6 +6892,8 @@ mod report_rules {
         assert!(report_refusal(a, b, REPORT_CHAT, false, 0).is_none());
         assert!(report_refusal(a, a, REPORT_CHAT, false, 0).is_some());
         assert!(report_refusal(a, b, REPORT_OTHER + 1, false, 0).is_some());
+        // Only the server files automatic reports.
+        assert!(report_refusal(a, b, REPORT_AUTOMATIC, false, 0).is_some());
         assert!(report_refusal(a, b, REPORT_CHAT, true, 0).is_some());
         assert!(report_refusal(a, b, REPORT_CHAT, false, MOD_REPORTS_PER_DAY - 1).is_none());
         assert!(report_refusal(a, b, REPORT_CHAT, false, MOD_REPORTS_PER_DAY).is_some());

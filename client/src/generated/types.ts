@@ -646,6 +646,18 @@ export const PlayerQuestRetired = __t.object("PlayerQuestRetired", {
 });
 export type PlayerQuestRetired = __Infer<typeof PlayerQuestRetired>;
 
+export const PlayerRateMeter = __t.object("PlayerRateMeter", {
+  id: __t.u64(),
+  identity: __t.identity(),
+  bucket: __t.u8(),
+  tokens: __t.u32(),
+  tickMs: __t.u64(),
+  violations: __t.u32(),
+  lockedUntilMs: __t.u64(),
+  lastTripMs: __t.u64(),
+});
+export type PlayerRateMeter = __Infer<typeof PlayerRateMeter>;
+
 export const PlayerScore = __t.object("PlayerScore", {
   identity: __t.identity(),
   totalEnergy: __t.u64(),

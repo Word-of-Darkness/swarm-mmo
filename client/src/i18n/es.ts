@@ -722,6 +722,8 @@ export const es: Catalog = {
     `Ataque automático activado en ${f.n(count)} ${noun} a ${f.n(threshold)} ${unit}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Demasiadas acciones a la vez. Las acciones se reanudan en ${f.n(seconds)}s.`,
+  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
+    `Envíos pequeños en pausa. Los envíos por debajo del mínimo se reanudan en ${f.n(seconds)}s.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `Automejora activada en ${f.n(count)} ${noun}.`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
@@ -1340,6 +1342,7 @@ export const es: Catalog = {
   "report.cat.name": "Nombre ofensivo",
   "report.cat.griefing": "Acoso a otros jugadores",
   "report.cat.other": "Otro",
+  "report.cat.automatic": "Automático: límite de frecuencia",
 
   // ── Título de la página ───────────────────────────────────────────────────────────
   "a11y.pageTitle": "Jugar a Swarm MMO",

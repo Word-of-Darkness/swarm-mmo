@@ -20,6 +20,7 @@ import {
   MOD_SOLO_BAN_MAX_HOURS,
   MOD_UNMUTE,
   MOD_WARN,
+  REPORT_AUTOMATIC,
 } from "./balance.generated";
 import { hasKey } from "./i18n/t";
 
@@ -119,5 +120,10 @@ describe("groupReports", () => {
 
   it("names every category", () => {
     for (const c of REPORT_CATEGORIES) expect(hasKey(reportCategoryKey(c)), `category ${c}`).toBe(true);
+  });
+
+  it("names the automatic category without offering it in the dialog", () => {
+    expect(reportCategoryKey(REPORT_AUTOMATIC)).toBe("report.cat.automatic");
+    expect(REPORT_CATEGORIES).not.toContain(REPORT_AUTOMATIC);
   });
 });

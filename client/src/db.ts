@@ -505,6 +505,8 @@ export function connect() {
               // The burst-rate meter, so the UI can say why an action stopped landing.
               // Owner-scoped for the same reason: nobody else's rate is any of our business.
               `SELECT * FROM player_action_meter WHERE identity = x'${primaryHex}'`,
+              // The per-kind rate buckets (small sends), for the same reason.
+              `SELECT * FROM player_rate_meter WHERE identity = x'${primaryHex}'`,
               `SELECT * FROM attack_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM upgrade_automation WHERE owner_id = x'${primaryHex}'`,
               `SELECT * FROM sun_attack_automation WHERE owner_id = x'${primaryHex}'`,

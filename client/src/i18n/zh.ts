@@ -715,6 +715,8 @@ export const zh: Catalog = {
     `已在 ${f.n(count)} 个${noun}上设置自动攻击，阈值 ${f.n(threshold)} ${unit}。`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `同时操作过多。${f.n(seconds)} 秒后恢复操作。`,
+  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
+    `小规模派遣已暂停。低于最低数量的派遣将在 ${f.n(seconds)} 秒后恢复。`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
     `已在 ${f.n(count)} 个${noun}上开启自动升级。`,
   "toast.autoUpgradeCleared": (f: Fmt, count: number, noun: string) =>
@@ -1317,6 +1319,7 @@ export const zh: Catalog = {
   "report.cat.name": "冒犯性名字",
   "report.cat.griefing": "恶意破坏",
   "report.cat.other": "其他",
+  "report.cat.automatic": "自动：频率限制",
 
   // ── 页面标题 ──────────────────────────────────────────────────────────────────────────
   "a11y.pageTitle": "开始玩 Swarm MMO",

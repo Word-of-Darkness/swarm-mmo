@@ -19,6 +19,7 @@ import {
   MOD_SOLO_BAN_MAX_HOURS,
   MOD_UNMUTE,
   MOD_WARN,
+  REPORT_AUTOMATIC,
   REPORT_CHAT,
   REPORT_CHEATING,
   REPORT_GRIEFING,
@@ -182,6 +183,8 @@ const CATEGORY_KEYS: Record<number, Key> = {
   [REPORT_NAME]: "report.cat.name",
   [REPORT_GRIEFING]: "report.cat.griefing",
   [REPORT_OTHER]: "report.cat.other",
+  // Filed by the server, never offered in the report dialog.
+  [REPORT_AUTOMATIC]: "report.cat.automatic",
 };
 
 export function reportCategoryKey(category: number): Key {

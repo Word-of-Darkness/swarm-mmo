@@ -171,6 +171,7 @@ import PlayerActionMeterRow from "./player_action_meter_table";
 import PlayerBoostRow from "./player_boost_table";
 import PlayerPrivateRow from "./player_private_table";
 import PlayerQuest2Row from "./player_quest_2_table";
+import PlayerRateMeterRow from "./player_rate_meter_table";
 import PlayerScoreRow from "./player_score_table";
 import PlayerTechRow from "./player_tech_table";
 import PlayerUnlockRow from "./player_unlock_table";
@@ -659,6 +660,21 @@ const tablesSchema = __schema({
       { name: 'player_quest2_quest_row_id_key', constraint: 'unique', columns: ['questRowId'] },
     ],
   }, PlayerQuest2Row),
+  playerRateMeter: __table({
+    name: 'player_rate_meter',
+    indexes: [
+      { accessor: 'id', name: 'player_rate_meter_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'rate_meter_by_owner_bucket', name: 'player_rate_meter_identity_bucket_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+        'bucket',
+      ] },
+    ],
+    constraints: [
+      { name: 'player_rate_meter_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, PlayerRateMeterRow),
   playerScore: __table({
     name: 'player_score',
     indexes: [
@@ -974,6 +990,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "player_private": Omit<typeof tablesSchema.schemaType.tables["playerPrivate"], "accessorName"> & { readonly accessorName: "player_private" };
     /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
     readonly "player_quest2": Omit<typeof tablesSchema.schemaType.tables["playerQuest2"], "accessorName"> & { readonly accessorName: "player_quest2" };
+    /** @deprecated Use `playerRateMeter` instead. This alias will be removed in the next major version. */
+    readonly "player_rate_meter": Omit<typeof tablesSchema.schemaType.tables["playerRateMeter"], "accessorName"> & { readonly accessorName: "player_rate_meter" };
     /** @deprecated Use `playerScore` instead. This alias will be removed in the next major version. */
     readonly "player_score": Omit<typeof tablesSchema.schemaType.tables["playerScore"], "accessorName"> & { readonly accessorName: "player_score" };
     /** @deprecated Use `playerTech` instead. This alias will be removed in the next major version. */
@@ -1027,6 +1045,7 @@ const tableAccessorAliases = {
   "player_boost": "playerBoost",
   "player_private": "playerPrivate",
   "player_quest2": "playerQuest2",
+  "player_rate_meter": "playerRateMeter",
   "player_score": "playerScore",
   "player_tech": "playerTech",
   "player_unlock": "playerUnlock",
@@ -1099,6 +1118,8 @@ export type DbView = __DbViewBase & {
   readonly "player_private": __DbViewBase["playerPrivate"];
   /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
   readonly "player_quest2": __DbViewBase["playerQuest2"];
+  /** @deprecated Use `playerRateMeter` instead. This alias will be removed in the next major version. */
+  readonly "player_rate_meter": __DbViewBase["playerRateMeter"];
   /** @deprecated Use `playerScore` instead. This alias will be removed in the next major version. */
   readonly "player_score": __DbViewBase["playerScore"];
   /** @deprecated Use `playerTech` instead. This alias will be removed in the next major version. */
@@ -1161,6 +1182,8 @@ export type Tables = __TablesBase & {
   readonly "player_private": __TablesBase["playerPrivate"];
   /** @deprecated Use `playerQuest2` instead. This alias will be removed in the next major version. */
   readonly "player_quest2": __TablesBase["playerQuest2"];
+  /** @deprecated Use `playerRateMeter` instead. This alias will be removed in the next major version. */
+  readonly "player_rate_meter": __TablesBase["playerRateMeter"];
   /** @deprecated Use `playerScore` instead. This alias will be removed in the next major version. */
   readonly "player_score": __TablesBase["playerScore"];
   /** @deprecated Use `playerTech` instead. This alias will be removed in the next major version. */
