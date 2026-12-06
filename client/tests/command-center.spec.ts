@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "./helpers/base-test";
-import { enterGame, getServiceToken, callAsPlayer, callAsOwner } from "./helpers/test-utils";
+import { enterGame, getServiceToken, callAsPlayer, callAsOwner, openPanel as openHudPanel } from "./helpers/test-utils";
 import { col, UNOWNED_KEY, querySqlAsOwner, scheduleAtMs } from "./helpers/db";
 import { RATE_BUCKET_SMALL_SEND, REPORT_AUTOMATIC, SMALL_SEND_BURST_MAX } from "../src/balance.generated";
 
@@ -102,7 +102,7 @@ async function listedIds(page: Page): Promise<number[]> {
 }
 
 async function openPanel(page: Page) {
-  await page.locator("[title='Command Center']").click();
+  await openHudPanel(page, "command");
   await expect(panel(page)).toBeVisible({ timeout: 5000 });
 }
 
@@ -1713,7 +1713,7 @@ test.describe("Command Center", () => {
 
     // Centre the camera on the largest holding, now one of the granted planets, via the
     // Focus panel's quick focus rather than the button directly: the button opens a panel.
-    await page.locator("[title='Focus']").click();
+    await openHudPanel(page, "focus");
     await page.getByRole("button", { name: "Quick focus" }).click();
     await page.locator(".side-panel button[aria-label='Close']").click();
 

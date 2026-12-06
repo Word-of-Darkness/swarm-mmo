@@ -16,8 +16,10 @@ import {
 } from "./attestation";
 import GameCanvas, { type GameCanvasHandle } from "./GameCanvas";
 import { LandingScreen, LoginScreen, type GuestBlocked } from "./LandingScreen";
-import TopBar from "./TopBar";
-import QuestPanel from "./QuestPanel";
+import TopBar, { type ActivePopup } from "./TopBar";
+import PanelGroupProvider from "./PanelGroupProvider";
+import HudTour from "./HudTour";
+import AwayRecap from "./AwayRecap";
 import PatchNotesPanel from "./PatchNotesPanel";
 import InstallPromptPanel from "./InstallPromptPanel";
 import SalePopup from "./SalePopup";
@@ -41,10 +43,12 @@ const PlayerPanel = lazy(() => import("./PlayerPanel"));
 const ChatPanel = lazy(() => import("./ChatPanel"));
 const ClanPanel = lazy(() => import("./ClanPanel"));
 const ModPanel = lazy(() => import("./ModPanel"));
+const HelpPanel = lazy(() => import("./HelpPanel"));
+const QuestPanel = lazy(() => import("./QuestPanel"));
 import { BannedOverlay, BannedScreen, WarningNotice } from "./SanctionNotices";
 import { ERR_BANNED } from "./moderation";
 import { initPushIfEnabled } from "./pushNotifications";
-import { belowTopBar, isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY, Z_NOTICE } from "./constants";
+import { aboveHudBottom, belowTopBar, isValidReferralCode, PLAY_PATH, REFERRAL_CODE_KEY } from "./constants";
 import { cssVar } from "./palette";
 import { ToastHost } from "./toast";
 import { AnnouncerHost, announce } from "./announcer";
@@ -57,9 +61,9 @@ import { settleWithin, TimeoutError, withTimeout } from "./timeout";
 import { isWorldGenerating, SPAWN_MAX_RETRIES, SPAWN_RETRY_MS, spawnFailureReason } from "./spawnRetry";
 import { safeLocal, safeSession } from "./storage";
 import { TUTORIAL_STARTED_KEY } from "./funnelBackfill";
+import { FONT_FAMILY, FONT_MONO, FS, NOTICE_BAD_BG, NOTICE_BAD_TEXT, Z_NOTICE } from "./theme";
 
 type Screen = "landing" | "login" | "game" | "banned";
-type ActivePopup = "leaderboard" | "logs" | "chat" | "user" | "cosmetics" | "tech" | "player" | "clan" | "command" | "focus" | "moderation" | null;
 
 // How long a brand-new account waits for the browser check before spawning anyway. The
 // server decides whether the check was needed, so a slow or broken solve costs a refusal
@@ -177,6 +181,10 @@ export default function App() {
   // Unanswered spawn calls in the current entry attempt; see SPAWN_MAX_TIMEOUTS.
   const spawnTimeoutsRef = useRef(0);
   const [activePopup, setActivePopup] = useState<ActivePopup>(null);
+  // Bumped on every paid quest completion: the resource bar pulses the credit figure.
+  const [creditBump, setCreditBump] = useState(0);
+  // The HUD tour: started once after the first quest, or again from Help.
+  const [tour, setTour] = useState({ run: 0, force: false });
   const [viewedPlayerIdentity, setViewedPlayerIdentity] = useState<string | null>(null);
   const connectingRef = useRef(false);
   const connRef = useRef<DbConnection | null>(null);
@@ -647,10 +655,14 @@ export default function App() {
         myIdentity={myIdentity}
         activePopup={activePopup}
         setActivePopup={setActivePopup}
+        creditBump={creditBump}
       />
       {/* No fallback: a panel chunk is a few kB from the same origin, and flashing a
           spinner into the slot for one frame reads worse than the panel simply appearing. */}
+      <PanelGroupProvider conn={conn} myIdentity={myIdentity} activePopup={activePopup} setActivePopup={setActivePopup}>
       <Suspense fallback={null}>
+        {activePopup === "help" && <HelpPanel onClose={() => setActivePopup(null)} onReplayTour={() => { setActivePopup(null); setTour((s) => ({ run: s.run + 1, force: true })); }} />}
+        {activePopup === "quests" && <QuestPanel conn={conn} myIdentity={myIdentity} onClose={() => setActivePopup(null)} />}
         {activePopup === "leaderboard" && <LeaderboardPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusIdentity={openPlayerPanel} />}
         {activePopup === "logs" && <LogsPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onFocusPlanet={(x, y) => { gameRef.current?.focusPlanet(x, y); if (phone) setActivePopup(null); }} />}
         {activePopup === "chat" && <ChatPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} onViewPlayer={openPlayerPanel} />}
@@ -663,10 +675,13 @@ export default function App() {
         {activePopup === "focus" && <FocusPanel conn={conn} myIdentity={myIdentity} open onClose={() => setActivePopup(null)} canvasRef={gameRef} />}
         {activePopup === "player" && <PlayerPanel conn={conn} myIdentity={myIdentity} viewedIdentity={viewedPlayerIdentity} open onClose={() => setActivePopup(playerReturnTo)} onFocusMap={(id) => { gameRef.current?.focusIdentity(id); if (phone) setActivePopup(null); }} />}
       </Suspense>
+      </PanelGroupProvider>
       <AnnouncerHost />
       <LogAnnouncer conn={conn} myIdentity={myIdentity} />
       <FunnelTracker conn={conn} myIdentity={myIdentity} />
-      <QuestEvents conn={conn} myIdentity={myIdentity} />
+      <QuestEvents conn={conn} myIdentity={myIdentity} onReward={() => setCreditBump((n) => n + 1)} onFirstQuest={() => setTour((s) => ({ run: s.run + 1, force: false }))} />
+      <HudTour run={tour.run} force={tour.force} />
+      <AwayRecap conn={conn} myIdentity={myIdentity} onShowGoal={() => setActivePopup("quests")} />
       <ToastHost phone={phone} />
       <ShortcutsHost />
       {connNotice !== "ok" && (
@@ -680,7 +695,7 @@ export default function App() {
           ariaHidden
           style={{
             position: "absolute",
-            bottom: phone ? "calc(160px + env(safe-area-inset-bottom))" : 104,
+            bottom: aboveHudBottom(phone ? 96 : 104),
             ...bottomNoticeSlot(phone),
             padding: "6px 12px",
             pointerEvents: "none",
@@ -706,20 +721,22 @@ export default function App() {
             margin: "0.5rem",
             padding: "0.5rem 0.75rem",
             borderRadius: 8,
-            background: "rgba(40, 8, 16, 0.92)",
-            color: "#ffb4c4",
-            font: "500 0.8rem/1.35 system-ui, sans-serif",
+            background: NOTICE_BAD_BG,
+            color: NOTICE_BAD_TEXT,
+            fontFamily: FONT_FAMILY,
+            fontSize: FS.sm,
+            fontWeight: 500,
+            lineHeight: 1.35,
             textAlign: "center",
             pointerEvents: "none",
           }}
         >
           {t("attest.blocked")}
-          <div style={{ marginTop: "0.25rem", opacity: 0.65, font: "400 0.7rem/1.3 ui-monospace, monospace" }}>
+          <div style={{ marginTop: "0.25rem", opacity: 0.65, fontFamily: FONT_MONO, fontSize: FS.xs, lineHeight: 1.3 }}>
             {checkBlocked}
           </div>
         </div>
       )}
-      <QuestPanel conn={conn} myIdentity={myIdentity} />
       {/* Last, so they mount over everything, and inside this branch so none can ever land
           on top of the connecting splash. Patch notes read before the sale offer, which reads
           before the install popup, which reads before the tip, so each is held back until the one before it has had its

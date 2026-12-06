@@ -24,9 +24,9 @@ const ZOOM_FLOOR = 0.0005;
  *  in z-sun-relay.spec.ts / attack-dial.spec.ts: any of these swallows a click meant for
  *  the canvas underneath it. */
 const OVERLAYS = [
-  { minX: 620, maxX: 1280, minY: 0, maxY: 100 }, // top bar of round buttons
-  { minX: 0, maxX: 320, minY: 470, maxY: 720 }, // Quests panel
-  { minX: 1170, maxX: 1280, minY: 620, maxY: 720 }, // zoom / box-select buttons
+  { minX: 0, maxX: 240, minY: 0, maxY: 70 }, // resource bar (and the goal chip while the tutorial runs)
+  { minX: 740, maxX: 1280, minY: 0, maxY: 70 }, // navigation
+  { minX: 1180, maxX: 1280, minY: 340, maxY: 720 }, // map tools: lines, select, zoom, cursor, shortcuts
   // The "N planets/suns/... selected" readout and its action row, centred at the top of
   // the canvas whenever a selection is live. Generous and centre-anchored rather than
   // measured, since its width varies with which buttons a given selection kind shows.
@@ -36,6 +36,8 @@ const OVERLAYS = [
 const DIAL_REACH = 128;
 
 export function dialIsPressable(p: { x: number; y: number }, viewport: { width: number; height: number }) {
+  // The drop point itself must be canvas, not HUD: a click there would land on the HUD.
+  if (OVERLAYS.some((o) => p.x >= o.minX && p.x <= o.maxX && p.y >= o.minY && p.y <= o.maxY)) return false;
   const cx = Math.min(Math.max(p.x, DIAL_REACH), viewport.width - DIAL_REACH);
   const cy = Math.min(Math.max(p.y, DIAL_REACH), viewport.height - DIAL_REACH);
   return OVERLAYS.every(
