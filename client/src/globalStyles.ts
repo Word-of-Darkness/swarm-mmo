@@ -96,6 +96,10 @@ body.touch-ui .touch-hit { min-height: ${TOUCH_TARGET}px; min-width: ${TOUCH_TAR
   .side-panel { width: min(420px, 58vw) !important; }
 }
 @keyframes sheet-in { from { transform: translateY(40%); opacity: 0.4; } to { transform: translateY(0); opacity: 1; } }
+/* The body scrolls, so nothing in it needs to shrink. Without this a child with its own
+   overflow (a tab row, a list) may be squeezed to nothing once the content is taller than
+   the panel. An inline flex value, such as the chat list's, still wins. */
+.side-panel-body > * { flex-shrink: 0; }
 .side-panel .sheet-grab { display: none; }
 @media (max-width: 600px) { .side-panel .sheet-grab { display: block; } }
 /* The first-send coach points at the map; a panel open over the map hides it until it closes. */
