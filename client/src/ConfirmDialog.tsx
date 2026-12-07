@@ -2,15 +2,14 @@ import { useEffect, useState } from "react";
 import { useT } from "./i18n";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
-import { FONT_FAMILY, CYAN } from "./constants";
 import {
   modalActionButtonLayout,
   modalActionButtonStyle,
   modalActionsRowStyle,
   ModalOverlay,
   ModalTitle,
-  TEXT_MUTED,
 } from "./PanelUI";
+import { ACCENT, ACCENT_INK, FONT_FAMILY, FS, RAISED_BG, TEXT_DISABLED, TEXT_MUTED } from "./theme";
 
 /**
  * Reusable confirmation modal. Every premium-currency (credit) spend routes
@@ -75,16 +74,16 @@ export default function ConfirmDialog({
     <ModalOverlay onDismiss={dismiss} zIndex={2000} width={320} testId="confirm-dialog">
       <ModalTitle>{title}</ModalTitle>
       {detail && (
-        <div style={{ color: TEXT_MUTED, fontSize: "0.82rem", lineHeight: 1.5 }}>{detail}</div>
+        <div style={{ color: TEXT_MUTED, fontSize: FS.sm, lineHeight: 1.5 }}>{detail}</div>
       )}
       {checkboxLabel && (
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "0.8rem", color: TEXT_MUTED, cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: FS.sm, color: TEXT_MUTED, cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={checked}
             disabled={busy}
             onChange={(e) => setChecked(e.target.checked)}
-            style={{ accentColor: CYAN }}
+            style={{ accentColor: ACCENT }}
           />
           {checkboxLabel}
         </label>
@@ -100,12 +99,12 @@ export default function ConfirmDialog({
           data-autofocus
           style={{
             ...modalActionButtonLayout,
-            fontSize: "0.8rem",
+            fontSize: FS.sm,
             fontFamily: FONT_FAMILY,
             fontWeight: 700,
-            background: canConfirm ? CYAN : "rgba(255, 255, 255, 0.08)",
-            color: canConfirm ? "#04040a" : TEXT_MUTED,
-            border: `1px solid ${canConfirm ? CYAN : "rgba(255, 255, 255, 0.15)"}`,
+            background: canConfirm ? ACCENT : RAISED_BG,
+            color: canConfirm ? ACCENT_INK : TEXT_DISABLED,
+            border: `1px solid ${canConfirm ? ACCENT : RAISED_BG}`,
             borderRadius: 6,
             cursor: canConfirm ? "pointer" : "default",
           }}

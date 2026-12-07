@@ -5,7 +5,7 @@ import { Download, X } from "lucide-react";
 import { useEscapeToClose } from "./escapeLayer";
 import IconButton from "./IconButton";
 import { useInstallPrompt } from "./installPrompt";
-import { CYAN, FONT_FAMILY, Z_POPOVER } from "./constants";
+import { FONT_FAMILY, FS, PANEL_BG, PANEL_BORDER, SHADOW, TEXT_FAINT, TEXT_MUTED, TEXT_STRONG, Z_POPOVER } from "./theme";
 
 // Clear of the popover's own width (220) plus a margin, so it never runs off the right
 // edge on a narrow screen.
@@ -84,20 +84,20 @@ export default function InstallButton() {
             left: popoverPos.left,
             width: POPOVER_WIDTH,
             zIndex: Z_POPOVER,
-            background: "rgba(10, 10, 20, 0.97)",
-            border: `1px solid ${CYAN}33`,
+            background: PANEL_BG,
+            border: `1px solid ${PANEL_BORDER}`,
             borderRadius: 12,
             padding: "12px 14px",
             display: "flex",
             alignItems: "flex-start",
             gap: 8,
             fontFamily: FONT_FAMILY,
-            boxShadow: "0 4px 24px rgba(0, 229, 255, 0.1)",
+            boxShadow: SHADOW,
           }}
         >
           <div style={{ flex: 1 }}>
-            <div style={{ color: "#fff", fontSize: "0.85rem", fontWeight: 600 }}>{t("install.cta")}</div>
-            <div style={{ color: "#99a", fontSize: "0.75rem", marginTop: 2, lineHeight: 1.4 }}>
+            <div style={{ color: TEXT_STRONG, fontSize: FS.md, fontWeight: 600 }}>{t("install.cta")}</div>
+            <div style={{ color: TEXT_MUTED, fontSize: FS.xs, marginTop: 2, lineHeight: 1.4 }}>
               {t("install.iosHelp")}
             </div>
           </div>
@@ -106,7 +106,7 @@ export default function InstallButton() {
             style={{
               background: "none",
               border: "none",
-              color: "#667",
+              color: TEXT_FAINT,
               cursor: "pointer",
               padding: "0 2px",
               lineHeight: 0,
