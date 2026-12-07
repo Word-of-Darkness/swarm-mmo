@@ -26,7 +26,7 @@ import { emoteAlpha, emoteGlyph, emoteTarget, targetBody } from "./emotes";
 import type { EmoteTarget, NamedBody } from "./generated/types";
 import { isTouchDevice, useViewport } from "./useViewport";
 import { arrivingToCaptureAt, arrivingToCaptureBase } from "./combat";
-import { RATE_BUCKET_SMALL_SEND, SMALL_SWARM_REGEN_MS, SWARM_SPEED_RIM } from "./balance.generated";
+import { SMALL_SWARM_REGEN_MS, SWARM_SPEED_RIM } from "./balance.generated";
 import { RATE_BUCKET_SMALL_SWARM, smallSwarmsLeft } from "./smallSwarmAllowance";
 import { collectMovements, sunSwarmTargetOwner, swarmTargetOwner, type Movement } from "./movements";
 import { automationTargetPos, isFriendly, strategicRelation } from "./mapRelations";
@@ -179,7 +179,7 @@ import { DRAG_END_REPORTS, trackFirstN, trackOnce, wasTracked } from "./track";
 import { attackDescriptorFor, autoUpgradeToggle, dropVerdict, groupPreviewAnchor, groupTargetAllowed, LONG_PRESS_MS, tapOnOwnBodyWhileSelected, TIER, touchDropSlopPx, touchSlopPx, UNIT_KEY, type BodyKind } from "./targeting";
 import { haptic } from "./haptics";
 import { safeAreaInsets } from "./safeArea";
-import { useActionLockout, useRateLockout, type RateSource } from "./useActionLockout";
+import { useActionLockout } from "./useActionLockout";
 import { getMyClan, getAllianceHexes } from "./dbHelpers";
 import {
   IMPACT_SPARKS,
@@ -251,7 +251,6 @@ function travelTimeRangeLabel(
 // readable when the whole scene scales down. The probe count is knocked out in MAP_BG
 // because it sits on a bright body. Everything below is measured off SUN_BODY_RADIUS_PX,
 // which is why that one is pinned in constants.ts rather than derived from a planet.
-const SMALL_SEND_SOURCE: RateSource = { kind: "bucket", bucket: RATE_BUCKET_SMALL_SEND };
 const SUN_HALO_INNER_R = SUN_BODY_RADIUS_PX * 1.09;
 const SUN_HALO_INNER_W = 3;
 const SUN_HALO_OUTER_R = SUN_BODY_RADIUS_PX * 1.22;
@@ -989,14 +988,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // Only on the transition into a lockout; the seconds are read at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lockedOut]);
-  // Seconds left on the small-send pause: only sends below the small-send threshold are
-  // refused, so the rest of the game keeps working and the notice says which sends.
-  const smallSendSeconds = useRateLockout(conn, myIdentity, SMALL_SEND_SOURCE);
-  const smallSendsPaused = smallSendSeconds > 0;
-  useEffect(() => {
-    if (smallSendsPaused) announce(t("toast.smallSendsPaused", smallSendSeconds), "assertive");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [smallSendsPaused]);
 
   // Say why an action did nothing, at the point on the map where it was attempted.
   const showFlash = useCallback((text: string, worldX: number, worldY: number) => {
@@ -7033,12 +7024,27 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // `snapId` names the dial detent the player released on. The exact-send detent carries an
   // exact payload rather than a percentage: 1% of a mid-game stockpile is hundreds of
   // probes, so rounding the requirement up to a whole percent would overpay every time.
+  // Every small send uses one point of the small-swarm allowance. The server holds back the
+  // small ones past what is left without an error (see `send_reducer!`), so say so here, or
+  // those bodies would just stay put.
+  const warnHeldSmallSwarms = (key: Parameters<typeof smallSendThreshold>[0], counts: number[]) => {
+    const threshold = smallSendThreshold(key);
+    const small = counts.filter((count) => threshold > count).length;
+    if (small === 0) return;
+    const row = [...conn.db.player_rate_meter.iter()].find(
+      (m) => hexOf(m.identity) === myIdentity && m.bucket === RATE_BUCKET_SMALL_SWARM,
+    );
+    const held = small - smallSwarmsLeft(row, serverNow());
+    if (held > 0) showToast(t("toast.smallSwarmsHeld", held, 1000 / SMALL_SWARM_REGEN_MS), "error");
+  };
+
   const handleAttackSend = (percent: number, snapId?: string) => {
     if (attackSlider) {
       const { descriptor, targetId, exact } = attackSlider;
       if (exact && snapId === EXACT_SNAP[exact.reason]) {
         // Single source by construction (see `exactSendQuote`), so there is one launch.
         const [s] = attackSlider.sources;
+        warnHeldSmallSwarms(descriptor.key, [exact.probes]);
         descriptor.launch(conn, { sourceId: s.id, targetId, count: exact.probes, viaGateId: attackSlider.jump?.via ?? undefined });
         setAttackSlider(null);
         return;
@@ -7059,19 +7065,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (count < s.floor || count > s.max) continue;
         sources.push({ sourceId: s.id, count });
       }
-      // A send from two or more planets or suns uses the small-swarm allowance for each
-      // small one. The server holds back the small entries past what is left; say so here,
-      // or those bodies would just stay put. A base sends one call per source and is not
-      // part of it.
-      if (sources.length >= 2 && descriptor.sourceKind !== "base") {
-        const threshold = smallSendThreshold(descriptor.key);
-        const small = sources.filter((src) => threshold > src.count).length;
-        const row = [...conn.db.player_rate_meter.iter()].find(
-          (m) => hexOf(m.identity) === myIdentity && m.bucket === RATE_BUCKET_SMALL_SWARM,
-        );
-        const held = small - smallSwarmsLeft(row, serverNow());
-        if (held > 0) showToast(t("toast.smallSwarmsHeld", held, 1000 / SMALL_SWARM_REGEN_MS), "error");
-      }
+      warnHeldSmallSwarms(descriptor.key, sources.map((src) => src.count));
       const via = attackSlider.jump?.via;
       if (via != null) {
         // A jump is a single Warp Gate source by construction.
@@ -7433,19 +7427,6 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           color: cssVar.alert,
         }}>
           {t("toast.rateLimited", lockoutSeconds)}
-        </OverlayChip>
-      )}
-      {lockoutSeconds === 0 && smallSendSeconds > 0 && (
-        <OverlayChip ariaHidden testId="small-send-paused" style={{
-          position: "absolute",
-          bottom: aboveHudBottom(phone ? 56 : 64),
-          ...bottomNoticeSlot(phone),
-          padding: "6px 12px",
-          pointerEvents: "none",
-          zIndex: Z_NOTICE,
-          color: cssVar.alert,
-        }}>
-          {t("toast.smallSendsPaused", smallSendSeconds)}
         </OverlayChip>
       )}
       {/* The select mode's bar: what the mode does, the switch that makes each box add to

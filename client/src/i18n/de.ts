@@ -593,8 +593,6 @@ export const de: Catalog = {
     `Auto-Angriff auf ${f.n(count)} ${noun} bei ${f.n(threshold)} ${unit} gesetzt.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Zu viele Aktionen auf einmal. Aktionen wieder möglich in ${f.n(seconds)}s.`,
-  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
-    `Kleine Sendungen pausiert. Sendungen unter dem Minimum wieder möglich in ${f.n(seconds)}s.`,
   "toast.smallSwarmsHeld": (f: Fmt, count: number, perSecond: number) =>
     `${f.n(count)} kleine Schwärme zurückgehalten: Das Kleinschwarm-Kontingent ist aufgebraucht. Es füllt sich um ${f.n(perSecond)} pro Sekunde auf.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

@@ -718,8 +718,6 @@ export const fr: Catalog = {
     `Attaque automatique définie sur ${f.n(count)} ${noun} à ${f.n(threshold)} ${unit}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Trop d'actions à la fois. Les actions reprennent dans ${f.n(seconds)}s.`,
-  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
-    `Petits envois en pause. Les envois sous le minimum reprennent dans ${f.n(seconds)}s.`,
   "toast.smallSwarmsHeld": (f: Fmt, count: number, perSecond: number) =>
     `${f.n(count)} petits essaims retenus : la réserve de petits essaims est épuisée. Elle se recharge de ${f.n(perSecond)} par seconde.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

@@ -27,6 +27,18 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-12-07T10:40:00.000Z",
+    text: {
+      en: "Single small sends no longer have a limit of their own and are never paused. Every small swarm, sent from the dial, from several bodies at once or from the Command Center, now uses the same allowance of 300 that refills by 2 a second; past it, small swarms are held back and the rest of the send goes out.",
+      de: "Einzelne kleine Sendungen haben kein eigenes Limit mehr und werden nie pausiert. Jeder kleine Schwarm, ob vom Senderad, von mehreren Körpern gleichzeitig oder aus der Kommandozentrale gesendet, verbraucht jetzt dasselbe Kontingent von 300, das sich um 2 pro Sekunde auffüllt; darüber hinaus werden kleine Schwärme zurückgehalten, und der Rest der Sendung geht los.",
+      es: "Los envíos pequeños individuales ya no tienen un límite propio y nunca se pausan. Cada enjambre pequeño, enviado desde el dial, desde varios cuerpos a la vez o desde el Centro de mando, usa ahora la misma reserva de 300, que se recarga 2 por segundo; pasado ese punto, los enjambres pequeños se retienen y el resto del envío sale.",
+      fr: "Les petits envois individuels n'ont plus de limite propre et ne sont jamais suspendus. Chaque petit essaim, envoyé depuis le cadran, depuis plusieurs corps à la fois ou depuis le Centre de commandement, utilise désormais la même réserve de 300, qui se recharge de 2 par seconde ; au-delà, les petits essaims sont retenus et le reste de l'envoi part.",
+      tr: "Tek tek yapılan küçük yollamaların artık kendi sınırı yok ve hiç duraklatılmıyor. Çarktan, aynı anda birkaç cisimden ya da Komuta Merkezi'nden yollanan her küçük sürü artık saniyede 2 yenilenen aynı 300'lük hakkı kullanıyor; hak bitince küçük sürüler geri tutuluyor, yollamanın geri kalanı yola çıkıyor.",
+      ru: "У одиночных малых отправок больше нет собственного лимита, и их никогда не приостанавливают. Каждый малый рой, отправленный с диска, сразу из нескольких тел или из Командного центра, теперь расходует один и тот же запас в 300, который пополняется на 2 в секунду; сверх него малые рои удерживаются, а остальная часть отправки уходит.",
+      zh: "单次小型发送不再有自己的限制，也不会被暂停。每一支小型舰群，无论从转盘、同时从多个天体还是从指挥中心发出，现在都使用同一份 300 的额度，每秒恢复 2；超出后小型舰群会被扣留，发送的其他部分照常出发。",
+    },
+  },
+  {
     at: "2026-12-06T14:45:00.000Z",
     text: {
       en: "New interface. A resource bar at the top left shows credits, probes with their production per minute, and planets owned. The quest card is replaced by a next goal chip that opens the quest list, which now holds Skip tutorial. Navigation is grouped into Empire, Logs, Social, Ranks and Help, with Account behind your avatar, and panels open as a sheet from the bottom on a phone held upright.",
