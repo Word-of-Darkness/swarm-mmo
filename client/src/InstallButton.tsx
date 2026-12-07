@@ -1,18 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cardSurfaceStyle, CloseButton } from "./PanelUI";
 import { createPortal } from "react-dom";
 import { useT } from "./i18n";
-import { Download, X } from "lucide-react";
+import { Download } from "lucide-react";
 import { useEscapeToClose } from "./escapeLayer";
 import IconButton from "./IconButton";
+import type { HudLayout } from "./hudLayout";
 import { useInstallPrompt } from "./installPrompt";
-import { FONT_FAMILY, FS, PANEL_BG, PANEL_BORDER, SHADOW, TEXT_FAINT, TEXT_MUTED, TEXT_STRONG, Z_POPOVER } from "./theme";
+import { FS, TEXT_MUTED, TEXT_STRONG, Z_POPOVER } from "./theme";
 
 // Clear of the popover's own width (220) plus a margin, so it never runs off the right
 // edge on a narrow screen.
 const POPOVER_WIDTH = 220;
 const POPOVER_MARGIN = 8;
 
-export default function InstallButton() {
+export default function InstallButton({ layout }: { layout: HudLayout }) {
   const t = useT();
   const { canInstall, needsIosInstructions, install } = useInstallPrompt();
   const [showIosHelp, setShowIosHelp] = useState(false);
@@ -66,7 +68,11 @@ export default function InstallButton() {
     <div ref={anchorRef} style={{ position: "relative", flexShrink: 0 }}>
       <IconButton
         icon={<Download size={18} />}
-        label={t("install.label")}
+        // Same form as the account button beside it: labelled in the wide top row, an
+        // icon on a phone, where the row is shared with the resources.
+        label={layout === "wide" ? t("install.label") : undefined}
+        shape={layout === "wide" ? "inline" : "tile"}
+        bare={layout === "landscape"}
         active={showIosHelp}
         onClick={() => {
           if (needsIosInstructions) setShowIosHelp((v) => !v);
@@ -84,15 +90,11 @@ export default function InstallButton() {
             left: popoverPos.left,
             width: POPOVER_WIDTH,
             zIndex: Z_POPOVER,
-            background: PANEL_BG,
-            border: `1px solid ${PANEL_BORDER}`,
-            borderRadius: 12,
+            ...cardSurfaceStyle,
             padding: "12px 14px",
             display: "flex",
             alignItems: "flex-start",
             gap: 8,
-            fontFamily: FONT_FAMILY,
-            boxShadow: SHADOW,
           }}
         >
           <div style={{ flex: 1 }}>
@@ -101,22 +103,7 @@ export default function InstallButton() {
               {t("install.iosHelp")}
             </div>
           </div>
-          <button
-            onClick={() => setShowIosHelp(false)}
-            style={{
-              background: "none",
-              border: "none",
-              color: TEXT_FAINT,
-              cursor: "pointer",
-              padding: "0 2px",
-              lineHeight: 0,
-            }}
-            title={t("common.close")}
-            aria-label={t("common.close")}
-            className="touch-hit"
-          >
-            <X size={16} />
-          </button>
+          <CloseButton onClick={() => setShowIosHelp(false)} />
         </div>,
         document.body,
       )}

@@ -3,8 +3,8 @@ import { useId } from "react";
 import { WARP_GATE_LOSS_PCT } from "./balance.generated";
 import type { FriendlyGate } from "./derivedData";
 import { useT } from "./i18n";
-import { panelInputStyle } from "./PanelUI";
-import { ACCENT, FONT_FAMILY, FS, PANEL_BG, TEXT_MUTED } from "./theme";
+import { panelInputStyle, cardSurfaceStyle } from "./PanelUI";
+import { FS, TEXT_MUTED } from "./theme";
 
 /**
  * The "Jump via" selector the send dial gets when the source is your own Warp Gate. Lists
@@ -47,11 +47,8 @@ export default function JumpSelector({
         top,
         width,
         zIndex: 1300,
-        background: PANEL_BG,
-        border: `1px solid ${ACCENT}`,
-        borderRadius: 8,
+        ...cardSurfaceStyle,
         padding: 8,
-        fontFamily: FONT_FAMILY,
         fontSize: FS.xs,
         display: "flex",
         flexDirection: "column",

@@ -3,6 +3,7 @@
    only so they can be tested without a DOM, and `valueToT` is the scale callers need to
    place a detent at a value. All belong next to the dial they describe; a separate module
    would hide them. */
+import { cardSurfaceStyle } from "./PanelUI";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useFocusLayer } from "./focusTrap";
 import RadialCaption, { CAPTION_LINE_H } from "./RadialCaption";
@@ -10,10 +11,11 @@ import { screenInsetsWithHud } from "./hudLayout";
 import { clampRingCenter } from "./radialPlacement";
 import { haptic } from "./haptics";
 import { useViewport } from "./useViewport";
-import { ACCENT, BLACK, FONT_FAMILY, FS, PANEL_BG, PANEL_INPUT_BORDER, RADIUS, SHADOW, TEXT_COLOR, WHITE, withAlpha, Z_RADIAL } from "./theme";
+import { ACCENT, BLACK, FONT_FAMILY, FS, TEXT_COLOR, WHITE, withAlpha, Z_RADIAL } from "./theme";
 
 /** Width of the action card beside the ring on a wide screen. */
-const ACTION_CARD_W = 260;
+// Room for the three buttons in the longest translation (German) on one row.
+const ACTION_CARD_W = 360;
 /** Height kept clear at the bottom of a phone for the docked action bar. */
 const ACTION_BAR_RESERVE = 132;
 
@@ -560,11 +562,7 @@ export default function RadialSlider({
             flexDirection: "column",
             gap: 10,
             padding: 12,
-            background: PANEL_BG,
-            border: `1px solid ${PANEL_INPUT_BORDER}`,
-            borderRadius: RADIUS.lg,
-            boxShadow: SHADOW,
-            fontFamily: FONT_FAMILY,
+            ...cardSurfaceStyle,
           }}
         >
           {summary && (
@@ -572,7 +570,8 @@ export default function RadialSlider({
               {summary(value, snapId)}
             </div>
           )}
-          <div style={{ display: "flex", gap: 8 }}>{bottomControls(commit)}</div>
+          {/* Wraps rather than overflowing the card if a translation still runs long. */}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>{bottomControls(commit)}</div>
         </div>
       ) : null}
     </div>

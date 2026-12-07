@@ -27,7 +27,7 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
-    at: "2026-12-07T10:40:00.000Z",
+    at: "2026-12-07T11:21:00.000Z",
     text: {
       en: "Single small sends no longer have a limit of their own and are never paused. Every small swarm, sent from the dial, from several bodies at once or from the Command Center, now uses the same allowance of 300 that refills by 2 a second; past it, small swarms are held back and the rest of the send goes out.",
       de: "Einzelne kleine Sendungen haben kein eigenes Limit mehr und werden nie pausiert. Jeder kleine Schwarm, ob vom Senderad, von mehreren Körpern gleichzeitig oder aus der Kommandozentrale gesendet, verbraucht jetzt dasselbe Kontingent von 300, das sich um 2 pro Sekunde auffüllt; darüber hinaus werden kleine Schwärme zurückgehalten, und der Rest der Sendung geht los.",
@@ -36,6 +36,42 @@ export const PATCH_NOTES: PatchNote[] = [
       tr: "Tek tek yapılan küçük yollamaların artık kendi sınırı yok ve hiç duraklatılmıyor. Çarktan, aynı anda birkaç cisimden ya da Komuta Merkezi'nden yollanan her küçük sürü artık saniyede 2 yenilenen aynı 300'lük hakkı kullanıyor; hak bitince küçük sürüler geri tutuluyor, yollamanın geri kalanı yola çıkıyor.",
       ru: "У одиночных малых отправок больше нет собственного лимита, и их никогда не приостанавливают. Каждый малый рой, отправленный с диска, сразу из нескольких тел или из Командного центра, теперь расходует один и тот же запас в 300, который пополняется на 2 в секунду; сверх него малые рои удерживаются, а остальная часть отправки уходит.",
       zh: "单次小型发送不再有自己的限制，也不会被暂停。每一支小型舰群，无论从转盘、同时从多个天体还是从指挥中心发出，现在都使用同一份 300 的额度，每秒恢复 2；超出后小型舰群会被扣留，发送的其他部分照常出发。",
+    },
+  },
+  {
+    at: "2026-12-07T11:20:00.000Z",
+    text: {
+      en: "On a phone, the map no longer shifts when the browser's toolbar slides in or out, so an open send dial or planet menu stays on its planet.",
+      de: "Auf dem Handy verschiebt sich die Karte nicht mehr, wenn die Symbolleiste des Browsers ein- oder ausfährt; ein offener Sende-Regler oder ein Planetenmenü bleibt auf seinem Planeten.",
+      es: "En el móvil, el mapa ya no se desplaza cuando la barra del navegador aparece o desaparece, así que un dial de envío o un menú de planeta abierto se queda sobre su planeta.",
+      fr: "Sur téléphone, la carte ne se décale plus quand la barre d'outils du navigateur apparaît ou disparaît : un cadran d'envoi ou un menu de planète ouvert reste sur sa planète.",
+      tr: "Telefonda tarayıcının araç çubuğu açılıp kapandığında harita artık kaymıyor; açık bir gönderim kadranı veya gezegen menüsü gezegeninin üzerinde kalıyor.",
+      ru: "На телефоне карта больше не смещается, когда панель браузера появляется или скрывается, поэтому открытый диск отправки или меню планеты остаётся на своей планете.",
+      zh: "在手机上，浏览器工具栏弹出或收起时地图不再移动，打开的派遣转盘或行星菜单会停留在原来的行星上。",
+    },
+  },
+  {
+    at: "2026-12-07T09:11:00.000Z",
+    text: {
+      en: "The selection readout and its buttons now sit in a card at the bottom of the map instead of at the top centre, where they could cover the planet you wanted to tap. On a phone the map tools move up above it, and the first-send tip hides while you pick a target.",
+      de: "Die Anzeige der Auswahl und ihre Buttons sitzen jetzt in einer Karte am unteren Rand der Karte statt oben in der Mitte, wo sie den Planeten verdecken konnten, den du antippen wolltest. Auf dem Handy rücken die Kartenwerkzeuge darüber, und der Hinweis zum ersten Versand verschwindet, während du ein Ziel wählst.",
+      es: "El indicador de selección y sus botones están ahora en una tarjeta en la parte inferior del mapa en lugar de arriba en el centro, donde podían tapar el planeta que querías tocar. En el móvil las herramientas del mapa suben por encima, y el consejo del primer envío se oculta mientras eliges un objetivo.",
+      fr: "L'indicateur de sélection et ses boutons sont désormais dans une carte en bas de la carte plutôt qu'en haut au centre, où ils pouvaient masquer la planète à toucher. Sur téléphone, les outils de la carte remontent au-dessus, et l'astuce du premier envoi se masque pendant le choix d'une cible.",
+      tr: "Seçim göstergesi ve düğmeleri artık haritanın üst ortası yerine altındaki bir kartta; eskiden dokunmak istediğin gezegeni örtebiliyordu. Telefonda harita araçları onun üstüne çıkar ve hedef seçerken ilk gönderim ipucu gizlenir.",
+      ru: "Сводка выделения и её кнопки теперь находятся в карточке внизу карты, а не вверху по центру, где они могли закрывать планету, которую нужно нажать. На телефоне инструменты карты поднимаются над ней, а подсказка о первой отправке скрывается, пока вы выбираете цель.",
+      zh: "选择提示及其按钮现在位于地图底部的卡片中，而不是顶部中间，以前那里可能挡住你要点的行星。在手机上，地图工具会移到它上方；选择目标时，首次派遣的提示会隐藏。",
+    },
+  },
+  {
+    at: "2026-12-07T09:10:00.000Z",
+    text: {
+      en: "Interface buttons now share one shape and size: Account and Install match the navigation on a wide screen, the map tools are one width, and the send dial's buttons fit on one row in every language. Dialogs, popovers and the cards over the map share one frame and one close button.",
+      de: "Die Buttons der Oberfläche haben jetzt eine einheitliche Form und Größe: Konto und Install passen auf breiten Bildschirmen zur Navigation, die Kartenwerkzeuge sind gleich breit, und die Buttons des Sende-Reglers passen in jeder Sprache auf eine Zeile. Dialoge, Popups und die Karten über dem Spielfeld haben einen gemeinsamen Rahmen und denselben Schließen-Button.",
+      es: "Los botones de la interfaz comparten ahora forma y tamaño: Cuenta e Instalar coinciden con la navegación en pantallas anchas, las herramientas del mapa tienen el mismo ancho y los botones del dial de envío caben en una fila en todos los idiomas. Los diálogos, las ventanas emergentes y las tarjetas sobre el mapa comparten marco y botón de cierre.",
+      fr: "Les boutons de l'interface ont désormais une forme et une taille communes : Compte et Installer s'alignent sur la navigation sur grand écran, les outils de la carte ont la même largeur, et les boutons du cadran d'envoi tiennent sur une ligne dans toutes les langues. Les dialogues, les fenêtres contextuelles et les cartes au-dessus de la carte partagent un même cadre et un même bouton de fermeture.",
+      tr: "Arayüz düğmeleri artık tek bir biçim ve boyutta: geniş ekranda Hesap ve Yükle gezinmeyle aynı, harita araçları eşit genişlikte ve gönderim kadranının düğmeleri her dilde tek satıra sığıyor. Diyaloglar, açılır pencereler ve haritanın üstündeki kartlar aynı çerçeveyi ve kapatma düğmesini kullanıyor.",
+      ru: "Кнопки интерфейса теперь одной формы и размера: Профиль и Установить на широком экране совпадают с навигацией, инструменты карты одной ширины, а кнопки диска отправки помещаются в одну строку на любом языке. Диалоги, всплывающие окна и карточки над картой получили общую рамку и одну кнопку закрытия.",
+      zh: "界面按钮现在统一了形状和尺寸：宽屏上账户和安装与导航一致，地图工具宽度相同，派遣转盘的按钮在所有语言下都能排成一行。对话框、弹出框和地图上的卡片使用同一种边框和关闭按钮。",
     },
   },
   {

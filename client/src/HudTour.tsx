@@ -5,7 +5,7 @@ import CoachMark from "./CoachMark";
 import { panelButtonStyle } from "./PanelUI";
 import { useEscapeToClose } from "./escapeLayer";
 import { safeLocal } from "./storage";
-import { ACCENT, SCRIM, Z_COACH } from "./theme";
+import { ACCENT, RADIUS, SCRIM, Z_COACH } from "./theme";
 import type { Rect } from "./coachPlacement";
 import { HUD_TOUR_DONE_KEY, HUD_TOUR_STEPS } from "./hudTourSteps";
 
@@ -76,7 +76,7 @@ export default function HudTour({ run, force }: { run: number; force: boolean })
           top: target.y - pad,
           width: target.w + pad * 2,
           height: target.h + pad * 2,
-          borderRadius: 14,
+          borderRadius: RADIUS.md + pad,
           outline: `2px solid ${ACCENT}`,
           pointerEvents: "none",
         }}

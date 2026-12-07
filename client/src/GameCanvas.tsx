@@ -63,6 +63,7 @@ import {
   zoomedOutBodySize,
   belowTopBar,
   aboveHudBottom,
+  aboveSelectionTray,
   leftOfHudRail,
   EMOTE_DISC_PX,
   EMOTE_FADE_MS,
@@ -224,6 +225,8 @@ import {
   withAlpha,
 } from "./theme";
 import { hudInsetsPx, screenInsetsWithHud } from "./hudLayout";
+import SelectionTray from "./SelectionTray";
+import { cameraYAfterResize } from "./viewportResize";
 
 // Build the travel-time label for an attack menu: the spread across non-empty
 // sources. Speed depends on each source's distance from the galaxy center (not on
@@ -843,6 +846,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // is cleared, a tap on one of their own bodies is the send target rather than a selection
   // edit (see tapOnOwnBodyWhileSelected), so gathering between own planets works by tap too.
   const sendFromRef = useRef<bigint | null>(null);
+  // Mirrors whether `sendFromRef` is set, for the render: the selection tray says "tap the
+  // target" instead of its usual hint while a tap-to-send waits for one. Set only through
+  // `setSendFrom`, which keeps the two in step.
+  const [tapSending, setTapSending] = useState(false);
+  const setSendFrom = useCallback((id: bigint | null) => {
+    sendFromRef.current = id;
+    setTapSending(id !== null);
+  }, []);
   // Last known pointer position in screen coords, tracked with or without a drag so the
   // hover preview can hit-test the body under the cursor. Null when the pointer has left
   // the canvas, and cleared on touch end — a finger has no hover.
@@ -1786,10 +1797,10 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         trySendGroup("planet", selectedPlanetIdsRef.current, targetKind, targetId) ||
         trySendGroup("base", selectedBaseIdsRef.current, targetKind, targetId);
       // A tap-to-send is used up by the send it started.
-      if (sent) sendFromRef.current = null;
+      if (sent) setSendFrom(null);
       return sent;
     },
-    [trySendGroup],
+    [trySendGroup, setSendFrom],
   );
 
   /**
@@ -1969,7 +1980,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // popups are closed too since any of these can happen with one open, and closing one
   // that's already shut is a no-op.
   const clearSelection = useCallback(() => {
-    sendFromRef.current = null;
+    setSendFrom(null);
     selectedPlanetIdsRef.current.clear();
     selectedSunIdsRef.current.clear();
     selectedBlackHoleIdsRef.current.clear();
@@ -1978,7 +1989,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     setSunPopup(null);
     setBasePopup(null);
     syncSelCounts();
-  }, [syncSelCounts]);
+  }, [syncSelCounts, setSendFrom]);
 
   // Toggle membership of an own body in the multi-selection via the explicit Select
   // button. Selecting one clears the other three kinds (the four selectable sets are
@@ -2867,7 +2878,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // window moves between displays or zooms, both of which fire a resize.
     let currentDpr = getClampedDpr();
 
+    // The size the canvas was last laid out at, so a height-only change (a mobile toolbar
+    // sliding in or out) can keep the map still on screen. See cameraYAfterResize.
+    let laidOut = { width: 0, height: 0 };
     const resize = () => {
+      const now = { width: window.innerWidth, height: window.innerHeight };
+      const cam = cameraRef.current;
+      cam.y = cameraYAfterResize(cam.y, cam.zoom, laidOut, now);
+      laidOut = now;
       currentDpr = getClampedDpr();
       canvas.width = window.innerWidth * currentDpr;
       canvas.height = window.innerHeight * currentDpr;
@@ -5736,7 +5754,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // body is the target, so the caller goes on to send the selection there.
       if (sendFromRef.current !== null) {
         const source = sendFromRef.current;
-        sendFromRef.current = null;
+        setSendFrom(null);
         if (kind === "planet" && id === source) {
           clearSelection();
           return true;
@@ -7405,7 +7423,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       {cursorMode && cursorCaption && (
         <OverlayChip ariaHidden testId="cursor-caption" style={{
           position: "absolute",
-          bottom: aboveHudBottom(phone ? 106 : 110),
+          bottom: aboveSelectionTray(phone ? 106 : 110),
           ...bottomNoticeSlot(phone),
           maxWidth: "min(640px, calc(100vw - 32px))",
           padding: "6px 12px",
@@ -7419,7 +7437,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         <OverlayChip ariaHidden style={{
           position: "absolute",
           // Above the toast slot, so a lockout and a confirmation line never overlap.
-          bottom: aboveHudBottom(phone ? 56 : 64),
+          bottom: aboveSelectionTray(phone ? 56 : 64),
           ...bottomNoticeSlot(phone),
           padding: "6px 12px",
           pointerEvents: "none",
@@ -7480,24 +7498,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       )}
       {/* Hidden while the dial is open: the dial owns the screen until it sends or closes. */}
       {!attackSlider && (selectedPlanetCount > 0 || selectedSunCount > 0 || selectedBlackHoleCount > 0 || selectedBaseCount > 0) && (
-        <div style={{
-          position: "absolute",
-          // Clear of the HUD, notch included, and of the select bar when it is up.
-          top: belowTopBar(boxMode !== "off" ? 72 : 24),
-          left: "50%",
-          transform: "translateX(-50%)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 6,
-          zIndex: 20,
-        }}>
-          <OverlayChip style={{ padding: "6px 10px" }}>
+        <SelectionTray
+          phone={phone}
+          summary={<>
             {/* The count keeps its own element: the Command Center test matches this
                 string exactly, and the hint below states the mode the selection puts
                 the map into — every click is now a target. A black hole launches
                 nothing, so it gets a count and no hint. */}
-            <div>
+            <div style={{ fontWeight: 600 }}>
               {selectedPlanetCount > 0
                 ? t("select.count", selectedPlanetCount, t("noun.planet", selectedPlanetCount))
                 : selectedSunCount > 0
@@ -7509,10 +7517,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             {/* A black hole and a base both launch nothing, so neither puts the map into
                 "every click is now a target" mode. */}
             {selectedBlackHoleCount === 0 && selectedBaseCount === 0 && (
-              <div style={{ color: TEXT_COLOR }}>{t(isTouchDevice() ? "canvas.tapToEditSelection" : "canvas.tapTargetToSend")}</div>
+              <div data-testid="selection-hint" style={{ color: TEXT_COLOR }}>
+                {tapSending ? t("toast.tapTargetToSend") : t(isTouchDevice() ? "canvas.tapToEditSelection" : "canvas.tapTargetToSend")}
+              </div>
             )}
-          </OverlayChip>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          </>}
+        >
             {selectedPlanetCount > 0 && (
               <>
                 <IconButton
@@ -7595,23 +7605,26 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               title={t("select.clearSelection")}
               onClick={clearSelection}
             />
-          </div>
-        </div>
+        </SelectionTray>
       )}
       {/* Map controls. The mode buttons only mean anything on the zoomed-out map, so
           they come and go with it; box select is a tool for any zoom and stays. */}
       <div className="map-tools" style={{
         position: "absolute",
-        bottom: aboveHudBottom(16),
+        // On a phone the selection tray spans the bottom, so the tools stand on it. On a
+        // wide screen the tray is centred and the tools keep their corner.
+        bottom: phone ? aboveSelectionTray(16) : aboveHudBottom(16),
         right: leftOfHudRail(16),
         display: "flex",
         flexDirection: "column",
-        alignItems: "flex-end",
+        // One width for the whole column, the widest label's, rather than each tile
+        // hugging its own word.
+        alignItems: "stretch",
         // Six buttons stand taller than a phone on its side. Capped below the top bar and
         // wrapped into a second column to the left, rather than sliding under the bar.
         flexWrap: "wrap-reverse",
         alignContent: "flex-end",
-        maxHeight: "calc(100dvh - var(--hud-top, 64px) - var(--hud-bottom, 0px) - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))",
+        maxHeight: `calc(100dvh - var(--hud-top, 64px) - var(--hud-bottom, 0px)${phone ? " - var(--select-tray, 0px)" : ""} - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))`,
         gap: 8,
         zIndex: 20,
       }}>
@@ -7713,8 +7726,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         )}
       </div>
       {/* The first send, explained beside the planet it starts from. Out of the way while
-          anything else is open, so it never covers the dial or a menu. */}
-      {firstSendAnchor && !firstSendHidden && !attackSlider && !planetPopup && !isDragging && boxMode === "off" && (
+          anything else is open, so it never covers the dial, a menu, or the map while a
+          selection waits for its target (the selection tray says what to do then). */}
+      {firstSendAnchor && !firstSendHidden && !attackSlider && !planetPopup && !isDragging && boxMode === "off" && selectedPlanetCount === 0 && (
         <CoachMark
           testId="first-send-coach"
           target={{ x: firstSendAnchor.x - firstSendAnchor.r, y: firstSendAnchor.y - firstSendAnchor.r, w: firstSendAnchor.r * 2, h: firstSendAnchor.r * 2 }}
@@ -7854,9 +7868,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   const id = planetPopup.planetId;
                   clearSelection();
                   handlePlanetSelectToggle(id);
-                  sendFromRef.current = id;
+                  setSendFrom(id);
                   trackOnce("tap_send_started");
-                  showToast(t("toast.tapTargetToSend"));
+                  // Said by the selection tray on screen; announced here for a screen
+                  // reader, which does not read the tray's text as it changes.
+                  announce(t("toast.tapTargetToSend"));
                 }
               : undefined
           }
