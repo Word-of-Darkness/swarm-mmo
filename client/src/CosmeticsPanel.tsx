@@ -29,7 +29,7 @@ import { referralCounts, type ReferralRow } from "./referral";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 import { safeLocal } from "./storage";
-import { ACCENT, ACCENT_SOFT, FS, MAP_BG, PANEL_BG, PANEL_BORDER, TEXT_DIM, TEXT_FAINT, TEXT_MUTED, TEXT_STRONG } from "./theme";
+import { ACCENT, ACCENT_SOFT, FS, MAP_BG, PANEL_BG, PANEL_BORDER, RADIUS, TEXT_DIM, TEXT_FAINT, TEXT_MUTED, TEXT_STRONG } from "./theme";
 
 
 
@@ -239,7 +239,7 @@ export default function CosmeticsPanel({
           height: "auto",
           background: MAP_BG,
           border: `1px solid ${PANEL_BORDER}`,
-          borderRadius: 8,
+          borderRadius: RADIUS.sm,
         }}
       />
       {/* Clicking a row only previews it here. Said, so a preview is not mistaken for
@@ -305,7 +305,7 @@ export default function CosmeticsPanel({
         onChange={(e) => setPreviewHue(parseInt(e.target.value, 10))}
         style={{
           width: "100%",
-          borderRadius: 999,
+          borderRadius: RADIUS.pill,
           background:
             hueTrackGradient(colourMode),
           WebkitAppearance: "none",

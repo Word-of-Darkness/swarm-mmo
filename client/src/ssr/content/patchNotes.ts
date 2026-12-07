@@ -27,6 +27,30 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-12-07T09:11:00.000Z",
+    text: {
+      en: "The selection readout and its buttons now sit in a card at the bottom of the map instead of at the top centre, where they could cover the planet you wanted to tap. On a phone the map tools move up above it, and the first-send tip hides while you pick a target.",
+      de: "Die Anzeige der Auswahl und ihre Buttons sitzen jetzt in einer Karte am unteren Rand der Karte statt oben in der Mitte, wo sie den Planeten verdecken konnten, den du antippen wolltest. Auf dem Handy rücken die Kartenwerkzeuge darüber, und der Hinweis zum ersten Versand verschwindet, während du ein Ziel wählst.",
+      es: "El indicador de selección y sus botones están ahora en una tarjeta en la parte inferior del mapa en lugar de arriba en el centro, donde podían tapar el planeta que querías tocar. En el móvil las herramientas del mapa suben por encima, y el consejo del primer envío se oculta mientras eliges un objetivo.",
+      fr: "L'indicateur de sélection et ses boutons sont désormais dans une carte en bas de la carte plutôt qu'en haut au centre, où ils pouvaient masquer la planète à toucher. Sur téléphone, les outils de la carte remontent au-dessus, et l'astuce du premier envoi se masque pendant le choix d'une cible.",
+      tr: "Seçim göstergesi ve düğmeleri artık haritanın üst ortası yerine altındaki bir kartta; eskiden dokunmak istediğin gezegeni örtebiliyordu. Telefonda harita araçları onun üstüne çıkar ve hedef seçerken ilk gönderim ipucu gizlenir.",
+      ru: "Сводка выделения и её кнопки теперь находятся в карточке внизу карты, а не вверху по центру, где они могли закрывать планету, которую нужно нажать. На телефоне инструменты карты поднимаются над ней, а подсказка о первой отправке скрывается, пока вы выбираете цель.",
+      zh: "选择提示及其按钮现在位于地图底部的卡片中，而不是顶部中间，以前那里可能挡住你要点的行星。在手机上，地图工具会移到它上方；选择目标时，首次派遣的提示会隐藏。",
+    },
+  },
+  {
+    at: "2026-12-07T09:10:00.000Z",
+    text: {
+      en: "Interface buttons now share one shape and size: Account and Install match the navigation on a wide screen, the map tools are one width, and the send dial's buttons fit on one row in every language. Dialogs, popovers and the cards over the map share one frame and one close button.",
+      de: "Die Buttons der Oberfläche haben jetzt eine einheitliche Form und Größe: Konto und Install passen auf breiten Bildschirmen zur Navigation, die Kartenwerkzeuge sind gleich breit, und die Buttons des Sende-Reglers passen in jeder Sprache auf eine Zeile. Dialoge, Popups und die Karten über dem Spielfeld haben einen gemeinsamen Rahmen und denselben Schließen-Button.",
+      es: "Los botones de la interfaz comparten ahora forma y tamaño: Cuenta e Instalar coinciden con la navegación en pantallas anchas, las herramientas del mapa tienen el mismo ancho y los botones del dial de envío caben en una fila en todos los idiomas. Los diálogos, las ventanas emergentes y las tarjetas sobre el mapa comparten marco y botón de cierre.",
+      fr: "Les boutons de l'interface ont désormais une forme et une taille communes : Compte et Installer s'alignent sur la navigation sur grand écran, les outils de la carte ont la même largeur, et les boutons du cadran d'envoi tiennent sur une ligne dans toutes les langues. Les dialogues, les fenêtres contextuelles et les cartes au-dessus de la carte partagent un même cadre et un même bouton de fermeture.",
+      tr: "Arayüz düğmeleri artık tek bir biçim ve boyutta: geniş ekranda Hesap ve Yükle gezinmeyle aynı, harita araçları eşit genişlikte ve gönderim kadranının düğmeleri her dilde tek satıra sığıyor. Diyaloglar, açılır pencereler ve haritanın üstündeki kartlar aynı çerçeveyi ve kapatma düğmesini kullanıyor.",
+      ru: "Кнопки интерфейса теперь одной формы и размера: Профиль и Установить на широком экране совпадают с навигацией, инструменты карты одной ширины, а кнопки диска отправки помещаются в одну строку на любом языке. Диалоги, всплывающие окна и карточки над картой получили общую рамку и одну кнопку закрытия.",
+      zh: "界面按钮现在统一了形状和尺寸：宽屏上账户和安装与导航一致，地图工具宽度相同，派遣转盘的按钮在所有语言下都能排成一行。对话框、弹出框和地图上的卡片使用同一种边框和关闭按钮。",
+    },
+  },
+  {
     at: "2026-12-06T14:45:00.000Z",
     text: {
       en: "New interface. A resource bar at the top left shows credits, probes with their production per minute, and planets owned. The quest card is replaced by a next goal chip that opens the quest list, which now holds Skip tutorial. Navigation is grouped into Empire, Logs, Social, Ranks and Help, with Account behind your avatar, and panels open as a sheet from the bottom on a phone held upright.",

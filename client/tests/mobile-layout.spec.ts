@@ -371,18 +371,19 @@ test.describe("phone layout", () => {
     return { cx, cy };
   }
 
-  test("the selection readout is placed below the notch, not at a fixed height", async ({ page }) => {
-    // Playwright's safe-area insets are always 0, so a pixel check cannot see the notch.
-    // What can be checked is that the position is written in terms of the inset at all.
+  test("the selection tray docks above the navigation and the home indicator", async ({ page }) => {
+    // Playwright's safe-area insets are always 0, so a pixel check cannot see the home
+    // indicator. What can be checked is that the position is written in terms of the inset.
     await enterGame(page);
     await selectHome(page);
-    const top = await page.getByText("1 planet selected").evaluate((el) => {
-      for (let n: HTMLElement | null = el as HTMLElement; n; n = n.parentElement) {
-        if (n.style.top) return n.style.top;
-      }
-      return "";
-    });
-    expect(top).toContain("safe-area-inset-top");
+    const tray = page.getByTestId("selection-tray");
+    expect(await tray.evaluate((el) => (el as HTMLElement).style.bottom)).toContain("safe-area-inset-bottom");
+    // Sitting on the navigation bar, not under it, and the map tools stand on the tray.
+    const nav = (await page.getByRole("navigation", { name: /main/i }).boundingBox())!;
+    const box = (await tray.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(nav.y);
+    const tools = (await page.locator(".map-tools").boundingBox())!;
+    expect(tools.y + tools.height, "the map tools are under the selection tray").toBeLessThanOrEqual(box.y);
   });
 
   test("with a selection live, a tap on your own planet takes it out again", async ({ page }) => {

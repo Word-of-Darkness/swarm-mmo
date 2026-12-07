@@ -3,13 +3,9 @@ import { useT } from "./i18n";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
 import {
-  modalActionButtonLayout,
-  modalActionButtonStyle,
-  modalActionsRowStyle,
-  ModalOverlay,
-  ModalTitle,
+  modalActionButtonStyle, modalActionsRowStyle, ModalOverlay, ModalTitle,
 } from "./PanelUI";
-import { ACCENT, ACCENT_INK, FONT_FAMILY, FS, RAISED_BG, TEXT_DISABLED, TEXT_MUTED } from "./theme";
+import { ACCENT, FS, TEXT_MUTED } from "./theme";
 
 /**
  * Reusable confirmation modal. Every premium-currency (credit) spend routes
@@ -69,7 +65,6 @@ export default function ConfirmDialog({
 
   if (!open) return null;
 
-
   return createPortal(
     <ModalOverlay onDismiss={dismiss} zIndex={2000} width={320} testId="confirm-dialog">
       <ModalTitle>{title}</ModalTitle>
@@ -97,17 +92,7 @@ export default function ConfirmDialog({
           onClick={onConfirm}
           disabled={!canConfirm}
           data-autofocus
-          style={{
-            ...modalActionButtonLayout,
-            fontSize: FS.sm,
-            fontFamily: FONT_FAMILY,
-            fontWeight: 700,
-            background: canConfirm ? ACCENT : RAISED_BG,
-            color: canConfirm ? ACCENT_INK : TEXT_DISABLED,
-            border: `1px solid ${canConfirm ? ACCENT : RAISED_BG}`,
-            borderRadius: 6,
-            cursor: canConfirm ? "pointer" : "default",
-          }}
+          style={modalActionButtonStyle({ filled: true, size: "lg", enabled: canConfirm })}
         >
           <Check size={15} /> {confirmLabel ?? t("common.confirm")}
         </button>

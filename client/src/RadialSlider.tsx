@@ -3,6 +3,7 @@
    only so they can be tested without a DOM, and `valueToT` is the scale callers need to
    place a detent at a value. All belong next to the dial they describe; a separate module
    would hide them. */
+import { cardSurfaceStyle } from "./PanelUI";
 import React, { useEffect, useId, useRef, useState } from "react";
 import { useFocusLayer } from "./focusTrap";
 import RadialCaption, { CAPTION_LINE_H } from "./RadialCaption";
@@ -10,7 +11,7 @@ import { screenInsetsWithHud } from "./hudLayout";
 import { clampRingCenter } from "./radialPlacement";
 import { haptic } from "./haptics";
 import { useViewport } from "./useViewport";
-import { ACCENT, BLACK, FONT_FAMILY, FS, PANEL_BG, PANEL_INPUT_BORDER, RADIUS, SHADOW, TEXT_COLOR, WHITE, withAlpha, Z_RADIAL } from "./theme";
+import { ACCENT, BLACK, FONT_FAMILY, FS, TEXT_COLOR, WHITE, withAlpha, Z_RADIAL } from "./theme";
 
 /** Width of the action card beside the ring on a wide screen. */
 // Room for the three buttons in the longest translation (German) on one row.
@@ -561,11 +562,7 @@ export default function RadialSlider({
             flexDirection: "column",
             gap: 10,
             padding: 12,
-            background: PANEL_BG,
-            border: `1px solid ${PANEL_INPUT_BORDER}`,
-            borderRadius: RADIUS.lg,
-            boxShadow: SHADOW,
-            fontFamily: FONT_FAMILY,
+            ...cardSurfaceStyle,
           }}
         >
           {summary && (

@@ -379,6 +379,10 @@ export const belowTopBar = (gap: number) =>
 /** A `bottom` that clears the bottom navigation (portrait phones) by `gap` px. */
 export const aboveHudBottom = (gap: number) =>
   `calc(var(--hud-bottom, 0px) + ${gap}px + env(safe-area-inset-bottom))`;
+/** A `bottom` that clears the bottom navigation and, while there is a selection, the
+ *  selection tray docked above it (SelectionTray.tsx). */
+export const aboveSelectionTray = (gap: number) =>
+  `calc(var(--hud-bottom, 0px) + var(--select-tray, 0px) + ${gap}px + env(safe-area-inset-bottom))`;
 /** A `right` that clears the navigation rail (phones on their side) by `gap` px. */
 export const leftOfHudRail = (gap: number) =>
   `calc(var(--hud-right, 0px) + ${gap}px + env(safe-area-inset-right))`;

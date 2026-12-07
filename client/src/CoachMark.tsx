@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { cardSurfaceStyle } from "./PanelUI";
 import { placeCoach, type Rect } from "./coachPlacement";
 import { screenInsetsWithHud } from "./hudLayout";
-import { FONT_FAMILY, FS, PANEL_BG, PANEL_INPUT_BORDER, RADIUS, SHADOW, TEXT_COLOR, TEXT_FAINT, Z_COACH } from "./theme";
+import { FS, TEXT_FAINT, Z_COACH } from "./theme";
 
 /** The map tools column along the right edge: its buttons plus their margin. */
 const MAP_TOOLS_W = 76;
@@ -53,12 +54,7 @@ export default function CoachMark({ target, avoid, children, count, actions, tes
         flexDirection: "column",
         gap: 10,
         padding: "12px 14px",
-        background: PANEL_BG,
-        border: `1px solid ${PANEL_INPUT_BORDER}`,
-        borderRadius: RADIUS.lg,
-        boxShadow: SHADOW,
-        color: TEXT_COLOR,
-        fontFamily: FONT_FAMILY,
+        ...cardSurfaceStyle,
         fontSize: FS.md,
         lineHeight: 1.45,
         // The card points at the map; it does not take it over. A tap on the card's text goes
@@ -76,8 +72,9 @@ export default function CoachMark({ target, avoid, children, count, actions, tes
           [place.arrow === "top" ? "top" : "bottom"]: -7,
           width: 12,
           height: 12,
-          background: PANEL_BG,
-          border: `1px solid ${PANEL_INPUT_BORDER}`,
+          // The card's own fill and edge, so the pointer reads as part of its outline.
+          background: cardSurfaceStyle.background,
+          border: cardSurfaceStyle.border,
           [place.arrow === "top" ? "borderRight" : "borderLeft"]: "none",
           [place.arrow === "top" ? "borderBottom" : "borderTop"]: "none",
           transform: "rotate(45deg)",

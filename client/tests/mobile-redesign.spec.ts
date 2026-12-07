@@ -13,6 +13,13 @@ test.describe("phone, held upright", () => {
     const { source, target } = await firstQuestPair(page);
     await page.touchscreen.tap(...Object.values(await onScreen(page, source)) as [number, number]);
     await page.getByTestId("radial-send").tap();
+    // Picking the target: the coach card steps aside, and the selection tray docks at the
+    // bottom rather than over the planet to tap.
+    await expect(page.getByTestId("first-send-coach")).toBeHidden();
+    const to = await onScreen(page, target);
+    const tray = (await page.getByTestId("selection-tray").boundingBox())!;
+    const trayCoversTarget = to.x > tray.x && to.x < tray.x + tray.width && to.y > tray.y && to.y < tray.y + tray.height;
+    expect(trayCoversTarget, "the selection tray covers the target").toBe(false);
     await page.touchscreen.tap(...Object.values(await onScreen(page, target)) as [number, number]);
 
     // The action bar spans the bottom of the screen, above the home indicator.

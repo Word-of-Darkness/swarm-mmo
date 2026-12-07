@@ -3,15 +3,16 @@
    them into a second module would only move the import. Nothing here holds state. */
 import React, { createContext, useContext, useId, useRef } from "react";
 import { useFocusLayer } from "./focusTrap";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { cssVar } from "./palette";
 import { useEscapeToClose } from "./escapeLayer";
 import { useT } from "./i18n";
 import {
   ACCENT, ACCENT_INK, FONT_DISPLAY, FONT_FAMILY, FS, GOLD, INFO, INSET_BG, PANEL_BG, PANEL_BORDER, PANEL_INPUT_BORDER,
   RADIUS, RAISED_BG, SCRIM, SHADOW, TEXT_COLOR, TEXT_DIM, TEXT_DISABLED, TEXT_FAINT, TEXT_GHOST,
-  TEXT_STRONG, TOUCH_TARGET,
+  TEXT_STRONG, TOUCH_TARGET, NOTICE_BAD_BG, NOTICE_BAD_LINE, NOTICE_BAD_TEXT, Z_NOTICE,
 } from "./theme";
+import { belowTopBar } from "./constants";
 
 /**
  * The shared components every panel, dialog and HUD surface is built from: buttons, tabs,
@@ -293,6 +294,77 @@ export function PanelBox({ style, ...rest }: React.HTMLAttributes<HTMLDivElement
 }
 
 /**
+ * The surface of every card that floats over the game: dialogs, the send dial's actions,
+ * the selection tray, the coach card, the away recap, the reward toast, popovers. Callers
+ * add position, size, padding and layout.
+ */
+export const cardSurfaceStyle: React.CSSProperties = {
+  background: PANEL_BG,
+  border: `1px solid ${PANEL_INPUT_BORDER}`,
+  borderRadius: RADIUS.lg,
+  boxShadow: SHADOW,
+  fontFamily: FONT_FAMILY,
+  color: TEXT_COLOR,
+};
+
+/**
+ * The red banner under the top bar for something that blocks play: a ban, a failed
+ * browser check. Callers add their width and content layout.
+ */
+export const blockingNoticeStyle: React.CSSProperties = {
+  position: "absolute",
+  // Below the top bar and the notch, so the message explaining why every action fails is
+  // not drawn under the bar's buttons.
+  top: belowTopBar(8),
+  left: "50%",
+  transform: "translateX(-50%)",
+  zIndex: Z_NOTICE,
+  padding: "10px 14px",
+  borderRadius: RADIUS.md,
+  background: NOTICE_BAD_BG,
+  border: `1px solid ${NOTICE_BAD_LINE}`,
+  color: NOTICE_BAD_TEXT,
+  fontFamily: FONT_FAMILY,
+  fontSize: FS.sm,
+  lineHeight: 1.35,
+  pointerEvents: "none",
+};
+
+/** The X that closes a panel, a card or a popover: icon only, a full touch target. */
+export function CloseButton({ onClick, testId, label }: {
+  onClick: () => void;
+  testId?: string;
+  /** Defaults to "Close". */
+  label?: string;
+}) {
+  const t = useT();
+  const name = label ?? t("common.close");
+  return (
+    <button
+      onClick={onClick}
+      data-testid={testId}
+      title={name}
+      aria-label={name}
+      style={{
+        width: TOUCH_TARGET,
+        height: TOUCH_TARGET,
+        flexShrink: 0,
+        display: "grid",
+        placeItems: "center",
+        padding: 0,
+        background: "none",
+        border: "none",
+        borderRadius: RADIUS.md,
+        color: TEXT_FAINT,
+        cursor: "pointer",
+      }}
+    >
+      <X size={18} aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
  * Whether the primary pointer can hover. Hover colour changes are gated on it: a tap on a
  * touchscreen fires a compatibility mouseover and no mouseout, so the colour stuck on
  * whatever was last tapped.
@@ -492,14 +564,12 @@ export function ModalOverlay({
           // itself instead of running off the screen with its footer out of reach.
           maxHeight: "calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))",
           overflowY: "auto",
+          ...cardSurfaceStyle,
           background: MODAL_CARD_BG,
-          border: `1px solid ${PANEL_BORDER}`,
-          borderRadius: RADIUS.lg,
           padding: 20,
           display: "flex",
           flexDirection: "column",
           gap: 12,
-          boxShadow: SHADOW,
         }}
       >
         <ModalTitleIdContext.Provider value={titleId}>{children}</ModalTitleIdContext.Provider>
@@ -573,16 +643,10 @@ const MODAL_BUTTON_LAYOUT: React.CSSProperties = {
   gap: 6,
 };
 
-/** `panelButtonStyle` sized and laid out for a modal footer. For a button that isn't
- *  in the panel tone system (ConfirmDialog's solid confirm button), spread
- *  `modalActionButtonLayout` directly instead. */
+/** `panelButtonStyle` sized and laid out for a modal footer. */
 export function modalActionButtonStyle(options: PanelButtonOptions = {}): React.CSSProperties {
   return { ...panelButtonStyle(options), ...MODAL_BUTTON_LAYOUT };
 }
-
-/** The layout half of `modalActionButtonStyle`, for a footer button with its own
- *  colours instead of the panel tone system. */
-export const modalActionButtonLayout: React.CSSProperties = MODAL_BUTTON_LAYOUT;
 
 /** Stands in for a list that has nothing in it yet. */
 export function PanelEmpty({ children }: { children: React.ReactNode }) {
