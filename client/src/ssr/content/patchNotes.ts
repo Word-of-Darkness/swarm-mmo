@@ -27,6 +27,18 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-12-07T15:16:00.000Z",
+    text: {
+      en: "The resource bar and the quest goal now update every 3 seconds from one shared calculation, instead of each recalculating your whole empire about once a second. This uses less CPU with a large empire; a captured planet can take up to 3 seconds to appear in the totals.",
+      de: "Die Ressourcenleiste und das Quest-Ziel aktualisieren sich jetzt alle 3 Sekunden aus einer gemeinsamen Berechnung, statt dein ganzes Imperium jeweils etwa einmal pro Sekunde neu zu berechnen. Das braucht mit einem grossen Imperium weniger CPU; ein eroberter Planet kann bis zu 3 Sekunden brauchen, bis er in den Summen erscheint.",
+      es: "La barra de recursos y el objetivo de la misión se actualizan ahora cada 3 segundos a partir de un único cálculo compartido, en lugar de recalcular cada una todo tu imperio aproximadamente una vez por segundo. Esto usa menos CPU con un imperio grande; un planeta capturado puede tardar hasta 3 segundos en aparecer en los totales.",
+      fr: "La barre de ressources et l'objectif de quête se mettent désormais à jour toutes les 3 secondes à partir d'un seul calcul partagé, au lieu de recalculer chacun tout votre empire environ une fois par seconde. Cela consomme moins de CPU avec un grand empire ; une planète capturée peut mettre jusqu'à 3 secondes à apparaître dans les totaux.",
+      tr: "Kaynak çubuğu ve görev hedefi artık her biri imparatorluğunun tamamını yaklaşık saniyede bir yeniden hesaplamak yerine, ortak tek bir hesaplamadan 3 saniyede bir güncelleniyor. Büyük bir imparatorlukta daha az CPU kullanır; ele geçirilen bir gezegenin toplamlarda görünmesi 3 saniyeyi bulabilir.",
+      ru: "Панель ресурсов и цель задания теперь обновляются раз в 3 секунды из одного общего расчёта, а не пересчитывают каждая всю вашу империю примерно раз в секунду. С большой империей это меньше нагружает процессор; захваченная планета может появиться в итогах с задержкой до 3 секунд.",
+      zh: "资源栏和任务目标现在每 3 秒根据同一份共享计算更新一次，而不是各自大约每秒重新计算整个帝国。帝国较大时可减少 CPU 占用；占领的行星最多可能需要 3 秒才会计入总数。",
+    },
+  },
+  {
     at: "2026-12-07T12:29:00.000Z",
     text: {
       en: "Clan chat moved from the Chat panel into the Clan panel, under your clan's name, so Social no longer shows two rows of tabs. On a phone the bottom sheet can be dragged by its handle or header: up for full height, down to shrink it, further down to close it. Tab rows in long panels, such as Help, no longer shrink until their buttons disappear.",
