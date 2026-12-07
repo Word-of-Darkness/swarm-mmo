@@ -24,6 +24,28 @@ export const PanelGroupContext = createContext<{
   onSelect: (id: string) => void;
 } | null>(null);
 
+/** How many panels are open right now. More than one can be mounted for a moment while one
+ *  replaces another, so this is a count rather than a flag. Module state because the flag it
+ *  drives sits on the single root element. */
+let openPanels = 0;
+
+/**
+ * Mark the root with `data-panel-open` while any panel is open, for the stylesheet rules that
+ * move the HUD aside. A root attribute instead of `main:has(.side-panel[data-open])`, which
+ * the browser re-evaluates on every change anywhere under `main`, the canvas HUD included.
+ */
+function usePanelOpenFlag(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    openPanels++;
+    document.documentElement.dataset.panelOpen = "true";
+    return () => {
+      openPanels--;
+      if (openPanels === 0) delete document.documentElement.dataset.panelOpen;
+    };
+  }, [open]);
+}
+
 /**
  * The shell every side panel renders into: header with the title and a close button,
  * the group's tabs when there are siblings, a scrolling body and an optional footer of
@@ -60,6 +82,7 @@ export default function SidePanel({
   // height and back.
   const [expanded, setExpanded] = useState(false);
   const drag = useSheetDrag(panelRef, open, expanded, setExpanded, onClose);
+  usePanelOpenFlag(open);
   return (
     <aside
       ref={panelRef}
