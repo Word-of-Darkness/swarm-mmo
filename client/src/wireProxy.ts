@@ -1,53 +1,40 @@
 import type { IncomingMessage } from "http";
 import type { Duplex } from "stream";
-import * as zlib from "zlib";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
-import { DEFAULT_MAX_MIRROR_BYTES, SPACETIMEDB_V3_PROTOCOL, WIRE_CODEC_PROTOCOL, WireEncoder } from "./wireCodec.js";
 
 /**
- * The game socket for a browser that offered the wire codec (`wireCodec.ts`), when the codec
- * is switched on. Without this, `server.ts` pipes the socket to SpacetimeDB byte for byte.
+ * Connection-wide compression for the game socket, when WIRE_DEFLATE is on. Without it,
+ * `server.ts` pipes the socket to SpacetimeDB byte for byte.
  *
- * Here the proxy ends the browser's WebSocket itself and opens its own to SpacetimeDB, with
- * SpacetimeDB's per-message compression off. What reaches the browser is then compressed
- * once, over the whole connection (permessage-deflate with context takeover), so small
- * messages and repeats across messages compress too. In `codec` mode each message is also
- * encoded against the rows the browser already holds.
+ * SpacetimeDB compresses message by message, and only messages above its size threshold, so
+ * the many small updates of a running game travel uncompressed. Here the proxy ends the
+ * browser's WebSocket itself and opens its own to SpacetimeDB with SpacetimeDB's compression
+ * off, and compresses what reaches the browser once, over the whole connection
+ * (permessage-deflate with context takeover): small messages compress too, and so do repeats
+ * across messages.
  *
- * Modes, from the WIRE_CODEC environment variable:
- *   off      browsers are proxied exactly as before (the offer is removed from the request)
- *   deflate  connection-wide compression only; frames are SpacetimeDB's own
- *   codec    connection-wide compression of encoded frames
+ * Nothing changes in the browser. permessage-deflate is undone by the browser's own WebSocket,
+ * and the frames that come out are SpacetimeDB's, tagged "uncompressed", which the SDK reads
+ * like any other. A browser that does not offer permessage-deflate (or an edge that stripped
+ * the offer) keeps the byte pipe.
  *
  * Everything in front of the socket (address and identity caps, egress budgets) stays in
  * `server.ts` and is unchanged: the browser's TCP socket is the same object, and its
  * `bytesWritten` is what reaches the browser after compression.
  */
 
-export type WireCodecMode = "off" | "deflate" | "codec";
-
-export function parseWireCodecMode(raw: string | undefined): WireCodecMode {
+/** WIRE_DEFLATE: unset, "off", "0" or "false" keep the byte pipe; "on", "1" or "true" deflate. */
+export function parseWireDeflate(raw: string | undefined): boolean {
   const v = (raw ?? "").trim().toLowerCase();
-  if (v === "" || v === "off" || v === "0" || v === "false") return "off";
-  if (v === "deflate" || v === "codec") return v;
-  throw new Error(`WIRE_CODEC must be off, deflate or codec, not "${raw}"`);
+  if (v === "" || v === "off" || v === "0" || v === "false") return false;
+  if (v === "on" || v === "1" || v === "true") return true;
+  throw new Error(`WIRE_DEFLATE must be on or off, not "${raw}"`);
 }
 
 /** The subprotocols a request offered, in order. */
 export function offeredProtocols(req: IncomingMessage): string[] {
   const h = req.headers["sec-websocket-protocol"];
   return (Array.isArray(h) ? h.join(",") : h ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-}
-
-export function offersWireCodec(req: IncomingMessage): boolean {
-  return offeredProtocols(req).includes(WIRE_CODEC_PROTOCOL);
-}
-
-/** Take the codec out of a request's offer, for the plain proxy path. */
-export function removeWireCodecOffer(req: IncomingMessage): void {
-  const rest = offeredProtocols(req).filter((p) => p !== WIRE_CODEC_PROTOCOL);
-  if (rest.length) req.headers["sec-websocket-protocol"] = rest.join(", ");
-  else delete req.headers["sec-websocket-protocol"];
 }
 
 /** Whether the browser offered permessage-deflate (an edge proxy may have stripped it). */
@@ -58,15 +45,11 @@ export function offersDeflate(req: IncomingMessage): boolean {
   return header.split(",").some((offer) => offer.split(";", 1)[0].trim() === "permessage-deflate");
 }
 
-/**
- * The upstream URL: same path and query. SpacetimeDB's own compression is switched off only
- * when the connection to the browser will be compressed instead; otherwise the browser's own
- * choice stands, so a socket never ends up with no compression at all.
- */
-export function upstreamUrl(base: string, reqUrl: string, deflate = true): string {
+/** The upstream URL: same path and query, with SpacetimeDB's own compression off. */
+export function upstreamUrl(base: string, reqUrl: string): string {
   const u = new URL(reqUrl, base);
   u.protocol = u.protocol === "https:" || u.protocol === "wss:" ? "wss:" : "ws:";
-  if (deflate) u.searchParams.set("compression", "None");
+  u.searchParams.set("compression", "None");
   return u.toString();
 }
 
@@ -88,21 +71,6 @@ export function upstreamHeaders(req: IncomingMessage): Record<string, string> {
   return out;
 }
 
-/**
- * Every codec socket keeps a mirror of the rows its browser holds. The total across all
- * sockets is held to this, by sharing it out: each mirror is limited to its share (at most
- * `DEFAULT_MAX_MIRROR_BYTES`), and a socket that would get less than
- * `MIN_MIRROR_SHARE_BYTES` gets connection-wide compression without the codec. The deflate
- * state (about 256 KiB a socket) is on top of this and is the same in `deflate` mode.
- */
-export const DEFAULT_MIRROR_BUDGET_BYTES = 512 * 1024 * 1024;
-export const MIN_MIRROR_SHARE_BYTES = 1024 * 1024;
-
-/** One socket's share of the mirror budget with `encoders` sockets encoding. */
-export function mirrorShare(budget: number, encoders: number): number {
-  return Math.min(DEFAULT_MAX_MIRROR_BYTES, Math.floor(budget / Math.max(1, encoders)));
-}
-
 // Bound queues in both directions, as the byte pipe did through TCP backpressure.
 const HIGH_WATER = 4 * 1024 * 1024;
 const LOW_WATER = 1024 * 1024;
@@ -114,9 +82,6 @@ const HEARTBEAT_MS = 30_000;
 // What SpacetimeDB may send in one message. With its compression off the initial snapshot
 // arrives uncompressed; the byte pipe had no limit, so this only guards against runaway.
 const UPSTREAM_MAX_PAYLOAD = 1024 * 1024 * 1024;
-
-// `zlib.crc32` exists from node 20.15 and 22.2; older versions use the codec's own.
-const zlibCrc32 = (zlib as { crc32?: (data: Uint8Array) => number }).crc32;
 
 /**
  * Whether a browser that has not answered the last ping should be dropped. A slow link can
@@ -138,7 +103,6 @@ export function browserIsGone(s: {
 }
 
 export interface WireProxyOptions {
-  mode: Exclude<WireCodecMode, "off">;
   /** SpacetimeDB's address, http(s) or ws(s). */
   upstreamBase: string;
   /** Told about every upstream socket that opens, so the caller can count them. */
@@ -147,28 +111,20 @@ export interface WireProxyOptions {
   deflateLevel?: number;
   /** How often to ping the browser; one missed pong closes it. Tests shorten it. */
   heartbeatMs?: number;
-  /** Total bytes all codec mirrors may hold together; see `DEFAULT_MIRROR_BUDGET_BYTES`. */
-  mirrorBudgetBytes?: number;
 }
 
 export interface WireProxy {
+  /** Take over a game socket upgrade. Only for requests where `offersDeflate` holds. */
   handle(req: IncomingMessage, socket: Duplex, head: Buffer): void;
   close(): void;
-  /** Sockets currently encoding, for logs and tests. */
-  readonly encoders: number;
-  /** Total retained row-mirror bytes, for logs and tests. */
-  readonly mirrorBytes: number;
 }
 
 export function createWireProxy(opts: WireProxyOptions): WireProxy {
   const chosen = new WeakMap<IncomingMessage, string>();
-  const budget = opts.mirrorBudgetBytes ?? DEFAULT_MIRROR_BUDGET_BYTES;
-  const encoders = new Set<WireEncoder>();
-  const share = () => mirrorShare(budget, encoders.size);
   const wss = new WebSocketServer({
     noServer: true,
-    // Each browser gets the protocol its upstream negotiated (or the codec on top of v3).
-    handleProtocols: (_offered, req) => chosen.get(req) ?? false,
+    // Each browser gets the protocol its upstream negotiated.
+    handleProtocols: (_offered, req) => chosen.get(req) || false,
     perMessageDeflate: {
       zlibDeflateOptions: { level: opts.deflateLevel ?? 6, memLevel: 8 },
       serverMaxWindowBits: 15,
@@ -192,19 +148,14 @@ export function createWireProxy(opts: WireProxyOptions): WireProxy {
   function handle(req: IncomingMessage, socket: Duplex, head: Buffer) {
     const protocols = offeredProtocols(req);
     // Validate before constructing the upstream: ws throws synchronously for a bad offer.
-    // Include our own protocol in this check, even though it is removed upstream.
     if (new Set(protocols).size !== protocols.length ||
         protocols.some((p) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(p))) {
       refuse(socket, 400, "Bad Request");
       return;
     }
-    const offered = protocols.filter((p) => p !== WIRE_CODEC_PROTOCOL);
-    // Without deflate to the browser, keep SpacetimeDB's compression and skip the codec: it
-    // works only on uncompressed payloads, and encoded frames are meant to be deflated.
-    const deflate = offersDeflate(req);
     let upstream: WebSocket;
     try {
-      upstream = new WebSocket(upstreamUrl(opts.upstreamBase, req.url ?? "/", deflate), offered, {
+      upstream = new WebSocket(upstreamUrl(opts.upstreamBase, req.url ?? "/"), protocols, {
         perMessageDeflate: false,
         headers: upstreamHeaders(req),
         handshakeTimeout: 30_000,
@@ -242,21 +193,10 @@ export function createWireProxy(opts: WireProxyOptions): WireProxy {
 
     upstream.once("open", () => {
       if (socket.destroyed) { upstream.terminate(); return; }
-      const encode = deflate && opts.mode === "codec" && upstream.protocol === SPACETIMEDB_V3_PROTOCOL &&
-        mirrorShare(budget, encoders.size + 1) >= MIN_MIRROR_SHARE_BYTES;
-      chosen.set(req, encode ? WIRE_CODEC_PROTOCOL : upstream.protocol);
+      chosen.set(req, upstream.protocol);
       wss.handleUpgrade(req, socket, head, (ws) => {
         browser = ws;
-        let encoder: WireEncoder | null = null;
-        if (encode) {
-          encoder = new WireEncoder({ ...(zlibCrc32 ? { crc32: zlibCrc32 } : {}), maxMirrorBytes: share });
-          encoders.add(encoder);
-          // Admission reduces every existing socket's share, including idle sockets.
-          for (const existing of encoders) existing.enforceMirrorLimit();
-          const admitted = encoder;
-          ws.once("close", () => { encoders.delete(admitted); });
-        }
-        bridge(ws, upstream, encoder, socket, opts.heartbeatMs ?? HEARTBEAT_MS);
+        bridge(ws, upstream, socket, opts.heartbeatMs ?? HEARTBEAT_MS);
         // handleUpgrade can reject without calling us. Keep abort installed until the
         // bridge has taken over cleanup, including while a rejected handshake closes.
         socket.off("close", abort);
@@ -264,17 +204,7 @@ export function createWireProxy(opts: WireProxyOptions): WireProxy {
     });
   }
 
-  return {
-    handle, close: () => wss.close(),
-    get encoders() { return encoders.size; },
-    get mirrorBytes() { return [...encoders].reduce((total, encoder) => total + encoder.mirrorBytes, 0); },
-  };
-}
-
-function toBytes(data: RawData): Uint8Array {
-  if (Array.isArray(data)) return new Uint8Array(Buffer.concat(data));
-  if (data instanceof ArrayBuffer) return new Uint8Array(data);
-  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  return { handle, close: () => wss.close() };
 }
 
 /** Stop reading from the source while its destination's outgoing queue is backed up. */
@@ -299,48 +229,22 @@ function limitQueue(source: WebSocket, destination: WebSocket): () => void {
   };
 }
 
-/** Join the two sockets, with backpressure and closes in both directions. */
-function bridge(browser: WebSocket, upstream: WebSocket, encoder: WireEncoder | null, raw: Duplex, heartbeatMs: number) {
-  const limitBrowser = limitQueue(upstream, browser);
-  const limitUpstream = limitQueue(browser, upstream);
+/** Forward one socket's messages to the other, frame type kept, under backpressure. */
+function relay(source: WebSocket, destination: WebSocket, onMessage: () => void = () => {}) {
+  const limit = limitQueue(source, destination);
+  source.on("message", (data: RawData, isBinary) => {
+    onMessage();
+    if (destination.readyState !== WebSocket.OPEN) return;
+    destination.send(data, { binary: isBinary });
+    limit();
+  });
+}
 
-  // Set when this side gives up on the socket, so the upstream's close does not cut off the
-  // close frame on its way to the browser.
-  let closing = false;
-  upstream.on("message", (data, isBinary) => {
-    if (browser.readyState !== WebSocket.OPEN) return;
-    if (!isBinary) {
-      // The codec carries binary frames only, and a browser that took it reads every frame
-      // as bytes. SpacetimeDB does not send text on v3; drop it rather than break the socket.
-      if (encoder) return;
-      browser.send(data, { binary: false });
-      limitBrowser();
-      return;
-    }
-    const payload = toBytes(data);
-    let out: Uint8Array;
-    try {
-      out = encoder ? encoder.encode(payload) : payload;
-    } catch (e) {
-      // The encoder may be part-way through updating its mirror, so this socket cannot
-      // continue; the browser reconnects with a fresh one. Never let it reach the process.
-      console.error("[wire codec] encode failed, closing socket:", e);
-      closing = true;
-      browser.close(1011, "encode failed");
-      upstream.terminate();
-      return;
-    }
-    browser.send(out, { binary: true });
-    limitBrowser();
-  });
+/** Join the two sockets, with backpressure and closes in both directions. */
+function bridge(browser: WebSocket, upstream: WebSocket, raw: Duplex, heartbeatMs: number) {
   let heard = true;
-  browser.on("message", (data, isBinary) => {
-    heard = true;
-    if (upstream.readyState === WebSocket.OPEN) {
-      upstream.send(data, { binary: isBinary });
-      limitUpstream();
-    }
-  });
+  relay(upstream, browser);
+  relay(browser, upstream, () => { heard = true; });
 
   browser.on("pong", () => { heard = true; });
   // Bytes handed to the kernel so far: written, minus what still waits in the socket.
@@ -367,14 +271,12 @@ function bridge(browser: WebSocket, upstream: WebSocket, encoder: WireEncoder | 
     else upstream.terminate();
   });
   upstream.on("close", (code, reason) => {
-    // ws ends the browser's closing handshake itself, or terminates it after a timeout.
-    if (closing) return;
     if (browser.readyState === WebSocket.OPEN) browser.close(sendable(code), reason);
     else browser.terminate();
   });
   browser.on("error", () => upstream.terminate());
-  upstream.on("error", () => { if (!closing) browser.terminate(); });
+  upstream.on("error", () => browser.terminate());
   // A browser socket destroyed underneath ws (how `closeForEgress` sheds one) must take the
-  // upstream with it, the same as `tieSocketLifetimes` does for the byte pipe.
+  // upstream with it, the same as `bindUpgradeToClient` does for the byte pipe.
   raw.once("close", () => upstream.terminate());
 }

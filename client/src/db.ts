@@ -10,7 +10,6 @@ import {
 } from "./gameLogic";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
 import { startAttestation, stopAttestation } from "./attestation";
-import { openWireCodecSocket } from "./wireCodecSocket";
 
 // Whether the `window.__*` test hooks in this module are installed and honoured.
 //
@@ -418,9 +417,6 @@ export function connect() {
     // row callbacks that look at `ctx.event` (the swarm deletes behind `isArrivalDelete`)
     // read only its tag, which the SDK fills in locally.
     .withLightMode(true)
-    // Offers the proxy's wire codec; where nothing accepts it this is the SDK's own socket.
-    // See `wireCodecSocket.ts`.
-    .withWSFn(openWireCodecSocket)
     .onConnect((_conn, identity, newToken) => {
       if (isStale()) return;
       // Deliberately do NOT clear the watchdog here: the socket is up, but the client is

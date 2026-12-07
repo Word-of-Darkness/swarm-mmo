@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawn, type ChildProcess } from "child_process";
 import { createServer, connect, type AddressInfo } from "net";
 import type { Duplex } from "stream";
@@ -7,15 +7,11 @@ import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import { gzipSync } from "zlib";
 import { WebSocket as WsClient, WebSocketServer } from "ws";
-import { openWireCodecSocket, type WireCodecAdapter } from "../../src/wireCodecSocket";
-import { WIRE_CODEC_PROTOCOL, WireDecoder, WireEncoder } from "../../src/wireCodec";
-import { browserIsGone, createWireProxy, mirrorShare, upstreamHeaders, type WireProxy } from "../../src/wireProxy";
-import { payload, planetRow, swarmRow, transactionUpdate } from "../../src/wireCodecTestData";
+import { browserIsGone, createWireProxy, offersDeflate, parseWireDeflate, upstreamHeaders, type WireProxy } from "../../src/wireProxy";
 
 /**
- * The wire codec through the real Express process, in each of its three modes, against a
- * stand-in for SpacetimeDB. The browser side is the game's own socket (`wireCodecSocket.ts`),
- * so this covers the whole path a player's frames take: SpacetimeDB, proxy, browser, SDK.
+ * The deflate proxy through the real Express process, on and off, against a stand-in for
+ * SpacetimeDB.
  *
  * The Playwright suite cannot cover this: its browsers connect to SpacetimeDB directly and
  * never pass through the proxy.
@@ -46,23 +42,16 @@ async function until(cond: () => boolean, what: string, ms = 5000) {
   }
 }
 
-// What the stand-in sends every test connection: a launch, an update of rows the browser
-// already holds, a gzip payload (SpacetimeDB's own compression, carried verbatim), and an
-// arrival. Sent in this order, so the browser must hand them on in this order too.
-const swarms = Array.from({ length: 40 }, (_, i) => swarmRow(500 + i, 3, 77, 250, 9_000_000));
+// What the stand-in sends every test connection, in this order: SpacetimeDB frames as they
+// arrive, compression tag byte first. A gzip one among them must pass through untouched.
 const SCRIPT: Uint8Array[] = [
-  payload(transactionUpdate([{ id: 1, tables: [{ table: "planet", inserts: [planetRow(1, 3, 9000), planetRow(77, 4, 100)] }] }])),
-  payload(transactionUpdate([
-    { id: 2, tables: [{ table: "swarm", inserts: swarms }] },
-    { id: 3, tables: [{ table: "swarm", inserts: swarms }, { table: "planet", inserts: [planetRow(1, 3, 1000)], deletes: [planetRow(1, 3, 9000)] }] },
-  ])),
-  new Uint8Array([2, ...gzipSync(Buffer.from(transactionUpdate([{ id: 1, tables: [{ table: "planet", inserts: [planetRow(9, null, 1)] }] }])))]),
-  payload(transactionUpdate([{ id: 2, tables: [{ table: "swarm", deletes: swarms }, { table: "planet", inserts: [planetRow(77, 3, 5)], deletes: [planetRow(77, 4, 100)] }] }])),
+  new Uint8Array([0, 4, 1, 2, 3]),
+  new Uint8Array([0, ...new Uint8Array(2048).fill(9)]),
+  new Uint8Array([2, ...gzipSync(Buffer.from("compressed by SpacetimeDB"))]),
+  new Uint8Array([0, 4, 3, 2, 1]),
 ];
-/** What the SDK must receive for each: the payload's messages, uncompressed, no tag byte. */
-const EXPECTED = SCRIPT.map((p) => (p[0] === 2 ? transactionUpdate([{ id: 1, tables: [{ table: "planet", inserts: [planetRow(9, null, 1)] }] }]) : p.subarray(1)));
 
-type Seen = { url: string; offered: string; protocol: string; headers: IncomingMessage["headers"]; received: Uint8Array[]; closed: boolean };
+type Seen = { url: string; offered: string; protocol: string; headers: IncomingMessage["headers"]; received: Uint8Array[]; closed: boolean; ws: WsClient };
 
 /** A stand-in for SpacetimeDB: negotiates like it (v3 preferred, unknown protocols ignored). */
 function startUpstream(port: number) {
@@ -86,16 +75,13 @@ function startUpstream(port: number) {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      if (!req.url?.includes("/codectest/")) return; // the service account's own socket
-      const s: Seen = { url: req.url, offered: String(req.headers["sec-websocket-protocol"] ?? ""), protocol: ws.protocol, headers: req.headers, received: [], closed: false };
+      if (!req.url?.includes("/wiretest/")) return; // the service account's own socket
+      const s: Seen = { url: req.url, offered: String(req.headers["sec-websocket-protocol"] ?? ""), protocol: ws.protocol, headers: req.headers, received: [], closed: false, ws };
       seen.push(s);
       ws.on("message", (d) => s.received.push(new Uint8Array(d as Buffer)));
       ws.on("close", () => { s.closed = true; });
-      // A text frame first, when asked: SpacetimeDB does not send one on v3, but the proxy
-      // must not let one break a codec socket.
-      if (req.url.includes("sendtext=1")) ws.send("not a game frame", { binary: false });
+      if (req.url.includes("sendtext=1")) ws.send("a text frame", { binary: false });
       for (const p of SCRIPT) ws.send(p, { binary: true });
-      (s as Seen & { ws?: unknown }).ws = ws;
     });
   });
   http.listen(port, "127.0.0.1");
@@ -146,36 +132,17 @@ async function startServer(port: number, env: Record<string, string>): Promise<{
   }
 }
 
-/** The game's own socket, as the SDK would open it through `withWSFn`. */
-async function gameSocket(port: number) {
-  const adapter = (await openWireCodecSocket({
-    url: new URL(`ws://127.0.0.1:${port}`),
-    wsProtocol: [V3, V2],
-    nameOrAddress: "codectest",
-    compression: "gzip",
-    lightMode: true,
-  })) as WireCodecAdapter;
-  const received: Uint8Array[] = [];
-  let closed = false;
-  adapter.onmessage = ({ data }) => received.push(data);
-  adapter.onclose = () => { closed = true; };
-  adapter.onerror = () => {};
-  await new Promise<void>((res, rej) => { adapter.onopen = () => res(); adapter.onclose = () => { closed = true; rej(new Error("closed before open")); }; });
-  adapter.onclose = () => { closed = true; };
-  return { adapter, received, isClosed: () => closed };
-}
-
-const servers = new Map<string, { child: ChildProcess; log: () => string; port: number }>();
+const servers = new Map<"on" | "off", { child: ChildProcess; log: () => string; port: number }>();
 let upstream: ReturnType<typeof startUpstream>;
 let upstreamPort: number;
 
 beforeAll(async () => {
   upstreamPort = await freePort();
   upstream = startUpstream(upstreamPort);
-  await Promise.all((["off", "deflate", "codec"] as const).map(async (mode) => {
+  await Promise.all((["off", "on"] as const).map(async (mode) => {
     const port = await freePort();
     const s = await startServer(port, {
-      WIRE_CODEC: mode,
+      WIRE_DEFLATE: mode,
       SPACETIMEDB_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
       VITE_SPACETIMEDB_URL: `ws://127.0.0.1:${upstreamPort}`,
     });
@@ -190,6 +157,17 @@ afterAll(async () => {
 
 const latest = () => upstream.seen[upstream.seen.length - 1];
 const bytesOf = (xs: Uint8Array[]) => xs.map((x) => Buffer.from(x).toString("hex"));
+const subscribeUrl = (port: number, db = "wiretest", query = "?compression=Brotli") =>
+  `ws://127.0.0.1:${port}/v1/database/${db}/subscribe${query}`;
+
+/** Open a socket the way a browser does (ws offers permessage-deflate by default). */
+async function open(port: number, opts: ConstructorParameters<typeof WsClient>[2] = {}, query?: string) {
+  const ws = new WsClient(subscribeUrl(port, "wiretest", query), [V3, V2], opts);
+  const frames: Uint8Array[] = [];
+  ws.on("message", (d) => frames.push(new Uint8Array(d as Buffer)));
+  await new Promise<void>((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+  return { ws, frames };
+}
 
 /** Use raw TCP so invalid offers reach the server instead of being rejected by the client. */
 async function rawUpgrade(port: number, overrides: Record<string, string>): Promise<string> {
@@ -204,22 +182,20 @@ async function rawUpgrade(port: number, overrides: Record<string, string>): Prom
       const headers = {
         Host: "localhost", Connection: "Upgrade", Upgrade: "websocket",
         "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-        "Sec-WebSocket-Protocol": `${WIRE_CODEC_PROTOCOL}, ${V3}`,
+        "Sec-WebSocket-Protocol": V3,
+        "Sec-WebSocket-Extensions": "permessage-deflate; client_max_window_bits",
         ...overrides,
       };
-      socket.write(["GET /v1/database/codectest/subscribe HTTP/1.1",
+      socket.write(["GET /v1/database/wiretest/subscribe HTTP/1.1",
         ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), "", ""].join("\r\n"));
     });
   });
 }
 
-describe("wire codec through the proxy", () => {
-  it.each([
-    `${WIRE_CODEC_PROTOCOL}, ${V3}, ${V3}`,
-    `${WIRE_CODEC_PROTOCOL}, ${WIRE_CODEC_PROTOCOL}, ${V3}`,
-    `${WIRE_CODEC_PROTOCOL}, invalid protocol`,
-  ])("rejects malformed protocols without opening upstream or crashing: %s", async (protocols) => {
-    const server = servers.get("codec")!;
+describe("deflate through the proxy", () => {
+  it.each([`${V3}, ${V3}`, `${V3}, invalid protocol`])(
+    "rejects malformed protocols without opening upstream or crashing: %s", async (protocols) => {
+    const server = servers.get("on")!;
     const n = upstream.seen.length;
     expect(await rawUpgrade(server.port, { "Sec-WebSocket-Protocol": protocols })).toContain("400");
     expect(upstream.seen.length).toBe(n);
@@ -232,60 +208,48 @@ describe("wire codec through the proxy", () => {
     { "Sec-WebSocket-Extensions": "permessage-deflate; server_max_window_bits=7" },
   ])("closes upstream when the browser handshake is rejected: %j", async (headers) => {
     const n = upstream.seen.length;
-    expect(await rawUpgrade(servers.get("codec")!.port, headers)).toContain("400");
+    expect(await rawUpgrade(servers.get("on")!.port, headers)).toContain("400");
     await until(() => upstream.seen.length === n + 1 && upstream.seen[n].closed, "rejected handshake upstream close");
   });
 
-  it("codec: the SDK receives exactly what SpacetimeDB sent, in order", async () => {
+  it("on: frames are SpacetimeDB's own, compressed over the connection", async () => {
     const n = upstream.seen.length;
-    const g = await gameSocket(servers.get("codec")!.port);
-    await until(() => g.received.length === SCRIPT.length, "all frames");
-    expect(g.adapter.encoded).toBe(true);
-    expect(g.adapter.protocol).toBe(V3);
-    expect(bytesOf(g.received)).toEqual(bytesOf(EXPECTED));
-    // Upstream: SpacetimeDB's own compression off, and never offered the codec.
+    const { ws, frames } = await open(servers.get("on")!.port);
+    expect(ws.extensions).toContain("permessage-deflate");
+    expect(ws.protocol).toBe(V3);
+    await until(() => frames.length === SCRIPT.length, "all frames");
+    expect(bytesOf(frames)).toEqual(bytesOf(SCRIPT));
+    // Upstream: SpacetimeDB's own compression off, the browser's protocol offer unchanged.
     expect(upstream.seen.length).toBe(n + 1);
     expect(new URL(latest().url, "http://x").searchParams.get("compression")).toBe("None");
-    expect(latest().offered).not.toContain(WIRE_CODEC_PROTOCOL);
+    expect(latest().offered.split(",").map((p) => p.trim())).toEqual([V3, V2]);
     expect(latest().protocol).toBe(V3);
     // A reducer call goes up unchanged.
     const call = new Uint8Array([3, 1, 4, 1, 5, 9, 2, 6]);
-    g.adapter.send(call);
+    ws.send(call);
     await until(() => latest().received.length === 1, "the call upstream");
     expect(Buffer.from(latest().received[0])).toEqual(Buffer.from(call));
     // Closing the browser closes the upstream.
-    g.adapter.close();
+    ws.close();
     await until(() => latest().closed, "upstream close");
   });
 
-  it("codec: negotiates connection-wide compression with the browser", async () => {
-    const ws = new WsClient(`ws://127.0.0.1:${servers.get("codec")!.port}/v1/database/codectest/subscribe?compression=Gzip`, [WIRE_CODEC_PROTOCOL, V3]);
-    const frames: Uint8Array[] = [];
-    ws.on("message", (d) => frames.push(new Uint8Array(d as Buffer)));
-    await new Promise((r) => ws.once("open", r));
-    expect(ws.protocol).toBe(WIRE_CODEC_PROTOCOL);
-    expect(ws.extensions).toContain("permessage-deflate");
-    await until(() => frames.length === SCRIPT.length, "all frames");
-    const dec = new WireDecoder();
-    const out = frames.map((f) => { const d = dec.decode(f); return d.encoded ? d.data : d.payload; });
-    expect(bytesOf(out)).toEqual(bytesOf(SCRIPT.map((p, i) => (p[0] === 2 ? p : EXPECTED[i]))));
-    // Closing from the upstream side closes the browser.
-    const up = latest() as Seen & { ws: WsClient };
+  it("on: closing from the upstream side closes the browser", async () => {
+    const { ws } = await open(servers.get("on")!.port);
     const closed = new Promise((r) => ws.once("close", r));
-    up.ws.close(1000);
+    latest().ws.close(1000);
     await closed;
   });
 
-  it("codec: a browser socket destroyed underneath takes the upstream with it", async () => {
-    const ws = new WsClient(`ws://127.0.0.1:${servers.get("codec")!.port}/v1/database/codectest/subscribe`, [WIRE_CODEC_PROTOCOL, V3]);
-    await new Promise((r) => ws.once("open", r));
+  it("on: a browser socket destroyed underneath takes the upstream with it", async () => {
+    const { ws } = await open(servers.get("on")!.port);
     await until(() => !!latest() && !latest().closed, "upstream open");
     ws.terminate();
     await until(() => latest().closed, "upstream close");
   });
 
-  it("codec: a refusal from SpacetimeDB reaches the browser as the same status", async () => {
-    const ws = new WsClient(`ws://127.0.0.1:${servers.get("codec")!.port}/v1/database/refused/subscribe`, [WIRE_CODEC_PROTOCOL, V3]);
+  it("on: a refusal from SpacetimeDB reaches the browser as the same status", async () => {
+    const ws = new WsClient(subscribeUrl(servers.get("on")!.port, "refused"), [V3]);
     const status = await new Promise<number>((r) => {
       ws.once("unexpected-response", (_req, res) => r(res.statusCode ?? 0));
       ws.once("error", () => r(-1));
@@ -293,56 +257,30 @@ describe("wire codec through the proxy", () => {
     expect(status).toBe(401);
   });
 
-  it("codec: a browser that does not offer it keeps the byte pipe", async () => {
-    const ws = new WsClient(`ws://127.0.0.1:${servers.get("codec")!.port}/v1/database/codectest/subscribe?compression=Gzip`, [V3]);
-    const frames: Uint8Array[] = [];
-    ws.on("message", (d) => frames.push(new Uint8Array(d as Buffer)));
-    await new Promise((r) => ws.once("open", r));
+  it.each([undefined, "x-permessage-deflate", "PerMessage-Deflate", 'other; value="permessage-deflate"'])(
+    "on: a browser without a deflate offer keeps the byte pipe (%s)", async (extension) => {
+    const { ws, frames } = await open(servers.get("on")!.port, {
+      perMessageDeflate: false,
+      headers: extension ? { "Sec-WebSocket-Extensions": extension } : {},
+    });
+    expect(ws.extensions).toBe("");
     await until(() => frames.length === SCRIPT.length, "all frames");
-    expect(new URL(latest().url, "http://x").searchParams.get("compression")).toBe("Gzip");
+    expect(new URL(latest().url, "http://x").searchParams.get("compression")).toBe("Brotli");
     expect(bytesOf(frames)).toEqual(bytesOf(SCRIPT));
     ws.close();
   });
 
-  it("deflate: frames are SpacetimeDB's own, compressed over the connection", async () => {
-    const g = await gameSocket(servers.get("deflate")!.port);
-    await until(() => g.received.length === SCRIPT.length, "all frames");
-    expect(g.adapter.encoded).toBe(false);
-    expect(g.adapter.protocol).toBe(V3);
-    expect(bytesOf(g.received)).toEqual(bytesOf(EXPECTED));
-    expect(new URL(latest().url, "http://x").searchParams.get("compression")).toBe("None");
-    g.adapter.close();
-  });
-
-  it("off: the proxy is the byte pipe it was, minus the offer", async () => {
-    const g = await gameSocket(servers.get("off")!.port);
-    await until(() => g.received.length === SCRIPT.length, "all frames");
-    expect(g.adapter.encoded).toBe(false);
-    expect(bytesOf(g.received)).toEqual(bytesOf(EXPECTED));
-    expect(new URL(latest().url, "http://x").searchParams.get("compression")).toBe("Gzip");
-    expect(latest().offered).not.toContain(WIRE_CODEC_PROTOCOL);
-    g.adapter.close();
-  });
-
-  it.each([undefined, "x-permessage-deflate", "PerMessage-Deflate", 'other; value="permessage-deflate"'])(
-    "codec: keeps upstream compression without a deflate offer (%s)", async (extension) => {
-    const ws = new WsClient(`ws://127.0.0.1:${servers.get("codec")!.port}/v1/database/codectest/subscribe?compression=Gzip`, [WIRE_CODEC_PROTOCOL, V3], {
-      perMessageDeflate: false,
-      headers: extension ? { "Sec-WebSocket-Extensions": extension } : {},
-    });
-    const frames: Uint8Array[] = [];
-    ws.on("message", (d) => frames.push(new Uint8Array(d as Buffer)));
-    await new Promise<void>((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+  it("off: the proxy is the byte pipe it was, even for a deflate offer", async () => {
+    const { ws, frames } = await open(servers.get("off")!.port);
     expect(ws.extensions).toBe("");
-    expect(ws.protocol).toBe(V3);
     await until(() => frames.length === SCRIPT.length, "all frames");
-    expect(new URL(latest().url, "http://x").searchParams.get("compression")).toBe("Gzip");
+    expect(new URL(latest().url, "http://x").searchParams.get("compression")).toBe("Brotli");
     expect(bytesOf(frames)).toEqual(bytesOf(SCRIPT));
     ws.close();
   });
 
   it("logs the mode it started in", () => {
-    for (const [mode, s] of servers) expect(s.log()).toContain(`Wire codec: ${mode}`);
+    for (const [mode, s] of servers) expect(s.log()).toContain(`Wire deflate: ${mode}`);
   });
 });
 
@@ -359,15 +297,13 @@ it("bounds traffic queued toward a stalled upstream and resumes every message in
   });
   await new Promise<void>((r) => upstreamHttp.listen(0, "127.0.0.1", r));
   const proxy = createWireProxy({
-    mode: "codec",
     upstreamBase: `http://127.0.0.1:${(upstreamHttp.address() as AddressInfo).port}`,
     onUpstream: (s) => { upstreamSocket = s; },
   });
   const proxyHttp = createHttpServer();
   proxyHttp.on("upgrade", (req, socket, head) => proxy.handle(req, socket, head));
   await new Promise<void>((r) => proxyHttp.listen(0, "127.0.0.1", r));
-  const browser = new WsClient(`ws://127.0.0.1:${(proxyHttp.address() as AddressInfo).port}/subscribe?compression=Gzip`,
-    [WIRE_CODEC_PROTOCOL, V3], { perMessageDeflate: false });
+  const browser = new WsClient(`ws://127.0.0.1:${(proxyHttp.address() as AddressInfo).port}/subscribe`, [V3], { perMessageDeflate: false });
   try {
     await new Promise<void>((resolve, reject) => { browser.once("open", resolve); browser.once("error", reject); });
     for (let i = 0; i < 1024; i++) {
@@ -394,50 +330,22 @@ it("bounds traffic queued toward a stalled upstream and resumes every message in
   }
 });
 
-describe("codec memory budget", () => {
-  it("shares the budget out, at most 16 MiB a socket", () => {
-    expect(mirrorShare(512 * 2 ** 20, 1)).toBe(16 * 2 ** 20);
-    expect(mirrorShare(512 * 2 ** 20, 64)).toBe(8 * 2 ** 20);
-    expect(mirrorShare(512 * 2 ** 20, 0)).toBe(16 * 2 ** 20);
+describe("parseWireDeflate", () => {
+  it("reads on and off, and refuses anything else", () => {
+    for (const v of [undefined, "", "off", "0", "false", " OFF "]) expect(parseWireDeflate(v)).toBe(false);
+    for (const v of ["on", "1", "true", "On"]) expect(parseWireDeflate(v)).toBe(true);
+    expect(() => parseWireDeflate("codec")).toThrow(/WIRE_DEFLATE/);
   });
+});
 
-  it("reclaims idle mirrors on admission and gives sockets past the budget deflate only", async () => {
-    const proxy = createWireProxy({ mode: "codec", upstreamBase: `http://127.0.0.1:${upstreamPort}`, mirrorBudgetBytes: 2.5 * 2 ** 20 });
-    const server = createHttpServer((_req, res) => res.writeHead(404).end());
-    server.on("upgrade", (req, socket, head) => proxy.handle(req, socket, head));
-    const port = await freePort();
-    await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
-    try {
-      const open = async () => {
-        const ws = new WsClient(`ws://127.0.0.1:${port}/v1/database/codectest/subscribe`, [WIRE_CODEC_PROTOCOL, V3]);
-        await new Promise((r) => ws.once("open", r));
-        return ws;
-      };
-      const first = await open();
-      const firstUpstream = (latest() as Seen & { ws: WsClient }).ws;
-      const large = payload(transactionUpdate([{ id: 10, tables: [{
-        table: "swarm", inserts: Array.from({ length: 7000 }, (_, i) => swarmRow(10_000 + i, 1, 2, 3, 4)),
-      }] }]));
-      firstUpstream.send(large);
-      await until(() => proxy.mirrorBytes > 1.25 * 2 ** 20, "first mirror filled");
-      expect(proxy.mirrorBytes).toBeLessThanOrEqual(2.5 * 2 ** 20);
-      const second = await open();
-      // The first upstream sends nothing else: its old allocation must be reclaimed
-      // during admission, rather than waiting for its next message.
-      expect(proxy.mirrorBytes).toBeLessThan(1.25 * 2 ** 20);
-      const sockets = [first, second, await open()];
-      expect(sockets.map((s) => s.protocol)).toEqual([WIRE_CODEC_PROTOCOL, WIRE_CODEC_PROTOCOL, V3]);
-      expect(proxy.encoders).toBe(2);
-      sockets[0].close();
-      await until(() => proxy.encoders === 1, "encoder released");
-      const again = await open();
-      expect(again.protocol).toBe(WIRE_CODEC_PROTOCOL);
-      for (const s of [...sockets, again]) s.terminate();
-    } finally {
-      proxy.close();
-      server.closeAllConnections();
-      await new Promise<void>((r) => server.close(() => r()));
-    }
+describe("offersDeflate", () => {
+  const req = (ext?: string) => ({ headers: ext === undefined ? {} : { "sec-websocket-extensions": ext } }) as unknown as IncomingMessage;
+  it("finds the offer among others and ignores look-alikes", () => {
+    expect(offersDeflate(req("permessage-deflate; client_max_window_bits"))).toBe(true);
+    expect(offersDeflate(req("foo, permessage-deflate"))).toBe(true);
+    expect(offersDeflate(req())).toBe(false);
+    expect(offersDeflate(req("x-permessage-deflate"))).toBe(false);
+    expect(offersDeflate(req('other; value="a, permessage-deflate"'))).toBe(false);
   });
 });
 
@@ -475,7 +383,7 @@ describe("wire proxy in process", () => {
   let server: ReturnType<typeof createHttpServer>;
 
   beforeAll(async () => {
-    proxy = createWireProxy({ mode: "codec", upstreamBase: `http://127.0.0.1:${upstreamPort}`, heartbeatMs: 100 });
+    proxy = createWireProxy({ upstreamBase: `http://127.0.0.1:${upstreamPort}`, heartbeatMs: 100 });
     server = createHttpServer((_req, res) => res.writeHead(404).end());
     server.on("upgrade", (req, socket, head) => proxy.handle(req, socket, head));
     port = await freePort();
@@ -487,12 +395,8 @@ describe("wire proxy in process", () => {
     await new Promise<void>((r) => server.close(() => r()));
   });
 
-  const open = (opts: ConstructorParameters<typeof WsClient>[2] = {}, query = "") =>
-    new WsClient(`ws://127.0.0.1:${port}/v1/database/codectest/subscribe${query}`, [WIRE_CODEC_PROTOCOL, V3], opts);
-
   it("passes the browser's headers on to SpacetimeDB", async () => {
-    const ws = open({ headers: { "X-Forwarded-For": "203.0.113.7", "User-Agent": "test-agent", Origin: "https://example.test" } });
-    await new Promise((r) => ws.once("open", r));
+    const { ws } = await open(port, { headers: { "X-Forwarded-For": "203.0.113.7", "User-Agent": "test-agent", Origin: "https://example.test" } });
     await until(() => !!latest() && latest().headers["user-agent"] === "test-agent", "upstream headers");
     const h = latest().headers;
     expect(h["x-forwarded-for"]).toBe("203.0.113.7");
@@ -501,21 +405,17 @@ describe("wire proxy in process", () => {
     ws.terminate();
   });
 
-  it("drops a text frame on a codec socket and keeps the socket", async () => {
-    const ws = open({}, "?sendtext=1");
-    const frames: { text: boolean; data: Buffer }[] = [];
-    ws.on("message", (d, isBinary) => frames.push({ text: !isBinary, data: d as Buffer }));
-    await until(() => frames.length === SCRIPT.length, "frames");
-    expect(frames.every((f) => !f.text)).toBe(true);
-    const dec = new WireDecoder();
-    for (const f of frames) dec.decode(new Uint8Array(f.data));
-    expect(ws.readyState).toBe(WsClient.OPEN);
+  it("passes a text frame through as text", async () => {
+    const ws = new WsClient(subscribeUrl(port, "wiretest", "?sendtext=1"), [V3]);
+    const frames: { text: boolean }[] = [];
+    ws.on("message", (_d, isBinary) => frames.push({ text: !isBinary }));
+    await until(() => frames.length === SCRIPT.length + 1, "frames");
+    expect(frames.map((f) => f.text)).toEqual([true, ...SCRIPT.map(() => false)]);
     ws.terminate();
   });
 
   it("closes a browser that stops answering pings, and its upstream", async () => {
-    const ws = open({ autoPong: false });
-    await new Promise((r) => ws.once("open", r));
+    const { ws } = await open(port, { autoPong: false });
     await until(() => !!latest() && !latest().closed, "upstream open");
     const up = latest();
     await until(() => ws.readyState === WsClient.CLOSED, "browser closed", 3000);
@@ -523,29 +423,14 @@ describe("wire proxy in process", () => {
   });
 
   it("keeps a browser that sends messages even if its pongs are late", async () => {
-    const ws = open({ autoPong: false });
-    await new Promise((r) => ws.once("open", r));
+    const { ws } = await open(port, { autoPong: false });
     const chatter = setInterval(() => ws.send(new Uint8Array([0])), 30);
     try {
-      await new Promise((r) => setTimeout(r, 500));
+      await sleep(500);
       expect(ws.readyState).toBe(WsClient.OPEN);
     } finally {
       clearInterval(chatter);
       ws.terminate();
-    }
-  });
-
-  it("closes only the socket whose frame fails to encode", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const spy = vi.spyOn(WireEncoder.prototype, "encode").mockImplementation(() => { throw new Error("boom"); });
-    try {
-      const ws = open();
-      const code = await new Promise<number>((r) => ws.once("close", (c) => r(c)));
-      expect(code).toBe(1011);
-      await until(() => latest().closed, "upstream closed");
-    } finally {
-      spy.mockRestore();
-      vi.restoreAllMocks();
     }
   });
 });

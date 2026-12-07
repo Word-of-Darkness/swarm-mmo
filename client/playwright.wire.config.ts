@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 // Transport tests use an isolated upstream stand-in, without publishing a game database.
 export default defineConfig({
   testDir: "./tests/server",
-  testMatch: "wire-codec.browser.spec.ts",
+  testMatch: "wire-deflate.browser.spec.ts",
   workers: 1,
   reporter: "list",
   projects: [
