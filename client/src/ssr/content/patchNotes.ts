@@ -27,6 +27,18 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-12-07T12:29:00.000Z",
+    text: {
+      en: "Clan chat moved from the Chat panel into the Clan panel, under your clan's name, so Social no longer shows two rows of tabs. On a phone the bottom sheet can be dragged by its handle or header: up for full height, down to shrink it, further down to close it. Tab rows in long panels, such as Help, no longer shrink until their buttons disappear.",
+      de: "Der Clan-Chat ist aus dem Chat-Panel ins Clan-Panel gezogen, unter den Namen deines Clans; Soziales zeigt dadurch keine zwei Reihen Tabs mehr. Auf dem Handy lässt sich das Panel am unteren Rand an Griff oder Kopfzeile ziehen: nach oben auf volle Höhe, nach unten kleiner, weiter nach unten zum Schließen. Tab-Reihen in langen Panels wie der Spielanleitung schrumpfen nicht mehr, bis ihre Buttons verschwinden.",
+      es: "El chat del clan pasa del panel de Chat al panel del Clan, bajo el nombre de tu clan, así que Social ya no muestra dos filas de pestañas. En el móvil, el panel inferior se puede arrastrar por su asa o su cabecera: hacia arriba para la altura completa, hacia abajo para reducirlo y más abajo para cerrarlo. Las filas de pestañas de los paneles largos, como Ayuda, ya no se encogen hasta que desaparecen sus botones.",
+      fr: "Le chat du clan quitte le panneau Chat pour le panneau Clan, sous le nom de votre clan : Social n'affiche plus deux rangées d'onglets. Sur téléphone, le panneau du bas se fait glisser par sa poignée ou son en-tête : vers le haut pour la pleine hauteur, vers le bas pour le réduire, plus bas pour le fermer. Les rangées d'onglets des panneaux longs, comme l'Aide, ne rétrécissent plus jusqu'à faire disparaître leurs boutons.",
+      tr: "Klan sohbeti Sohbet panelinden Klan paneline, klanının adının altına taşındı; Sosyal artık iki sıra sekme göstermiyor. Telefonda alttaki panel tutamağından veya başlığından sürüklenebiliyor: yukarı tam yükseklik, aşağı küçültme, daha aşağı kapatma. Yardım gibi uzun panellerdeki sekme sıraları artık düğmeleri kaybolana kadar küçülmüyor.",
+      ru: "Чат клана переехал из панели чата в панель клана, под название вашего клана, поэтому в разделе «Общение» больше нет двух рядов вкладок. На телефоне нижнюю панель можно тянуть за ручку или заголовок: вверх на всю высоту, вниз, чтобы уменьшить, ещё ниже, чтобы закрыть. Ряды вкладок в длинных панелях, например в справке, больше не сжимаются до исчезновения кнопок.",
+      zh: "战团聊天从聊天面板移到了战团面板，位于战团名称下方，社交中不再出现两排标签。在手机上，底部面板可以拖动把手或标题栏：向上拉到全高，向下缩小，再往下即可关闭。帮助等较长面板中的标签行不再被压缩到按钮消失。",
+    },
+  },
+  {
     at: "2026-12-07T11:21:00.000Z",
     text: {
       en: "Single small sends no longer have a limit of their own and are never paused. Every small swarm, sent from the dial, from several bodies at once or from the Command Center, now uses the same allowance of 300 that refills by 2 a second; past it, small swarms are held back and the rest of the send goes out.",
