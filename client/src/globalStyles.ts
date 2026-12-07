@@ -103,10 +103,10 @@ body.touch-ui .touch-hit { min-height: ${TOUCH_TARGET}px; min-width: ${TOUCH_TAR
 .side-panel .sheet-grab { display: none; }
 @media (max-width: 600px) { .side-panel .sheet-grab { display: block; } }
 /* The first-send coach points at the map; a panel open over the map hides it until it closes. */
-main:has(.side-panel[data-open="true"]) [data-testid="first-send-coach"] { display: none !important; }
+[data-panel-open] [data-testid="first-send-coach"] { display: none !important; }
 /* An open panel pushes the map tools left on a wide screen instead of covering them. */
 @media (min-width: 601px) {
-  main:has(.side-panel[data-open="true"]) .map-tools { right: calc(400px + 16px + env(safe-area-inset-right)) !important; }
+  [data-panel-open] .map-tools { right: calc(400px + 16px + env(safe-area-inset-right)) !important; }
 }
 
 /* The HUD's own scrollbar is hidden: the fade at whichever edge still has more buttons
@@ -127,8 +127,18 @@ main:has(.side-panel[data-open="true"]) [data-testid="first-send-coach"] { displ
 
 /* The control the current tutorial step points at: a full outline that steps out and back,
    never a glow. */
-.quest-highlight { outline: 2px solid ${ACCENT}; outline-offset: 2px; animation: quest-pulse 1.4s ease-in-out infinite; }
-@keyframes quest-pulse { 0%, 100% { outline-offset: 2px; } 50% { outline-offset: 6px; } }
+.quest-highlight { position: relative; }
+.quest-highlight::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid ${ACCENT};
+  border-radius: inherit;
+  pointer-events: none;
+  animation: quest-pulse 1.4s ease-in-out infinite;
+}
+/* Transform only, so the pulse runs on the compositor instead of repainting every frame. */
+@keyframes quest-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 
 /* The coach mark's demonstration of a drag: a finger moving from one point to another. */
 .coach-finger { animation: coach-drag 2.4s ease-in-out infinite; }
@@ -144,7 +154,7 @@ main:has(.side-panel[data-open="true"]) [data-testid="first-send-coach"] { displ
 
 @media (prefers-reduced-motion: reduce) {
   .connect-spinner { animation-duration: 3s; }
-  .quest-highlight, .coach-finger, .pill-bump { animation: none; }
+  .quest-highlight::after, .coach-finger, .pill-bump { animation: none; }
   .side-panel { transition: none !important; animation: none !important; }
 }
 `;

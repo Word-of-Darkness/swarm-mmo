@@ -27,6 +27,18 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-12-07T15:23:00.000Z",
+    text: {
+      en: "On a computer the map is now drawn at no more than 2 pixels per screen point, as it already was on phones, so very dense screens and browser zoom on a high-resolution screen fill fewer pixels each frame. A firing automation no longer refreshes the whole map interface, and the pulsing tutorial outline and open panels cost less to draw, most noticeably in Firefox.",
+      de: "Am Computer zeichnet die Karte jetzt höchstens 2 Pixel pro Bildschirmpunkt, wie bisher schon auf dem Handy; sehr dichte Bildschirme und Browser-Zoom auf hochauflösenden Bildschirmen füllen dadurch pro Bild weniger Pixel. Eine auslösende Automatisierung aktualisiert nicht mehr die ganze Kartenoberfläche, und der pulsierende Tutorial-Rahmen sowie offene Panels kosten weniger beim Zeichnen, am deutlichsten in Firefox.",
+      es: "En el ordenador, el mapa se dibuja ahora con un máximo de 2 píxeles por punto de pantalla, como ya ocurría en el móvil, así que las pantallas muy densas y el zoom del navegador en pantallas de alta resolución rellenan menos píxeles por fotograma. Una automatización que se dispara ya no actualiza toda la interfaz del mapa, y el contorno pulsante del tutorial y los paneles abiertos cuestan menos de dibujar, sobre todo en Firefox.",
+      fr: "Sur ordinateur, la carte se dessine désormais avec au plus 2 pixels par point d'écran, comme c'était déjà le cas sur téléphone : les écrans très denses et le zoom du navigateur sur un écran haute résolution remplissent moins de pixels à chaque image. Une automatisation qui se déclenche ne rafraîchit plus toute l'interface de la carte, et le contour clignotant du tutoriel ainsi que les panneaux ouverts coûtent moins à dessiner, surtout dans Firefox.",
+      tr: "Bilgisayarda harita artık, telefonda zaten olduğu gibi, ekran noktası başına en fazla 2 piksel ile çiziliyor; çok yoğun ekranlar ve yüksek çözünürlüklü ekranda tarayıcı yakınlaştırması her karede daha az piksel dolduruyor. Tetiklenen bir otomasyon artık tüm harita arayüzünü yenilemiyor; nabız gibi atan eğitim çerçevesi ve açık paneller de daha az çizim maliyeti getiriyor, en çok Firefox'ta.",
+      ru: "На компьютере карта теперь рисуется не более чем с 2 пикселями на точку экрана, как уже было на телефонах, поэтому очень плотные экраны и масштабирование браузера на экранах высокого разрешения заполняют за кадр меньше пикселей. Сработавшая автоматизация больше не обновляет весь интерфейс карты, а пульсирующая рамка обучения и открытые панели обходятся дешевле при отрисовке, заметнее всего в Firefox.",
+      zh: "在电脑上，地图现在每个屏幕点最多绘制 2 个像素，与手机上一致，因此超高密度屏幕以及在高分辨率屏幕上放大浏览器时，每帧需要填充的像素更少。自动化触发时不再刷新整个地图界面，教程中闪动的提示框和打开的面板绘制开销也更低，在 Firefox 中最为明显。",
+    },
+  },
+  {
     at: "2026-12-07T15:16:00.000Z",
     text: {
       en: "The resource bar and the quest goal now update every 3 seconds from one shared calculation, instead of each recalculating your whole empire about once a second. This uses less CPU with a large empire; a captured planet can take up to 3 seconds to appear in the totals.",
