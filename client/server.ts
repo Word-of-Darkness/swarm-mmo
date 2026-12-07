@@ -33,6 +33,7 @@ import { createServer } from "http";
 import type { Socket } from "net";
 import type { Duplex } from "stream";
 import { bindUpgradeToClient } from "./src/proxySockets.js";
+import { createWireProxy, offersWireCodec, parseWireCodecMode, removeWireCodecOffer } from "./src/wireProxy.js";
 import { PushCoalescer } from "./src/pushCoalescer.js";
 import { SocketCap, admissionKey, clientAddress, isIdentityKey } from "./src/socketCap.js";
 import {
@@ -2962,6 +2963,28 @@ proxy.on("proxyReqWs", (proxyReq, _req, socket) => {
 });
 
 /**
+ * The wire codec (`src/wireProxy.ts`): off, deflate or codec. Off by default, so deploying it
+ * changes nothing until the variable is set, and unsetting it puts every new socket back on
+ * the byte pipe. Only browsers that offer the codec are affected; an older cached bundle never
+ * does and keeps the byte pipe whatever this says.
+ */
+const WIRE_CODEC = parseWireCodecMode(process.env.WIRE_CODEC);
+const WIRE_CODEC_MIRROR_BUDGET_MB = Number(process.env.WIRE_CODEC_MIRROR_BUDGET_MB || 512);
+if (!Number.isFinite(WIRE_CODEC_MIRROR_BUDGET_MB) || WIRE_CODEC_MIRROR_BUDGET_MB < 0) {
+  throw new Error(`WIRE_CODEC_MIRROR_BUDGET_MB must be a number of MiB, not "${process.env.WIRE_CODEC_MIRROR_BUDGET_MB}"`);
+}
+const wireProxy = WIRE_CODEC === "off" ? null : createWireProxy({
+  mode: WIRE_CODEC,
+  upstreamBase: SPACETIMEDB_INTERNAL_URL,
+  mirrorBudgetBytes: WIRE_CODEC_MIRROR_BUDGET_MB * 1024 * 1024,
+  onUpstream: (upstream) => {
+    upstreamSockets.add(upstream);
+    upstream.once("close", () => upstreamSockets.delete(upstream));
+  },
+});
+console.log(`Wire codec: ${WIRE_CODEC}${WIRE_CODEC === "codec" ? `, mirror budget ${WIRE_CODEC_MIRROR_BUDGET_MB} MiB` : ""}`);
+
+/**
  * Rate limit on minting connection credentials.
  *
  * This is the entry point to the game socket and was the one unmetered door in the building:
@@ -3151,6 +3174,14 @@ server.on("upgrade", (req, socket: Socket, head) => {
   }
 
   socket.setKeepAlive(true, 30000);
+  if (isSubscribe && offersWireCodec(req)) {
+    if (wireProxy) {
+      wireProxy.handle(req, socket, head);
+      return;
+    }
+    // Switched off: SpacetimeDB would ignore the offer anyway, but it is ours to answer.
+    removeWireCodecOffer(req);
+  }
   proxy.ws(req, socket, head, { target: SPACETIMEDB_INTERNAL_URL });
 });
 
