@@ -237,7 +237,7 @@ const SERVICE_TOKEN = process.env.SPACETIMEDB_TOKEN || "";
 // --- Cloudflare Turnstile (browser attestation) ---
 //
 // The site key is public but is NOT a VITE_ build arg: those are baked in at Docker build
-// time via railway.toml, so rotating one would mean a rebuild. It is served at runtime by
+// time (Dockerfile ARGs), so rotating one would mean a rebuild. It is served at runtime by
 // GET /api/attest/config instead, the same reason /api/push/vapid-public-key exists.
 const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || "";
 const TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY || "";
