@@ -2,12 +2,11 @@
    The group context belongs to the panel shell that renders its tabs. */
 import React, { createContext, useContext, useId, useRef, useState } from "react";
 import { useT } from "./i18n";
-import { X } from "lucide-react";
 import { aboveHudBottom, belowTopBar, leftOfHudRail } from "./constants";
-import { TabList } from "./PanelUI";
+import { TabList, CloseButton } from "./PanelUI";
 import { useEscapeToClose } from "./escapeLayer";
 import { useFocusLayer } from "./focusTrap";
-import { FONT_DISPLAY, FONT_FAMILY, FS, PANEL_BG, PANEL_BORDER, PANEL_INPUT_BORDER, RADIUS, SHADOW, TEXT_FAINT, TEXT_STRONG, Z_PANEL } from "./theme";
+import { FONT_DISPLAY, FONT_FAMILY, FS, PANEL_BG, PANEL_BORDER, PANEL_INPUT_BORDER, RADIUS, SHADOW, TEXT_STRONG, Z_PANEL } from "./theme";
 
 /** One tab of a panel group: Empire holds Focus, Command Center and Tech, and so on. */
 export interface PanelGroupTab {
@@ -114,25 +113,7 @@ export default function SidePanel({
         >
           {title}
         </h2>
-        <button
-          onClick={onClose}
-          data-testid="panel-close"
-          style={{
-            width: 44,
-            height: 44,
-            display: "grid",
-            placeItems: "center",
-            background: "none",
-            border: "none",
-            borderRadius: RADIUS.sm,
-            color: TEXT_FAINT,
-            cursor: "pointer",
-          }}
-          title={t("common.close")}
-          aria-label={t("common.close")}
-        >
-          <X size={20} />
-        </button>
+        <CloseButton onClick={onClose} testId="panel-close" />
       </div>
       {group && group.tabs.length > 1 && (
         <div style={{ padding: "0 12px 10px", flexShrink: 0 }}>

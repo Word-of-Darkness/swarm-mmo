@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
 import type { DbConnection } from "./generated";
 import { useFmt, useT } from "./i18n";
 import { hexOf } from "./identityHex";
@@ -8,9 +7,9 @@ import { summariseEmpire } from "./empireLive";
 import { awayRecap, LAST_SEEN_KEY, type AwayRecap as Recap } from "./awaySummary";
 import { useQuestProgress } from "./useQuestProgress";
 import { belowTopBar } from "./constants";
-import { panelButtonStyle } from "./PanelUI";
+import { panelButtonStyle, cardSurfaceStyle, CloseButton } from "./PanelUI";
 import { cssVar } from "./palette";
-import { FONT_DISPLAY, FONT_FAMILY, FS, PANEL_BG, PANEL_INPUT_BORDER, RADIUS, SHADOW, TEXT_COLOR, TEXT_FAINT, TEXT_STRONG, Z_NOTICE } from "./theme";
+import { FONT_DISPLAY, FS, TEXT_STRONG, Z_NOTICE } from "./theme";
 
 /** How often the "last seen" mark is written while the game is on screen. */
 const HEARTBEAT_MS = 30_000;
@@ -79,25 +78,14 @@ export default function AwayRecap({ conn, myIdentity, onShowGoal }: { conn: DbCo
         flexDirection: "column",
         gap: 10,
         padding: "12px 12px 12px 16px",
-        background: PANEL_BG,
-        border: `1px solid ${PANEL_INPUT_BORDER}`,
-        borderRadius: RADIUS.lg,
-        boxShadow: SHADOW,
-        fontFamily: FONT_FAMILY,
-        color: TEXT_COLOR,
+        ...cardSurfaceStyle,
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <h2 id="away-recap-title" style={{ margin: 0, flex: 1, fontFamily: FONT_DISPLAY, fontSize: FS.lg, fontWeight: 600, color: TEXT_STRONG }}>
           {t("away.title", minutes)}
         </h2>
-        <button
-          onClick={() => setRecap(null)}
-          aria-label={t("common.close")}
-          style={{ width: 44, height: 44, display: "grid", placeItems: "center", background: "none", border: "none", color: TEXT_FAINT, cursor: "pointer" }}
-        >
-          <X size={18} />
-        </button>
+        <CloseButton onClick={() => setRecap(null)} />
       </div>
       <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 4, fontSize: FS.md, lineHeight: 1.4 }}>
         {lines.map((line) => <li key={line} style={line === lines[0] ? { color: cssVar.success } : undefined}>{line}</li>)}

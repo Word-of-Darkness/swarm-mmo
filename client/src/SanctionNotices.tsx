@@ -1,14 +1,14 @@
 import { DbConnection } from "./generated";
 import { useFmt, useT } from "./i18n";
 import { reportOutcome } from "./reportOutcome";
-import { ModalOverlay, ModalTitle, modalActionButtonStyle, modalActionsRowStyle } from "./PanelUI";
+import { ModalOverlay, ModalTitle, modalActionButtonStyle, modalActionsRowStyle, blockingNoticeStyle } from "./PanelUI";
 import { useDbChange } from "./useDbChange";
 import { hexOf } from "./identityHex";
 import { serverNow } from "./serverClock";
 import { type SanctionStatus } from "./moderation";
 import { useSanction } from "./useSanction";
-import { belowTopBar } from "./constants";
-import { FONT_FAMILY, FS, MAP_BG, NOTICE_BAD_BG, NOTICE_BAD_LINE, NOTICE_BAD_TEXT, TEXT_COLOR, TEXT_MUTED, Z_NOTICE } from "./theme";
+
+import { FONT_FAMILY, FS, MAP_BG, NOTICE_BAD_TEXT, TEXT_COLOR, TEXT_MUTED } from "./theme";
 
 function BanText({ status }: { status: SanctionStatus }) {
   const t = useT();
@@ -44,23 +44,7 @@ export function BannedOverlay({ conn, myIdentity }: { conn: DbConnection; myIden
     <div
       data-testid="banned-overlay"
       role="alert"
-      style={{
-        position: "absolute",
-        top: belowTopBar(8),
-        left: "50%",
-        transform: "translateX(-50%)",
-        zIndex: Z_NOTICE,
-        width: "min(90vw, 26rem)",
-        padding: "0.6rem 0.8rem",
-        borderRadius: 8,
-        background: NOTICE_BAD_BG,
-        border: `1px solid ${NOTICE_BAD_LINE}`,
-        fontFamily: FONT_FAMILY,
-        display: "flex",
-        flexDirection: "column",
-        gap: 4,
-        pointerEvents: "none",
-      }}
+      style={{ ...blockingNoticeStyle, width: "min(90vw, 26rem)", display: "flex", flexDirection: "column", gap: 4 }}
     >
       <div style={{ color: NOTICE_BAD_TEXT, fontWeight: 700, fontSize: FS.md }}>{t("ban.title")}</div>
       <BanText status={status} />

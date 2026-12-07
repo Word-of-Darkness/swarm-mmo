@@ -1,14 +1,15 @@
 /* eslint-disable react-refresh/only-export-components --
    `showToast` and the host that renders it are one feature: the store is module state so
    a panel and the map can both raise the same line without passing a callback around. */
+import { cardSurfaceStyle } from "./PanelUI";
 import { useSyncExternalStore } from "react";
 import { CircleCheck } from "lucide-react";
 import OverlayChip from "./OverlayChip";
 import { bottomNoticeSlot } from "./bottomNotice";
 import { cssVar } from "./palette";
 import { announce } from "./announcer";
-import { aboveHudBottom, belowTopBar } from "./constants";
-import { FONT_FAMILY, FS, PANEL_BG, PANEL_INPUT_BORDER, RADIUS, SHADOW, TEXT_MUTED, TEXT_STRONG, Z_NOTICE } from "./theme";
+import { aboveSelectionTray, belowTopBar } from "./constants";
+import { FS, TEXT_MUTED, TEXT_STRONG, Z_NOTICE } from "./theme";
 
 /** How long a toast stays up. */
 export const TOAST_MS = 2600;
@@ -89,11 +90,7 @@ export function ToastHost({ phone }: { phone: boolean }) {
           alignItems: "center",
           gap: 12,
           padding: "12px 14px",
-          background: PANEL_BG,
-          border: `1px solid ${PANEL_INPUT_BORDER}`,
-          borderRadius: RADIUS.md,
-          boxShadow: SHADOW,
-          fontFamily: FONT_FAMILY,
+          ...cardSurfaceStyle,
           pointerEvents: "none",
           zIndex: Z_NOTICE,
         }}
@@ -112,7 +109,7 @@ export function ToastHost({ phone }: { phone: boolean }) {
       testId="toast"
       style={{
         position: "absolute",
-        bottom: aboveHudBottom(phone ? 16 : 24),
+        bottom: aboveSelectionTray(phone ? 16 : 24),
         ...bottomNoticeSlot(phone),
         padding: "8px 14px",
         pointerEvents: "none",

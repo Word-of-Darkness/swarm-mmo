@@ -27,10 +27,10 @@ const OVERLAYS = [
   { minX: 0, maxX: 240, minY: 0, maxY: 70 }, // resource bar (and the goal chip while the tutorial runs)
   { minX: 740, maxX: 1280, minY: 0, maxY: 70 }, // navigation
   { minX: 1180, maxX: 1280, minY: 340, maxY: 720 }, // map tools: lines, select, zoom, cursor, shortcuts
-  // The "N planets/suns/... selected" readout and its action row, centred at the top of
-  // the canvas whenever a selection is live. Generous and centre-anchored rather than
+  // The selection tray: the "N planets/suns/... selected" readout and its actions, docked
+  // bottom centre whenever a selection is live. Generous and centre-anchored rather than
   // measured, since its width varies with which buttons a given selection kind shows.
-  { minX: 320, maxX: 960, minY: 80, maxY: 200 },
+  { minX: 320, maxX: 960, minY: 560, maxY: 720 },
 ];
 /** How far the dial reaches around the drop point: radius + HIT_BAND in RadialSlider. */
 const DIAL_REACH = 128;
