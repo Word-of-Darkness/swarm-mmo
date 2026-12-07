@@ -655,8 +655,6 @@ export const en = {
     `Auto-attack set on ${f.n(count)} ${noun} at ${f.n(threshold)} ${unit}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Too many actions at once. Actions resume in ${f.n(seconds)}s.`,
-  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
-    `Small sends paused. Sends below the minimum resume in ${f.n(seconds)}s.`,
   "toast.smallSwarmsHeld": (f: Fmt, count: number, perSecond: number) =>
     `${f.n(count)} small swarms held back: the small-swarm allowance is used up. It refills by ${f.n(perSecond)} a second.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

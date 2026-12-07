@@ -666,8 +666,6 @@ export const ru: Catalog = {
     `Автоатака установлена у ${f.n(count)} ${noun} на ${f.n(threshold)} ${unit}.`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `Слишком много действий подряд. Действия снова доступны через ${f.n(seconds)} с.`,
-  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
-    `Малые отправки приостановлены. Отправки ниже минимума снова доступны через ${f.n(seconds)} с.`,
   "toast.smallSwarmsHeld": (f: Fmt, count: number, perSecond: number) =>
     `Малых роёв задержано: ${f.n(count)}. Запас малых роёв исчерпан, он пополняется на ${f.n(perSecond)} в секунду.`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>

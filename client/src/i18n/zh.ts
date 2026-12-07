@@ -712,8 +712,6 @@ export const zh: Catalog = {
     `已在 ${f.n(count)} 个${noun}上设置自动攻击，阈值 ${f.n(threshold)} ${unit}。`,
   "toast.rateLimited": (f: Fmt, seconds: number) =>
     `同时操作过多。${f.n(seconds)} 秒后恢复操作。`,
-  "toast.smallSendsPaused": (f: Fmt, seconds: number) =>
-    `小规模派遣已暂停。低于最低数量的派遣将在 ${f.n(seconds)} 秒后恢复。`,
   "toast.smallSwarmsHeld": (f: Fmt, count: number, perSecond: number) =>
     `${f.n(count)} 支小型舰群被扣留：小型舰群额度已用完，每秒恢复 ${f.n(perSecond)}。`,
   "toast.autoUpgradeSet": (f: Fmt, count: number, noun: string) =>
