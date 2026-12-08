@@ -3,24 +3,46 @@
 import { useSyncExternalStore } from "react";
 import type { DbConnection } from "./generated";
 import { createLiveStore, type LiveStore } from "./liveStore";
-import { hexOf } from "./identityHex";
+import { hexKey, identityIs } from "./identityHex";
+import type { PlanetEntry } from "./planetIndex";
 import { probesOf } from "./units";
 import { serverNow } from "./serverClock";
-import { buildBodyData, buildPlayerData, effectiveStats } from "./derivedData";
-import { empireSummary, type EmpireSummary } from "./empireSummary";
+import { buildBodyData, buildPlayerData, effectiveStats, friendlyInfluenceForOwner } from "./derivedData";
+import { empireSummary, type EmpireSummary, type OwnedPlanet } from "./empireSummary";
 
 /** How often the totals are recomputed. Production ticks once a minute at the fastest, so
  *  a few seconds is current enough, and it keeps a large empire's sum off every frame. */
 export const REFRESH_MS = 3_000;
 
+/** Handed to `buildBodyData` instead of re-indexing every cached planet: `effectiveStats`
+ *  never reads the index, and with the Focus panel open the cache is the whole empire. */
+const NO_PLANETS: ReadonlyMap<bigint, PlanetEntry> = new Map();
+
+/** Each planet's summary input, kept between runs. A row is replaced rather than mutated, and
+ *  its production interval depends only on where it is and on its owner's friendly circles and
+ *  Construction level, so an entry is worked out again only for a changed row or when those
+ *  change. Checking every planet against every circle on every run was most of the cost for
+ *  a large empire. */
+let entries: { key: string; byRow: WeakMap<object, OwnedPlanet> } | null = null;
+
 export function summariseEmpire(conn: DbConnection, myIdentity: string): EmpireSummary {
+  const me = hexKey(myIdentity);
   const players = buildPlayerData(conn, myIdentity);
-  const derived = { ...players, ...buildBodyData(conn, players) };
+  const derived = { ...players, ...buildBodyData(conn, players, NO_PLANETS) };
+  const circles = friendlyInfluenceForOwner(derived, myIdentity) ?? [];
+  const key = `${myIdentity}|${players.playerUpgrades.get(myIdentity)?.construction ?? 0}|${circles.map((c) => `${c.x},${c.y},${c.r2}`).join(";")}`;
+  if (entries?.key !== key) entries = { key, byRow: new WeakMap() };
+  const byRow = entries.byRow;
   const owned = [];
   for (const p of conn.db.planet.iter()) {
-    if (p.ownerId == null || hexOf(p.ownerId) !== myIdentity) continue;
-    const [intervalMs, rate] = effectiveStats(derived, p);
-    owned.push({ probes: probesOf(p), level: p.level, lastUpdateMs: Number(p.lastUpdateTick.toMillis()), intervalMs, rate });
+    if (!identityIs(p.ownerId, me)) continue;
+    let entry = byRow.get(p);
+    if (!entry) {
+      const [intervalMs, rate] = effectiveStats(derived, p);
+      entry = { probes: probesOf(p), level: p.level, lastUpdateMs: Number(p.lastUpdateTick.toMillis()), intervalMs, rate };
+      byRow.set(p, entry);
+    }
+    owned.push(entry);
   }
   return empireSummary(owned, serverNow());
 }

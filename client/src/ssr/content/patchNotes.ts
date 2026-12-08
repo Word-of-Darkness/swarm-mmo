@@ -27,6 +27,18 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-12-08T08:51:00.000Z",
+    text: {
+      en: "Reduced a stutter every 3 seconds with a large empire, most noticeable with the Focus panel open.",
+      de: "Der Ruckler alle 3 Sekunden bei einem grossen Imperium, am deutlichsten bei offenem Fokus-Panel, wurde verringert.",
+      es: "Reducido un tirón cada 3 segundos con un imperio grande, más visible con el panel de Enfoque abierto.",
+      fr: "Réduction d'une saccade toutes les 3 secondes avec un grand empire, surtout visible avec le panneau Focus ouvert.",
+      tr: "Büyük bir imparatorlukta, en çok Odak paneli açıkken görülen 3 saniyede bir takılma azaltıldı.",
+      ru: "Уменьшено подтормаживание каждые 3 секунды при большой империи, заметнее всего с открытой панелью «Фокус».",
+      zh: "减轻了帝国较大时每 3 秒出现一次的卡顿，打开定位面板时最为明显。",
+    },
+  },
+  {
     at: "2026-12-07T15:23:00.000Z",
     text: {
       en: "On a computer the map is now drawn at no more than 2 pixels per screen point, as it already was on phones, so very dense screens and browser zoom on a high-resolution screen fill fewer pixels each frame. A firing automation no longer refreshes the whole map interface, and the pulsing tutorial outline and open panels cost less to draw, most noticeably in Firefox.",
