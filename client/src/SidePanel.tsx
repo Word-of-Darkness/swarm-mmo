@@ -128,17 +128,7 @@ export default function SidePanel({
       </button>
       {/* On a phone a panel with tabs drops this row: the tabs already name it, and the
           close button moves up beside the handle (globalStyles.ts). */}
-      <div
-        className="side-panel-head"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "8px 8px 8px 16px",
-          minHeight: 56,
-          flexShrink: 0,
-        }}
-      >
+      <div className="side-panel-head">
         <h2
           id={titleId}
           tabIndex={-1}
