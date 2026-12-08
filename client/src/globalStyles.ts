@@ -102,6 +102,22 @@ body.touch-ui .touch-hit { min-height: ${TOUCH_TARGET}px; min-width: ${TOUCH_TAR
 .side-panel-body > * { flex-shrink: 0; }
 .side-panel .sheet-grab { display: none; }
 @media (max-width: 600px) { .side-panel .sheet-grab { display: block; } }
+/* The chat's translate switch is a checkbox drawn as an icon; its ring shows on the icon. */
+.chat-translate:has(input:focus-visible) { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
+/* A phone sheet with tabs has no title row: the tabs name the panel, so the row's height
+   goes to the content. The heading stays for screen readers, and the close button sits in
+   the corner beside the handle, whose row is a full touch target tall to hold it. */
+@media (max-width: 600px) {
+  .side-panel[data-grouped="true"] .sheet-grab { min-height: ${TOUCH_TARGET}px; }
+  .side-panel[data-grouped="true"] .side-panel-head {
+    position: absolute; top: 0; right: calc(4px + env(safe-area-inset-right));
+    min-height: 0 !important; padding: 0 !important;
+  }
+  .side-panel[data-grouped="true"] .side-panel-head h2 {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+  }
+}
 /* The first-send coach points at the map; a panel open over the map hides it until it closes. */
 [data-panel-open] [data-testid="first-send-coach"] { display: none !important; }
 /* An open panel pushes the map tools left on a wide screen instead of covering them. */
