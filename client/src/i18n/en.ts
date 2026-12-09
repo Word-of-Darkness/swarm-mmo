@@ -818,6 +818,8 @@ export const en = {
   "skins.inviteFriends": "Invite friends",
   "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
     `${f.n(reward)} credits when somebody who follows your link reaches ${f.n(energy)} total energy.`,
+  "skins.referralCampaignLine": (f: Fmt, reward: number, energy: number, left: string) =>
+    `${f.n(reward)} credits, double the usual, when somebody who follows your link in the next ${left} reaches ${f.n(energy)} total energy.`,
   "skins.buyFor": (f: Fmt, price: number) => `Buy · ${f.n(price)}`,
   "skins.buyNamed": (_f: Fmt, name: string) => `Buy ${name}`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>

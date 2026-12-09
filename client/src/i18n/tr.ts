@@ -582,6 +582,8 @@ export const tr: Catalog = {
   "skins.inviteFriends": "Arkadaşlarını davet et",
   "skins.referralLine": (f: Fmt, reward: number, energy: number) =>
     `Bağlantından gelen biri toplam ${f.n(energy)} enerjiye ulaşınca ${f.n(reward)} kredi.`,
+  "skins.referralCampaignLine": (f: Fmt, reward: number, energy: number, left: string) =>
+    `Önümüzdeki ${left} içinde bağlantından gelen biri toplam ${f.n(energy)} enerjiye ulaşınca ${f.n(reward)} kredi, normalin iki katı.`,
   "skins.buyFor": (f: Fmt, price: number) => `Satın al · ${f.n(price)}`,
   "skins.buyNamed": (_f: Fmt, name: string) => `${name} satın al`,
   "skins.spendDetail": (f: Fmt, price: number, before: number, after: number) =>
