@@ -39,6 +39,30 @@ export const PATCH_NOTES: PatchNote[] = [
     },
   },
   {
+    at: "2026-12-09T08:58:00.000Z",
+    text: {
+      en: "Invite links now pay double during invite events: 200 credits instead of 100 for an invitee who starts a new account through your link while an event runs, paid when they reach 1,000 total energy, even if that is after the event ends. Events run for three days from 14 February and from 30 July every year, and for two days at random times about once every four weeks. The invite line in the Customize panel shows when one is running and how long it has left. Random credit pack sales now come about once every four weeks instead of every two, and one is skipped when it would fall within three days of a Valentine's or Friendship Day invite event.",
+      de: "Einladungslinks zahlen während Einladungs-Events das Doppelte: 200 statt 100 Credits für jemanden, der während eines Events über deinen Link ein neues Konto startet, ausbezahlt bei 1'000 Energie insgesamt, auch wenn das erst nach dem Event ist. Events laufen jedes Jahr drei Tage ab dem 14. Februar und ab dem 30. Juli, dazu zwei Tage zu zufälligen Zeiten etwa alle vier Wochen. Die Einladungszeile im Anpassen-Panel zeigt, wann eines läuft und wie lange noch. Zufällige Rabattaktionen auf Credit-Pakete kommen jetzt etwa alle vier statt alle zwei Wochen und entfallen, wenn sie weniger als drei Tage von einem Einladungs-Event am Valentinstag oder Tag der Freundschaft entfernt wären.",
+      es: "Los enlaces de invitación pagan el doble durante los eventos de invitación: 200 créditos en lugar de 100 por quien abra una cuenta nueva con tu enlace mientras dura un evento, pagados cuando alcance 1.000 de energía total, aunque sea después del evento. Los eventos duran tres días desde el 14 de febrero y desde el 30 de julio cada año, y dos días en momentos aleatorios aproximadamente cada cuatro semanas. La línea de invitación del panel Personalizar muestra cuándo hay uno y cuánto le queda. Las ofertas aleatorias de paquetes de créditos llegan ahora aproximadamente cada cuatro semanas en lugar de cada dos, y se omiten si caen a menos de tres días de un evento de invitación de San Valentín o del Día de la Amistad.",
+      fr: "Les liens de parrainage rapportent le double pendant les événements de parrainage : 200 crédits au lieu de 100 pour quelqu'un qui crée un compte par votre lien pendant un événement, versés lorsqu'il atteint 1 000 d'énergie totale, même après la fin de l'événement. Les événements durent trois jours à partir du 14 février et du 30 juillet chaque année, et deux jours à des moments aléatoires environ toutes les quatre semaines. La ligne de parrainage du panneau Personnaliser indique quand un événement est en cours et le temps restant. Les promotions aléatoires sur les packs de crédits reviennent désormais environ toutes les quatre semaines au lieu de deux, et sont supprimées si elles tombent à moins de trois jours d'un événement de parrainage de la Saint-Valentin ou de la Journée de l'amitié.",
+      tr: "Davet bağlantıları davet etkinliklerinde iki kat ödüyor: etkinlik sürerken bağlantınla yeni hesap açan biri için 100 yerine 200 kredi, 1.000 toplam enerjiye ulaştığında, etkinlik bitmiş olsa bile ödenir. Etkinlikler her yıl 14 Şubat ve 30 Temmuz'dan itibaren üç gün, ayrıca yaklaşık dört haftada bir rastgele zamanlarda iki gün sürer. Özelleştir panelindeki davet satırı bir etkinliğin sürdüğünü ve ne kadar kaldığını gösterir. Kredi paketlerindeki rastgele indirimler artık iki yerine yaklaşık dört haftada bir geliyor; Sevgililer Günü veya Dostluk Günü davet etkinliğine üç günden yakın düşen indirim yapılmıyor.",
+      ru: "Пригласительные ссылки во время пригласительных событий приносят вдвое больше: 200 кредитов вместо 100 за того, кто во время события заведёт новый аккаунт по вашей ссылке, начисляются, когда он наберёт 1 000 энергии суммарно, даже если событие уже закончилось. События идут каждый год три дня с 14 февраля и с 30 июля, а также два дня в случайное время примерно раз в четыре недели. Строка приглашения в панели «Настройка» показывает, идёт ли событие и сколько оно ещё продлится. Случайные распродажи пакетов кредитов теперь бывают примерно раз в четыре недели, а не раз в две, и отменяются, если выпадают ближе чем за три дня до или после пригласительного события на День святого Валентина или День дружбы.",
+      zh: "邀请链接在邀请活动期间奖励翻倍：活动期间通过你的链接创建新账号的人累计达到 1,000 能量时，即使活动已结束，你也会获得 200 点数而不是 100。活动每年从 2 月 14 日和 7 月 30 日起各持续三天，另外大约每四周会在随机时间进行一次，为期两天。个性化面板中的邀请说明会显示活动是否正在进行以及剩余时间。点数包的随机促销现在大约每四周一次，而不是每两周一次；若与情人节或友谊日邀请活动相距不足三天，该次促销取消。",
+    },
+  },
+  {
+    at: "2026-12-08T15:14:00.000Z",
+    text: {
+      en: "Reduced stutter with a large empire while the Focus panel or the Command Center is open. The Command Center's match list now updates once a second.",
+      de: "Weniger Ruckler bei einem grossen Imperium, solange das Fokus-Panel oder die Kommandozentrale offen ist. Die Trefferliste der Kommandozentrale wird jetzt einmal pro Sekunde aktualisiert.",
+      es: "Menos tirones con un imperio grande mientras el panel de Enfoque o el Centro de mando están abiertos. La lista de coincidencias del Centro de mando se actualiza ahora una vez por segundo.",
+      fr: "Moins de saccades avec un grand empire quand le panneau Focus ou le Centre de commandement est ouvert. La liste des correspondances du Centre de commandement se met désormais à jour une fois par seconde.",
+      tr: "Odak paneli veya Komuta Merkezi açıkken büyük bir imparatorlukta görülen takılmalar azaltıldı. Komuta Merkezi'nin eşleşme listesi artık saniyede bir güncelleniyor.",
+      ru: "Меньше подтормаживаний при большой империи, пока открыта панель «Фокус» или Командный центр. Список совпадений Командного центра теперь обновляется раз в секунду.",
+      zh: "帝国较大时，打开定位面板或指挥中心期间的卡顿已减轻。指挥中心的匹配列表现在每秒更新一次。",
+    },
+  },
+  {
     at: "2026-12-08T10:03:58.000Z",
     text: {
       en: "On a phone held upright, a panel with tabs (Social, Empire, Account) no longer shows its title row: the tabs name the panel and the close button sits in the top-right corner beside the drag handle. The chat Translate messages switch is now a translate icon at the start of the message box instead of a row above the messages. Credit packs in the sale popup and the Cosmetics panel are now dark cards with white credit amounts, gold bonus text and a gold border during a sale. Chat now groups consecutive messages from the same player under one name. The pack amounts sit on one line whether or not a pack is marked best value.",
@@ -48,6 +72,18 @@ export const PATCH_NOTES: PatchNote[] = [
       tr: "Telefon dik tutulduğunda sekmeli bir panel (Sosyal, İmparatorluk, Hesap) artık başlık satırını göstermiyor: sekmeler paneli adlandırıyor ve kapatma düğmesi sürükleme tutamağının yanında sağ üst köşede duruyor. Sohbetteki Mesajları çevir anahtarı artık mesajların üstündeki bir satır değil, mesaj kutusunun başındaki bir çeviri simgesi. İndirim penceresindeki ve Kozmetik panelindeki kredi paketleri artık beyaz kredi miktarı, altın renkli bonus metni ve indirim sırasında altın renkli çerçeve taşıyan koyu kartlar. Sohbet, aynı oyuncunun art arda gelen mesajlarını tek bir ad altında topluyor. Paketlerdeki kredi miktarları, bir paket en iyi değer olarak işaretli olsun ya da olmasın aynı hizada duruyor.",
       ru: "На телефоне в вертикальном положении панель с вкладками (Общение, Империя, Аккаунт) больше не показывает строку заголовка: вкладки называют панель, а кнопка закрытия стоит в правом верхнем углу рядом с ручкой. Переключатель «Переводить сообщения» в чате теперь значок перевода в начале поля ввода, а не строка над сообщениями. Пакеты кредитов в окне распродажи и в панели косметики теперь тёмные карточки с белым количеством кредитов, золотым бонусом и золотой рамкой во время распродажи. Чат объединяет идущие подряд сообщения одного игрока под одним именем. Суммы кредитов на пакетах стоят на одной высоте, независимо от того, отмечен ли пакет как самый выгодный.",
       zh: "在手机竖屏下，带标签的面板（社交、帝国、账户）不再显示标题行：标签即面板名称，关闭按钮位于右上角、拖动把手旁边。聊天中的翻译消息开关现在是消息输入框开头的翻译图标，不再是消息上方的一行。促销弹窗和装饰面板中的积分包现在是深色卡片，积分数量为白色，奖励文字为金色，促销期间带金色边框。聊天现在将同一玩家连续发送的消息归在同一个名字下。无论是否有积分包标为最划算，各积分包的数量都在同一高度。",
+    },
+  },
+  {
+    at: "2026-12-08T08:51:00.000Z",
+    text: {
+      en: "Reduced a stutter every 3 seconds with a large empire, most noticeable with the Focus panel open.",
+      de: "Der Ruckler alle 3 Sekunden bei einem grossen Imperium, am deutlichsten bei offenem Fokus-Panel, wurde verringert.",
+      es: "Reducido un tirón cada 3 segundos con un imperio grande, más visible con el panel de Enfoque abierto.",
+      fr: "Réduction d'une saccade toutes les 3 secondes avec un grand empire, surtout visible avec le panneau Focus ouvert.",
+      tr: "Büyük bir imparatorlukta, en çok Odak paneli açıkken görülen 3 saniyede bir takılma azaltıldı.",
+      ru: "Уменьшено подтормаживание каждые 3 секунды при большой империи, заметнее всего с открытой панелью «Фокус».",
+      zh: "减轻了帝国较大时每 3 秒出现一次的卡顿，打开定位面板时最为明显。",
     },
   },
   {

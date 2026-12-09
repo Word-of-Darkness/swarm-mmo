@@ -110,6 +110,7 @@ import {
   jumpToll,
   launchToll,
   effectiveStats,
+  productionInputsKey,
   launchInputs,
   upgradeCostLadder,
   nearFriendlySun,
@@ -121,6 +122,7 @@ import {
   type DerivedData,
   type PlayerData,
 } from "./derivedData";
+import { RowMemo } from "./rowMemo";
 import { getAnimation } from "./animations";
 import { DESKTOP_FRAME_MS, TOUCH_FRAME_MS, frameGate, panScale } from "./frameCap";
 import { COSMETIC_BODY_REACH, COSMETIC_TRANSIT_REACH, withParticleEffect } from "./particleEffects";
@@ -742,6 +744,13 @@ interface Props {
   conn: DbConnection;
   myIdentity: string;
   onPlayerSelect?: (identity: string) => void;
+}
+
+/** A planet's production interval and rate, as `effectiveStats` returns them. */
+type ProductionStats = readonly [number, number];
+
+function newProductionStats(): RowMemo<ProductionStats> {
+  return new RowMemo();
 }
 
 const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ conn, myIdentity, onPlayerSelect }, ref) {
@@ -2421,6 +2430,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
   // projected BACKWARD by `baseSuperprobesNow`, the same helper its radial menu reads for
   // exactly this reason; a sun's, a black hole's and a comet's move through combat alone
   // and are read as stored.
+  const [productionStats] = useState(newProductionStats);
   const focusCandidates = useCallback(function* (identity: string): Generator<FocusCandidate> {
     const derived = getDerived();
     const now = serverNow();
@@ -2430,9 +2440,13 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // nothing, same as `hexOfOrNull(...) !== identity` would.
     const key = hexKey(identity);
     if (key === null) return;
+    // A planet's production interval only moves with its row or its owner's circles and
+    // Construction level, so it is kept between calls: the Focus panel asks once a second.
+    const stats = productionStats;
+    stats.begin(productionInputsKey(derived, identity));
     for (const planet of conn.db.planet.iter()) {
       if (!identityIs(planet.ownerId, key)) continue;
-      const [interval, rate] = effectiveStats(derived, planet);
+      const [interval, rate] = stats.get(planet, (row) => effectiveStats(derived, row));
       const elapsed = Math.max(0, now - Number(planet.lastUpdateTick.toMillis()));
       yield {
         kind: "planet",
@@ -2492,7 +2506,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         probes: probesOf(comet),
       };
     }
-  }, [conn, getDerived]);
+  }, [conn, getDerived, productionStats]);
 
   // Lives outside the handle rather than as a method the other one reaches through `this`:
   // two handle methods that call each other make the object's type circular, and the
