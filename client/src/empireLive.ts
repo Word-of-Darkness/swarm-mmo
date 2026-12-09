@@ -7,7 +7,8 @@ import { hexKey, identityIs } from "./identityHex";
 import type { PlanetEntry } from "./planetIndex";
 import { probesOf } from "./units";
 import { serverNow } from "./serverClock";
-import { buildBodyData, buildPlayerData, effectiveStats, friendlyInfluenceForOwner } from "./derivedData";
+import { buildBodyData, buildPlayerData, effectiveStats, productionInputsKey } from "./derivedData";
+import { RowMemo } from "./rowMemo";
 import { empireSummary, type EmpireSummary, type OwnedPlanet } from "./empireSummary";
 
 /** How often the totals are recomputed. Production ticks once a minute at the fastest, so
@@ -18,31 +19,28 @@ export const REFRESH_MS = 3_000;
  *  never reads the index, and with the Focus panel open the cache is the whole empire. */
 const NO_PLANETS: ReadonlyMap<bigint, PlanetEntry> = new Map();
 
-/** Each planet's summary input, kept between runs. A row is replaced rather than mutated, and
- *  its production interval depends only on where it is and on its owner's friendly circles and
- *  Construction level, so an entry is worked out again only for a changed row or when those
- *  change. Checking every planet against every circle on every run was most of the cost for
- *  a large empire. */
-let entries: { key: string; byRow: WeakMap<object, OwnedPlanet> } | null = null;
-
-export function summariseEmpire(conn: DbConnection, myIdentity: string): EmpireSummary {
+/**
+ * Each planet's summary input is kept in `memo` between runs and worked out again only for a
+ * changed row, or for every row when the owner's friendly circles or Construction level
+ * change. Checking every planet against every circle on every run was most of the cost for a
+ * large empire. A one-shot caller can leave `memo` out.
+ */
+export function summariseEmpire(
+  conn: DbConnection,
+  myIdentity: string,
+  memo: RowMemo<OwnedPlanet> = new RowMemo(),
+): EmpireSummary {
   const me = hexKey(myIdentity);
   const players = buildPlayerData(conn, myIdentity);
   const derived = { ...players, ...buildBodyData(conn, players, NO_PLANETS) };
-  const circles = friendlyInfluenceForOwner(derived, myIdentity) ?? [];
-  const key = `${myIdentity}|${players.playerUpgrades.get(myIdentity)?.construction ?? 0}|${circles.map((c) => `${c.x},${c.y},${c.r2}`).join(";")}`;
-  if (entries?.key !== key) entries = { key, byRow: new WeakMap() };
-  const byRow = entries.byRow;
+  memo.begin(productionInputsKey(derived, myIdentity));
   const owned = [];
   for (const p of conn.db.planet.iter()) {
     if (!identityIs(p.ownerId, me)) continue;
-    let entry = byRow.get(p);
-    if (!entry) {
-      const [intervalMs, rate] = effectiveStats(derived, p);
-      entry = { probes: probesOf(p), level: p.level, lastUpdateMs: Number(p.lastUpdateTick.toMillis()), intervalMs, rate };
-      byRow.set(p, entry);
-    }
-    owned.push(entry);
+    owned.push(memo.get(p, (row) => {
+      const [intervalMs, rate] = effectiveStats(derived, row);
+      return { probes: probesOf(row), level: row.level, lastUpdateMs: Number(row.lastUpdateTick.toMillis()), intervalMs, rate };
+    }));
   }
   return empireSummary(owned, serverNow());
 }
@@ -57,8 +55,9 @@ function empireStore(conn: DbConnection, myIdentity: string): LiveStore<EmpireSu
   let store = byPlayer.get(myIdentity);
   if (!store) {
     const planets = conn.db.planet;
+    const memo = new RowMemo<OwnedPlanet>();
     store = createLiveStore({
-      compute: () => summariseEmpire(conn, myIdentity),
+      compute: () => summariseEmpire(conn, myIdentity, memo),
       watch: (onChange) => {
         planets.onInsert(onChange);
         planets.onUpdate(onChange);

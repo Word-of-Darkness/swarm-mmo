@@ -27,6 +27,18 @@ export interface PatchNote {
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
   {
+    at: "2026-12-08T15:14:00.000Z",
+    text: {
+      en: "Reduced stutter with a large empire while the Focus panel or the Command Center is open. The Command Center's match list now updates once a second.",
+      de: "Weniger Ruckler bei einem grossen Imperium, solange das Fokus-Panel oder die Kommandozentrale offen ist. Die Trefferliste der Kommandozentrale wird jetzt einmal pro Sekunde aktualisiert.",
+      es: "Menos tirones con un imperio grande mientras el panel de Enfoque o el Centro de mando están abiertos. La lista de coincidencias del Centro de mando se actualiza ahora una vez por segundo.",
+      fr: "Moins de saccades avec un grand empire quand le panneau Focus ou le Centre de commandement est ouvert. La liste des correspondances du Centre de commandement se met désormais à jour une fois par seconde.",
+      tr: "Odak paneli veya Komuta Merkezi açıkken büyük bir imparatorlukta görülen takılmalar azaltıldı. Komuta Merkezi'nin eşleşme listesi artık saniyede bir güncelleniyor.",
+      ru: "Меньше подтормаживаний при большой империи, пока открыта панель «Фокус» или Командный центр. Список совпадений Командного центра теперь обновляется раз в секунду.",
+      zh: "帝国较大时，打开定位面板或指挥中心期间的卡顿已减轻。指挥中心的匹配列表现在每秒更新一次。",
+    },
+  },
+  {
     at: "2026-12-08T08:51:00.000Z",
     text: {
       en: "Reduced a stutter every 3 seconds with a large empire, most noticeable with the Focus panel open.",
