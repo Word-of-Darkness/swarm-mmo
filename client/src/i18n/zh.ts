@@ -495,6 +495,11 @@ export const zh: Catalog = {
   "user.mailOnNewGalaxy": "有新星系诞生时给我发邮件",
   "user.showTips": "游戏加载时显示提示",
   "user.colourVision": "色觉",
+  "user.relationColours": "按关系为地图着色",
+  "rim.incoming": "来袭",
+  "rim.idle": "空闲",
+  "map.incomingHelp": (_f: Fmt, eta: string) => `显示下一个受攻击的天体。最近的 ${eta} 后到达`,
+  "map.idleHelp": "显示下一个空闲行星",
   "user.colourVision.default": "默认",
   "user.colourVision.protanDeutan": "红色盲 / 绿色盲（红绿）",
   "user.colourVision.tritan": "蓝色盲（蓝黄）",
@@ -667,9 +672,6 @@ export const zh: Catalog = {
   "landing.navLeaderboard": "排行榜",
 
   // ── 地图：模式与拖拽读数 ───────────────────────────────────────────────────────
-  "rim.mapDefault": "默认",
-  "rim.mapStrategic": "战略",
-  "rim.mapLogistics": "补给",
   "rim.noAuto": "清自动",
   "rim.clear": "清空",
   "rim.box": "框选",
@@ -1069,7 +1071,6 @@ export const zh: Catalog = {
 
   // ── 措辞调整 ────────────────────────────────────────────────────────────────────────
   "select.count": (f: Fmt, n: number, noun: string) => `已选中 ${f.n(n)} 个${noun}`,
-  "canvas.mapModeTitle": (_f: Fmt, label: string) => `${label}地图`,
   "clan.sentInvites": "已发送邀请",
   "clan.full": (f: Fmt, max: number) => `氏族已满（${f.n(max)} 名成员）。`,
   "installPrompt.dontShow": "不再显示",

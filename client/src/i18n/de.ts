@@ -553,9 +553,6 @@ export const de: Catalog = {
   "landing.statusEntering": "Eintritt in die Galaxie …",
 
   // ── Karte: Modi und Zuganzeige ─────────────────────────────────────────────────
-  "rim.mapDefault": "Standard",
-  "rim.mapStrategic": "Strategie",
-  "rim.mapLogistics": "Logistik",
 
   "drag.auto": "AUTO",
   "drag.firesAt": (f: Fmt, threshold: number, unit: string) =>
@@ -681,6 +678,11 @@ export const de: Catalog = {
   "user.mailOnNewGalaxy": "E-Mail erhalten, wenn eine neue Galaxie entsteht",
   "user.showTips": "Beim Laden des Spiels einen Tipp zeigen",
   "user.colourVision": "Farbsehen",
+  "user.relationColours": "Karte nach Beziehung färben",
+  "rim.incoming": "Angriffe",
+  "rim.idle": "Untätig",
+  "map.incomingHelp": (_f: Fmt, eta: string) => `Nächsten angegriffenen Körper zeigen. Der erste Angriff trifft in ${eta} ein`,
+  "map.idleHelp": "Nächsten untätigen Planeten zeigen",
   "user.colourVision.default": "Standard",
   "user.colourVision.protanDeutan": "Protanopie / Deuteranopie (Rot-Grün)",
   "user.colourVision.tritan": "Tritanopie (Blau-Gelb)",
@@ -1112,7 +1114,6 @@ export const de: Catalog = {
 
   // ── Neue Schlüssel ─────────────────────────────────────────────────────────────────
   "select.count": (f: Fmt, n: number, noun: string) => `${f.n(n)} ${noun} gewählt`,
-  "canvas.mapModeTitle": (_f: Fmt, label: string) => `Karte: ${label}`,
   "clan.sentInvites": "Gesendete Einladungen",
   "clan.full": (f: Fmt, max: number) => `Der Clan ist voll (${f.n(max)} Mitglieder).`,
   "installPrompt.dontShow": "Nicht mehr zeigen",
