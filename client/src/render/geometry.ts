@@ -158,8 +158,24 @@ export interface FormationDot {
   phase: number;
 }
 
+// Interior mutability, deliberately: a swarm's formation depends only on its count and seed,
+// both fixed for its whole flight, so it is computed once and read every frame after. Dropped
+// wholesale past FORMATION_LIMIT entries, which only many thousands of launches reach.
+const FORMATION_LIMIT = 4096;
+const formationMemo = new Map<string, FormationDot[]>();
+
 /** A loose teardrop of dots trailing the head, widening further back. */
 export function formation(count: number, seed: number): FormationDot[] {
+  const key = `${formationSize(count)}|${seed}`;
+  const hit = formationMemo.get(key);
+  if (hit) return hit;
+  if (formationMemo.size >= FORMATION_LIMIT) formationMemo.clear();
+  const out = buildFormation(count, seed);
+  formationMemo.set(key, out);
+  return out;
+}
+
+function buildFormation(count: number, seed: number): FormationDot[] {
   const rnd = seededRandom(seed);
   const out: FormationDot[] = [];
   const n = formationSize(count);

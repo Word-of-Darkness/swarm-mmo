@@ -810,52 +810,111 @@ export function drawThreatLabel(ctx: Ctx, sx: number, sy: number, ringScreenR: n
 
 export type GlyphKind = "planet" | "planetIdle" | "sun" | "base" | "baseIdle" | "meteorite" | "blackhole";
 
+/** What a glyph's outline needs from a path: a 2D context or a Path2D. */
+export interface GlyphSink extends ArcSink {
+  lineTo(x: number, y: number): void;
+  closePath(): void;
+}
+
+/** Whether a glyph is drawn as an outline rather than filled. */
+function hollow(kind: GlyphKind): boolean {
+  return kind === "planetIdle" || kind === "baseIdle";
+}
+
 /**
- * A body on the zoomed-out map, in screen space: each kind keeps its own shape at a
- * fixed pixel size, so the map still says what is where without any text.
+ * Adds a glyph's outline at (x, y) to `path`. Sizes are screen pixels times `k`, the world
+ * units per screen pixel the caller draws at, so a glyph keeps its pixel size at any zoom.
  */
-export function drawGlyph(ctx: Ctx, kind: GlyphKind, x: number, y: number, color: string, ring?: string): void {
-  ctx.beginPath();
+export function traceGlyph(path: GlyphSink, kind: GlyphKind, x: number, y: number, k: number): void {
   switch (kind) {
     case "planet":
-      ctx.arc(x, y, 3, 0, TAU);
-      ctx.fillStyle = color;
-      ctx.fill();
+    case "planetIdle": {
+      const r = (kind === "planet" ? 3 : 2.6) * k;
+      path.moveTo(x + r, y);
+      path.arc(x, y, r, 0, TAU);
       return;
-    case "planetIdle":
-      ctx.arc(x, y, 2.6, 0, TAU);
-      ctx.lineWidth = 1.4;
-      ctx.strokeStyle = color;
-      ctx.stroke();
-      return;
+    }
     case "sun":
-      diamond(ctx, x, y, 6);
-      ctx.fillStyle = color;
-      ctx.fill();
+      diamond(path, x, y, 6 * k);
       return;
     case "base":
     case "baseIdle":
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * TAU;
-        if (i) ctx.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); else ctx.moveTo(x + 5, y);
+        if (i) path.lineTo(x + Math.cos(a) * 5 * k, y + Math.sin(a) * 5 * k);
+        else path.moveTo(x + 5 * k, y);
       }
-      ctx.closePath();
-      if (kind === "base") { ctx.fillStyle = color; ctx.fill(); }
-      else { ctx.lineWidth = 1.4; ctx.strokeStyle = color; ctx.stroke(); }
+      path.closePath();
       return;
     case "meteorite":
-      ctx.moveTo(x, y - 4.5); ctx.lineTo(x + 4, y + 3); ctx.lineTo(x - 4, y + 3); ctx.closePath();
-      ctx.fillStyle = color;
-      ctx.fill();
+      path.moveTo(x, y - 4.5 * k);
+      path.lineTo(x + 4 * k, y + 3 * k);
+      path.lineTo(x - 4 * k, y + 3 * k);
+      path.closePath();
       return;
     case "blackhole":
-      ctx.arc(x, y, 8, 0, TAU);
-      ctx.fillStyle = BLACK;
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = ring ?? color;
-      ctx.stroke();
+      path.moveTo(x + 8 * k, y);
+      path.arc(x, y, 8 * k, 0, TAU);
       return;
+  }
+}
+
+/**
+ * A body on the zoomed-out map, in screen space: each kind keeps its own shape at a fixed
+ * pixel size, so the map still says what is where without any text. One at a time; the
+ * zoomed-out map batches its thousands of bodies through GlyphBatch instead.
+ */
+export function drawGlyph(ctx: Ctx, kind: GlyphKind, x: number, y: number, color: string, ring?: string): void {
+  ctx.beginPath();
+  traceGlyph(ctx, kind, x, y, 1);
+  if (kind === "blackhole") {
+    ctx.fillStyle = BLACK;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = ring ?? color;
+    ctx.stroke();
+  } else if (hollow(kind)) {
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+}
+
+/**
+ * Glyphs collected per kind and colour, then filled or stroked once each: a zoomed-out empire
+ * of thousands of bodies costs a handful of draws a frame. `makePath` gives a fresh path; the
+ * game passes Path2D.
+ */
+export class GlyphBatch {
+  private readonly groups = new Map<string, { kind: GlyphKind; color: string; path: GlyphSink }>();
+  private readonly makePath: () => GlyphSink;
+  constructor(makePath: () => GlyphSink) {
+    this.makePath = makePath;
+  }
+
+  /** `k` is world units per screen pixel; every add between flushes must use the same one. */
+  add(kind: GlyphKind, x: number, y: number, color: string, k: number): void {
+    const key = `${kind}|${color}`;
+    let g = this.groups.get(key);
+    if (!g) this.groups.set(key, (g = { kind, color, path: this.makePath() }));
+    traceGlyph(g.path, kind, x, y, k);
+  }
+
+  flush(ctx: Ctx, k: number): void {
+    for (const g of this.groups.values()) {
+      if (hollow(g.kind)) {
+        ctx.lineWidth = 1.4 * k;
+        ctx.strokeStyle = g.color;
+        ctx.stroke(g.path as unknown as Path2D);
+      } else {
+        ctx.fillStyle = g.color;
+        ctx.fill(g.path as unknown as Path2D);
+      }
+    }
+    this.groups.clear();
   }
 }
 

@@ -112,7 +112,25 @@ export const MARKER_COLORS = { blue: "#4fc3ff", red: "#ff5a5a", yellow: "#ffd34d
 const HSL_RE = /^hsl\(\s*([\d.]+)[,\s]+([\d.]+)%[,\s]+([\d.]+)%\s*\)$/;
 const HEX_RE = /^#([0-9a-f]{6})$/i;
 
+// Interior mutability, deliberately: the map asks for the same few translucent colours for
+// every body on every frame, and parsing one is a regex and a string build. Keyed by colour and
+// alpha; the set of colours in play is small, and the cache is dropped if it ever grows past
+// MEMO_LIMIT, which only a stream of new colours could cause.
+const MEMO_LIMIT = 1024;
+const alphaMemo = new Map<string, string>();
+const fillMemo = new Map<string, string>();
+
 export function withAlpha(color: string, alpha: number): string {
+  const key = `${color}|${alpha}`;
+  const hit = alphaMemo.get(key);
+  if (hit !== undefined) return hit;
+  if (alphaMemo.size >= MEMO_LIMIT) alphaMemo.clear();
+  const out = withAlphaUncached(color, alpha);
+  alphaMemo.set(key, out);
+  return out;
+}
+
+function withAlphaUncached(color: string, alpha: number): string {
   const hsl = HSL_RE.exec(color);
   if (hsl) return `hsla(${hsl[1]}, ${hsl[2]}%, ${hsl[3]}%, ${alpha})`;
   const hex = HEX_RE.exec(color);
@@ -167,7 +185,12 @@ export const BODY_FILL_TINT = 0.2;
 
 /** A body's fill: its owner's colour sunk into the map background. */
 export function bodyFill(color: string): string {
-  return mixColor(color, MAP_BG, BODY_FILL_TINT);
+  const hit = fillMemo.get(color);
+  if (hit !== undefined) return hit;
+  if (fillMemo.size >= MEMO_LIMIT) fillMemo.clear();
+  const out = mixColor(color, MAP_BG, BODY_FILL_TINT);
+  fillMemo.set(color, out);
+  return out;
 }
 
 /** WCAG 2 relative luminance. */

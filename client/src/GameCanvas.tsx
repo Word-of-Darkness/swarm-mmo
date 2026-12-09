@@ -180,6 +180,7 @@ import {
   COLLAPSE_MS,
   SELECTION_COLOR,
   SELECTION_WIDTH_PX,
+  GlyphBatch,
   SegmentBatch,
   captureProgress,
   drawAutomationLines,
@@ -2881,6 +2882,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
     // effect): the planets' level rings collect into one batch and are stroked once per
     // colour per frame.
     const levelBatch = new SegmentBatch(() => new Path2D());
+    // The zoomed-out map's bodies, collected per kind and colour and drawn once each.
+    const glyphBatch = new GlyphBatch(() => new Path2D());
     let lastAttentionAt = 0;
     // Read once per frame: a player who turns on reduced motion gets still rays, still
     // rings and no wobble from the next frame on.
@@ -3208,6 +3211,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // Zoomed out, every kind is a glyph of a fixed screen size, scaled down a little in the
       // galaxy view where the bodies sit closer than the glyphs are wide.
       const glyphScale = Math.max(0.45, Math.min(1, (GRID_UNIT * cam.zoom) / 13));
+      // World units per glyph pixel.
+      const glyphK = glyphScale / cam.zoom;
       const drawWorldGlyph = (px: number, py: number, kind: GlyphKind, color: string, ring?: string) => {
         ctx.save();
         ctx.translate(px, py);
@@ -4211,14 +4216,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
             py + GRID_UNIT / 2 < top || py - GRID_UNIT / 2 > bottom) continue;
         const ownerHex = hexOfOrNull(planet.ownerId);
         if (ownerHex === null) {
-          drawWorldGlyph(px, py, "planet", withAlpha(pal.neutralRing, 0.75));
+          glyphBatch.add("planet", px, py, withAlpha(pal.neutralRing, 0.75), glyphK);
           continue;
         }
         const isMine = ownerHex === myIdentity;
         const idle = isMine && planetIsIdle(
           autoAttackSources.has(planet.planetId), autoUpgradePlanets.has(planet.planetId), planet.level,
         );
-        drawWorldGlyph(px, py, idle ? "planetIdle" : "planet", mapOwnerColor(ownerHex, pal.neutralRing));
+        glyphBatch.add(idle ? "planetIdle" : "planet", px, py, mapOwnerColor(ownerHex, pal.neutralRing), glyphK);
       }
 
       // Meteorites, drawn from their own table and outside the galaxy-view guard, so they
@@ -4230,7 +4235,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const py = meteorite.positionY * GRID_UNIT;
         if (px + GRID_UNIT < left || px - GRID_UNIT > right || py + GRID_UNIT < top || py - GRID_UNIT > bottom) continue;
         const ownerHex = hexOfOrNull(meteorite.ownerId);
-        drawWorldGlyph(px, py, "meteorite", ownerHex === null ? pal.meteorite : mapOwnerColor(ownerHex, pal.meteorite));
+        glyphBatch.add("meteorite", px, py, ownerHex === null ? pal.meteorite : mapOwnerColor(ownerHex, pal.meteorite), glyphK);
       }
 
       // Bases, subscribed whole like meteorites, so they survive into the galaxy-cluster view:
@@ -4246,7 +4251,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         const color = mapOwnerColor(ownerHex, pal.meteorite);
         const idle = ownerHex === null || baseIsDormant(base);
         drawnMapBases.push({ id: base.baseId.toString(), color, dormant: idle });
-        drawWorldGlyph(px, py, idle ? "baseIdle" : "base", color);
+        glyphBatch.add(idle ? "baseIdle" : "base", px, py, color, glyphK);
       }
       // Test hook in the same style as `__diskLabels`: the on-screen bases and their colours.
       (window as unknown as { __mapBaseDraws?: typeof drawnMapBases }).__mapBaseDraws = drawnMapBases;
@@ -4259,8 +4264,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (px + GRID_UNIT < left || px - GRID_UNIT > right ||
             py + GRID_UNIT < top || py - GRID_UNIT > bottom) continue;
         const ownerHex = hexOfOrNull(sun.ownerId);
-        drawWorldGlyph(px, py, "sun", ownerHex === null ? withAlpha(NEUTRAL_SUN, 0.55) : mapOwnerColor(ownerHex, NEUTRAL_SUN));
+        glyphBatch.add("sun", px, py, ownerHex === null ? withAlpha(NEUTRAL_SUN, 0.55) : mapOwnerColor(ownerHex, NEUTRAL_SUN), glyphK);
       }
+      glyphBatch.flush(ctx, glyphK);
 
       // Bodies under attack: a steady countdown ring round the glyph, emptying until the
       // first hostile swarm lands.
