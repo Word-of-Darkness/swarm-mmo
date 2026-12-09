@@ -399,10 +399,10 @@ describe("upgradeCost (constants)", () => {
   });
 });
 
-// Both radii are literals, so these are change detectors on purpose. Each number is copied
-// by hand into client/public/scene.js, client/scripts/og-scene.mjs and itch/index.html, and
-// baked into public/og-image.jpg; the planet radius is also quoted in the wiki. A commit
-// that moves one of them has to come past this test and take those with it.
+// Both radii are literals, so these are change detectors on purpose. Every surface that
+// draws the map reads them through src/render, but the images generated from it (the
+// preview card, the icons, the itch.io page) are checked in, and the planet radius is also
+// quoted in the wiki. A commit that moves one has to regenerate those too.
 describe("body radii (constants)", () => {
   it("draws every planet at one radius", () => {
     expect(PLANET_RADIUS).toBe(38);
