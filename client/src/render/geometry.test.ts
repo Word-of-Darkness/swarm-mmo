@@ -3,6 +3,7 @@ import {
   clockLabel, fallingRings, FORMATION_REACH, formation, formationScale, formationSize, remainingFraction, ringSegments, rockOutline,
   seedOf, sunRays, traceSegments, unstableRingSpeed,
 } from "./geometry";
+import { SWARM_DIAMOND, SWARM_DOT_R, SWARM_WOBBLE } from "./style";
 import { BH_RING_COUNT, BH_RING_INNER, BH_RING_OUTER, SUN_RAY_COUNT, SUN_RAY_PERIOD_MS } from "./style";
 
 const TAU = Math.PI * 2;
@@ -110,10 +111,10 @@ describe("formation", () => {
   // The renderer skips a formation whose head is further than this outside the screen, so
   // a dot reaching past it would vanish at the edge instead of sliding off.
   it("stays within FORMATION_REACH of its head, wobble and marker included", () => {
-    const WOBBLE = 2.2, MARKER = 4.2;
+    const marker = Math.max(SWARM_DOT_R, SWARM_DIAMOND);
     for (let seed = 0; seed < 500; seed++) {
       for (const d of formation(1e9, seed)) {
-        expect(Math.hypot(d.back, Math.abs(d.side) + WOBBLE) + MARKER).toBeLessThanOrEqual(FORMATION_REACH);
+        expect(Math.hypot(d.back, Math.abs(d.side) + SWARM_WOBBLE) + marker).toBeLessThanOrEqual(FORMATION_REACH);
       }
     }
     expect(formationScale(0.45)).toBe(2);

@@ -25,7 +25,7 @@ import {
   OUTLINE_WIDTH, PRODUCTION_ARC_ALPHA, PRODUCTION_ARC_R, PRODUCTION_ARC_WIDTH, ROUTE_AHEAD_ALPHA,
   ROUTE_AHEAD_PX, ROUTE_AHEAD_SUPER_PX, ROUTE_BEHIND_ALPHA, ROUTE_BEHIND_PX, SEGMENT_GAP,
   SEGMENT_UNLIT_ALPHA, SELECT_GAP, SELECT_RING_PX, SUN_RAY_GAP, SUN_RAY_WIDTH, SWARM_DIAMOND, SWARM_DOT_R,
-  THREAT_GAP, THREAT_RING_PX,
+  SWARM_WOBBLE, THREAT_GAP, THREAT_RING_PX,
 } from "./style";
 
 /** The 2D context every call takes. A browser context, or a node canvas cast to one. */
@@ -638,7 +638,7 @@ export function drawSwarmHead(ctx: Ctx, s: SwarmDraw, zoom: number, now: number,
   ctx.fillStyle = s.color;
   ctx.beginPath();
   for (const d of formation(s.count, s.seed)) {
-    const wob = still ? 0 : Math.sin(now * 0.004 + d.phase) * 2.2;
+    const wob = still ? 0 : Math.sin(now * 0.004 + d.phase) * SWARM_WOBBLE;
     const x = h.x - h.ux * d.back * scale + nx * (d.side + wob) * scale;
     const y = h.y - h.uy * d.back * scale + ny * (d.side + wob) * scale;
     if (s.superProbes) diamond(ctx, x, y, SWARM_DIAMOND * scale);

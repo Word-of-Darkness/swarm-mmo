@@ -428,6 +428,13 @@ function spawnImpact(list: Impact[], impact: Impact): void {
   w.__impactCount = (w.__impactCount ?? 0) + 1;
 }
 
+/**
+ * Test hook, published as `__swarmHeadTargets`: the target grid cell of every swarm whose
+ * formation was drawn this frame, flattened as x0, y0, x1, y1, ... One array reused across
+ * frames, so the swarm loop allocates nothing for it.
+ */
+const swarmHeadTargets: number[] = [];
+
 /** A screen-space text block drawn over the map. The drag readout, the hover preview and
  *  the failure notice all use it, so map feedback reads as one thing. */
 interface OverlayBlock {
@@ -3742,7 +3749,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // swarm pass for this frame has had a chance to count into it.
       let linkDashDraws = 0;
       let linkSwarmDraws = 0;
-      let swarmHeadDraws = 0;
+      swarmHeadTargets.length = 0;
       // Test hook: the smallest progress fed to a swarm head this frame. A negative value
       // is the head sitting on the far side of its source planet — see serverClock.ts.
       let minSwarmProgress = Infinity;
@@ -3857,9 +3864,12 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // The route can cross the screen while the swarm itself is off it; its formation is
         // most of the layer's cost in a busy view, so it is only drawn when it can show.
         const reach = FORMATION_REACH * formationScale(cam.zoom);
-        if (segmentIntersectsViewport(head.x, head.y, head.x, head.y, viewBox, reach)) {
+        if (
+          head.x >= viewBox.left - reach && head.x <= viewBox.right + reach &&
+          head.y >= viewBox.top - reach && head.y <= viewBox.bottom + reach
+        ) {
           drawSwarmHead(ctx, sw, cam.zoom, now, reducedMotion);
-          swarmHeadDraws++;
+          swarmHeadTargets.push(targetX, targetY);
         }
         if (cam.zoom >= PILL_LOD_ZOOM) {
           swarmPills.push({
@@ -4076,8 +4086,9 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.restore();
       }
 
-      (window as unknown as { __linkDraws?: { dashes: number; swarms: number; heads: number } }).__linkDraws =
-        { dashes: linkDashDraws, swarms: linkSwarmDraws, heads: swarmHeadDraws };
+      (window as unknown as { __linkDraws?: { dashes: number; swarms: number } }).__linkDraws =
+        { dashes: linkDashDraws, swarms: linkSwarmDraws };
+      (window as unknown as { __swarmHeadTargets?: number[] }).__swarmHeadTargets = swarmHeadTargets;
       // __serverClockOffsetMs is published by serverClock.ts itself, on every sample.
       (window as unknown as { __minSwarmProgress?: number | null }).__minSwarmProgress =
         linkSwarmDraws > 0 ? minSwarmProgress : null;
