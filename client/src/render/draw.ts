@@ -14,7 +14,7 @@ import {
 } from "../theme";
 import { SLOT_LOCKED_ALPHA, SLOT_PIP_SIZE, slotPip, type FittingShape, type SlotState } from "../baseFittings";
 import {
-  clockLabel, easeOut, fallingRings, formation, ringSegments, rockOutline, sunRays, traceSegments,
+  clockLabel, easeOut, fallingRings, formation, formationScale, ringSegments, rockOutline, sunRays, traceSegments,
   type ArcSink, type Segment,
 } from "./geometry";
 import {
@@ -632,7 +632,7 @@ export function chevron(ctx: Ctx, x: number, y: number, ux: number, uy: number, 
 export function drawSwarmHead(ctx: Ctx, s: SwarmDraw, zoom: number, now: number, still: boolean): void {
   const h = swarmHead(s);
   const nx = -h.uy, ny = h.ux;
-  const scale = Math.max(1, 0.9 / zoom);
+  const scale = formationScale(zoom);
   ctx.save();
   ctx.globalAlpha = s.quiet ? 0.45 : 1;
   ctx.fillStyle = s.color;

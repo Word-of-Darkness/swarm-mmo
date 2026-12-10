@@ -167,14 +167,14 @@ async function myBodies(page: Page): Promise<Pt[]> {
 }
 
 /**
- * `window.__linkDraws`: the per-frame count of attack-automation/relay dashes and swarm
- * lines GameCanvas actually stroked, in the style of `__impactCount`. A canvas draw is
+ * `window.__linkDraws`: the per-frame count of attack-automation/relay dashes, swarm
+ * lines and swarm formations GameCanvas actually drew, in the style of `__impactCount`. A canvas draw is
  * otherwise unobservable from a Playwright test.
  */
-async function linkDraws(page: Page): Promise<{ dashes: number; swarms: number }> {
+async function linkDraws(page: Page): Promise<{ dashes: number; swarms: number; heads: number }> {
   return page.evaluate(
-    () => (window as unknown as { __linkDraws?: { dashes: number; swarms: number } }).__linkDraws
-      ?? { dashes: 0, swarms: 0 },
+    () => (window as unknown as { __linkDraws?: { dashes: number; swarms: number; heads: number } }).__linkDraws
+      ?? { dashes: 0, swarms: 0, heads: 0 },
   );
 }
 
@@ -608,5 +608,8 @@ test.describe("Automation links", () => {
 
     const draws = await linkDraws(page);
     expect(draws.swarms, "no swarm line was drawn with the source off screen").toBeGreaterThanOrEqual(1);
+    // The swarm only just left the off-screen source, so its route shows but its formation
+    // is not drawn.
+    expect(draws.heads, "an off-screen swarm's formation was still drawn").toBeLessThan(draws.swarms);
   });
 });

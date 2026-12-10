@@ -212,7 +212,9 @@ import {
   type Lod,
   type SwarmDraw,
 } from "./render/draw";
-import { remainingFraction, seedOf, unstableRingSpeed } from "./render/geometry";
+import {
+  FORMATION_REACH, formationScale, remainingFraction, seedOf, unstableRingSpeed,
+} from "./render/geometry";
 import {
   BH_SPEED_SHIELDED,
   BH_SPEED_UNSTABLE_MAX,
@@ -3740,6 +3742,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
       // swarm pass for this frame has had a chance to count into it.
       let linkDashDraws = 0;
       let linkSwarmDraws = 0;
+      let swarmHeadDraws = 0;
       // Test hook: the smallest progress fed to a swarm head this frame. A negative value
       // is the head sitting on the far side of its source planet — see serverClock.ts.
       let minSwarmProgress = Infinity;
@@ -3850,8 +3853,14 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         };
         // An attack on you keeps its route even with lines hidden.
         if (lines.swarmTrails || incoming) drawSwarmRoute(ctx, sw, cam.zoom);
-        drawSwarmHead(ctx, sw, cam.zoom, now, reducedMotion);
         const head = swarmHead(sw);
+        // The route can cross the screen while the swarm itself is off it; its formation is
+        // most of the layer's cost in a busy view, so it is only drawn when it can show.
+        const reach = FORMATION_REACH * formationScale(cam.zoom);
+        if (segmentIntersectsViewport(head.x, head.y, head.x, head.y, viewBox, reach)) {
+          drawSwarmHead(ctx, sw, cam.zoom, now, reducedMotion);
+          swarmHeadDraws++;
+        }
         if (cam.zoom >= PILL_LOD_ZOOM) {
           swarmPills.push({
             x: head.x, y: head.y, ux: head.ux, uy: head.uy,
@@ -4067,8 +4076,8 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         ctx.restore();
       }
 
-      (window as unknown as { __linkDraws?: { dashes: number; swarms: number } }).__linkDraws =
-        { dashes: linkDashDraws, swarms: linkSwarmDraws };
+      (window as unknown as { __linkDraws?: { dashes: number; swarms: number; heads: number } }).__linkDraws =
+        { dashes: linkDashDraws, swarms: linkSwarmDraws, heads: swarmHeadDraws };
       // __serverClockOffsetMs is published by serverClock.ts itself, on every sample.
       (window as unknown as { __minSwarmProgress?: number | null }).__minSwarmProgress =
         linkSwarmDraws > 0 ? minSwarmProgress : null;
