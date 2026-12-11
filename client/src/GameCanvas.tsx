@@ -165,7 +165,7 @@ import {
   unitCost as unitCostFor,
 } from "./launchSpec";
 import { DRAG_END_REPORTS, trackFirstN, trackOnce, wasTracked } from "./track";
-import { attackDescriptorFor, autoUpgradeToggle, dropVerdict, groupPreviewAnchor, groupTargetAllowed, LONG_PRESS_MS, tapOnOwnBodyWhileSelected, TIER, touchDropSlopPx, touchSlopPx, UNIT_KEY, type BodyKind } from "./targeting";
+import { attackDescriptorFor, autoUpgradeToggle, quickAutomationThreshold, dropVerdict, groupPreviewAnchor, groupTargetAllowed, LONG_PRESS_MS, tapOnOwnBodyWhileSelected, TIER, touchDropSlopPx, touchSlopPx, UNIT_KEY, type BodyKind } from "./targeting";
 import { haptic } from "./haptics";
 import { safeAreaInsets } from "./safeArea";
 import { useActionLockout } from "./useActionLockout";
@@ -365,9 +365,6 @@ const FLASH_MS = 1800;
 // Recompute the hover preview's aggregate at most this often. The lines redraw every
 // frame; summing a few hundred sources' production does not need to.
 const HOVER_AGG_INTERVAL_MS = 250;
-// Threshold a SPACE-drag gives the automation it sets up. The radial menu's Auto dial
-// is how a different one is picked; the drag readout quotes this so the two agree.
-const QUICK_AUTOMATION_THRESHOLD = 1000;
 // The modifier hint rides along with the drag readout for this many launches per
 // session, then stops. Long enough to be read, short enough not to become furniture.
 const DRAG_LEGEND_LAUNCHES = 6;
@@ -4817,9 +4814,20 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         } else if (autoMode) {
           readout.push({ text: t("drag.auto"), color: ACCENT });
           if (dropDescriptor) {
-            readout.push({
-              text: t("drag.firesAt", QUICK_AUTOMATION_THRESHOLD, dropDescriptor.threshold.unit),
-            });
+            // The same number the release sends, so the readout cannot promise a bank the
+            // relay never gets. No line for a pairing SPACE does not automate.
+            const quick = dropTargetInfo != null && srcGalaxyId != null
+              ? quickAutomationThreshold(
+                  dropDescriptor,
+                  relayThresholdRange(
+                    dropDescriptor.key,
+                    crossLossPctFor(conn.db.galaxy.iter(), srcGalaxyId, dropTargetInfo.galaxyId),
+                  ),
+                )
+              : null;
+            if (quick !== null) {
+              readout.push({ text: t("drag.firesAt", quick, dropDescriptor.threshold.unit) });
+            }
           } else {
             readout.push({ text: t("drag.releaseOnTarget") });
           }
@@ -5692,11 +5700,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               ATTACK.sunBlackHole.key,
               crossLossPctFor(conn.db.galaxy.iter(), srcGalaxy, targetBhGalaxyId),
             );
-            if (!range) {
+            const threshold = quickAutomationThreshold(ATTACK.sunBlackHole, range);
+            if (threshold === null) {
               showFlash(t("flash.unreachableGalaxy"), wx, wy);
               return;
             }
-            const threshold = Math.max(QUICK_AUTOMATION_THRESHOLD, range[0]);
             conn.reducers.setSunBlackHoleAttackAutomation({ sourceSunId: drag.sourceSunId, targetGalaxyId: targetBhGalaxyId, threshold });
             showToast(t("toast.autoRelayAt", threshold));
             forceUpdate((n) => n + 1);
@@ -5751,26 +5759,25 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // If SPACE is held, set sun attack automation — allowed even when the
         // source has 0 super-probes (the automation fires once probes build up).
         if (keys.has(" ")) {
-          // At the floor, not QUICK_AUTOMATION_THRESHOLD: that is a probe-scale number, and
-          // a relay is a supply line — banking a thousand super-probes before forwarding
-          // any is the opposite of what this gesture does. The Auto dial is where a larger
-          // bank is picked.
+          // At the floor, not the probe-scale default: see `quickAutomationThreshold`. The
+          // Auto dial is where a larger bank is picked.
           const srcGalaxy = conn.db.sun2.sun_id.find(drag.sourceSunId)?.galaxyId;
           const tgtGalaxy = conn.db.sun2.sun_id.find(targetSunId)?.galaxyId;
           const range = srcGalaxy === undefined || tgtGalaxy === undefined ? null : relayThresholdRange(
             ATTACK.sunSun.key,
             crossLossPctFor(conn.db.galaxy.iter(), srcGalaxy, tgtGalaxy),
           );
-          if (!range) {
+          const threshold = quickAutomationThreshold(ATTACK.sunSun, range);
+          if (threshold === null) {
             showFlash(t("flash.unreachableGalaxy"), wx, wy);
             return;
           }
           conn.reducers.setSunAttackAutomation({
             sourceSunId: drag.sourceSunId,
             targetSunId,
-            threshold: range[0],
+            threshold,
           });
-          showToast(t("toast.autoRelayAt", range[0]));
+          showToast(t("toast.autoRelayAt", threshold));
           forceUpdate((n) => n + 1);
           return;
         }
@@ -5879,12 +5886,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
               ATTACK.planetPlanet.key,
               crossLossPctFor(conn.db.galaxy.iter(), ppSource.galaxyId, ppTarget.galaxyId),
             ) : null;
-            if (!ppRange) {
+            const threshold = quickAutomationThreshold(ATTACK.planetPlanet, ppRange);
+            if (threshold === null) {
               showFlash(t("flash.unreachableGalaxy"), wx, wy);
               return;
             }
-            const [lo, hi] = ppRange;
-            const threshold = Math.min(hi, Math.max(lo, QUICK_AUTOMATION_THRESHOLD));
             conn.reducers.setAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetPlanetId: targetId, threshold });
             showToast(t("toast.autoAttackAt", threshold));
             forceUpdate((n) => n + 1);
@@ -5954,11 +5960,11 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
                   ATTACK.planetSun.key,
                   crossLossPctFor(conn.db.galaxy.iter(), srcGalaxyId, tgtGalaxyId),
                 );
-            if (!psRange) {
+            const threshold = quickAutomationThreshold(ATTACK.planetSun, psRange);
+            if (threshold === null) {
               showFlash(t("flash.unreachableGalaxy"), wx, wy);
               return;
             }
-            const threshold = Math.max(QUICK_AUTOMATION_THRESHOLD, psRange[0]);
             conn.reducers.setPlanetSunAttackAutomation({ sourcePlanetId: drag.sourcePlanetId, targetSunId, threshold });
             showToast(t("toast.autoAttackAt", threshold));
             forceUpdate((n) => n + 1);
