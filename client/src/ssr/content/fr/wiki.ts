@@ -649,37 +649,25 @@ depuis le menu Partager.</p>
       nav: "Règles",
       title: "Règles" + SUFFIX,
       description:
-        "Les règles de Swarm MMO : respectez les autres joueurs et jouez votre compte vous-même. Les sanctions vont de l'avertissement au bannissement définitif.",
+        "Les règles de Swarm MMO : pas de triche ni de bots, de chat abusif, de nom offensant ni de harcèlement. Sanctions de l'avertissement au retrait du jeu.",
       heading: "Règles",
       body: `
-<p>Ces règles couvrent le chat, tous les noms que vous choisissez (votre nom d'utilisateur, le nom de votre clan et les noms que vous donnez aux corps sur la carte) et votre façon de jouer. Les modérateurs les font appliquer ; la page <a href="/fr/wiki/moderation">Modération</a> explique comment.</p>
-<h2>Respectez les autres joueurs</h2>
 <ul>
-<li>Pas de harcèlement, d'insultes personnelles ni de menaces, dans le chat global, le chat du clan ou ailleurs dans le jeu.</li>
-<li>Pas d'insultes ni de propos haineux, y compris les attaques contre l'origine, l'appartenance ethnique, la nationalité, la religion, le genre, l'orientation sexuelle ou le handicap de quelqu'un.</li>
-<li>Pas de contenu sexuel ou explicite.</li>
-<li>Pas de publication des informations personnelles d'autrui, comme son vrai nom, son adresse ou ses photos.</li>
-<li>Pas de spam : répéter le même message, inonder le chat ou faire la publicité d'autres jeux, sites ou services.</li>
-<li>Pas de noms offensants, et pas de se faire passer pour un modérateur ou le propriétaire du jeu.</li>
+<li><b>Pas de triche ni de bots :</b> pas de bots, de scripts, de macros, d'extensions de navigateur ni de clients modifiés qui jouent à votre place, et pas d'exploitation de bugs. Les automatisations du jeu et le <a href="/fr/wiki/command-center">Centre de commandement</a> sont autorisés.</li>
+<li><b>Pas de chat abusif :</b> pas de harcèlement, d'insultes, de menaces ni de propos haineux, ni dans le chat global ni dans celui du clan.</li>
+<li><b>Pas de nom offensant :</b> cela vaut pour votre nom d'utilisateur, le nom de votre clan et les noms que vous donnez aux corps sur la carte.</li>
+<li><b>Pas de harcèlement (griefing) :</b> gâcher volontairement le jeu des autres joueurs d'une façon qui ne fait pas partie du jeu normal. Attaquer un joueur, lui prendre ses soleils et anéantir son empire font partie du jeu normal.</li>
 </ul>
-<p>Attaquer les planètes d'un joueur, lui prendre ses soleils et anéantir son empire font partie du jeu et n'enfreignent aucune règle.</p>
-<h2>Jouez vous-même</h2>
-<ul>
-<li>Pas de bots, de scripts, de macros ni d'extensions de navigateur qui envoient des commandes, cliquent ou jouent à votre place. Les automatisations du jeu et le <a href="/fr/wiki/command-center">Centre de commandement</a> sont la seule automatisation autorisée.</li>
-<li>Pas de clients de jeu modifiés, et pas de connexion au serveur du jeu avec autre chose que le jeu lui-même.</li>
-<li>Pas d'exploitation de bugs. Si vous en trouvez un qui donne un avantage, signalez-le au lieu de l'utiliser.</li>
-<li>Pas de tentative de surcharger les serveurs du jeu ni de s'introduire dans le compte d'un autre joueur.</li>
-</ul>
+<p>Pour signaler un joueur qui en enfreint une, cliquez sur <b>Signaler</b> sur sa fiche de joueur ou sur l'un de ses messages dans le chat global, et choisissez la règle comme motif.</p>
 <h2>Sanctions</h2>
-<p>Les modérateurs choisissent la sanction selon ce qui s'est passé et selon que cela s'est déjà produit. Une première infraction mineure vaut généralement un avertissement. La triche, les menaces et les propos haineux peuvent mener directement à un bannissement ou à un bannissement définitif. Chaque sanction est inscrite avec son motif dans le journal de modération public.</p>
+<p>Les modérateurs choisissent la sanction selon ce qui s'est passé et selon que cela s'est déjà produit. Chaque sanction est inscrite avec son motif dans le journal de modération public ; la page <a href="/fr/wiki/moderation">Modération</a> donne les détails.</p>
 <ul>
 <li><b>Avertissement :</b> un message que vous voyez à la prochaine ouverture du jeu.</li>
 <li><b>Mutisme :</b> vous ne pouvez plus écrire dans le chat global ni dans celui du clan, pour une durée fixée allant jusqu'à <b>${b.modBanDays} jours</b>.</li>
-<li><b>Bannissement :</b> une suspension d'une durée fixée allant jusqu'à <b>${b.modBanDays} jours</b>. Vous ne pouvez ni attaquer, ni améliorer, ni chatter, ni renommer, ni recommencer. Vos automatisations continuent de tourner.</li>
-<li><b>Bannissement définitif :</b> chaque planète, soleil, base et trou noir que vous détenez devient neutre, vous quittez votre clan et le compte est banni pour de bon. L'adresse e-mail et l'appareil ne peuvent pas servir à créer un nouveau compte.</li>
-</ul>
-<p>Les modérateurs peuvent aussi supprimer un message du chat, réinitialiser un nom offensant en un nom généré <b>Guest-...</b>, ou supprimer vos automatisations, en plus d'une sanction ou seuls.</p>
-<p>Pour signaler un joueur qui enfreint ces règles, cliquez sur <b>Signaler</b> sur sa fiche de joueur ou sur l'un de ses messages dans le chat global.</p>`,
+<li><b>Réinitialiser le nom :</b> votre nom d'utilisateur devient un nom généré <b>Guest-...</b> et les noms que vous avez donnés aux corps sont effacés.</li>
+<li><b>Bannissement :</b> une suspension d'une durée fixée allant jusqu'à <b>${b.modBanDays} jours</b>. Vous ne pouvez ni attaquer, ni améliorer, ni chatter, ni renommer, ni recommencer. Vous gardez votre empire et vos automatisations continuent de tourner.</li>
+<li><b>Retrait du jeu :</b> chaque planète, soleil, base et trou noir que vous détenez devient neutre, vous quittez votre clan et le compte est banni pour de bon. L'adresse e-mail et l'appareil ne peuvent pas servir à créer un nouveau compte.</li>
+</ul>`,
       related: ["moderation", "automation", "command-center", "clans"],
     },
     {

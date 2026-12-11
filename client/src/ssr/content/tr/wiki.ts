@@ -645,37 +645,25 @@ menüsünden Ana Ekrana eklemeyi anlatır.</p>
       nav: "Kurallar",
       title: "Kurallar" + SUFFIX,
       description:
-        "Swarm MMO kuralları: diğer oyunculara saygılı ol ve hesabını kendin oyna. Cezalar uyarı, susturma, yasak ve süresiz yasaktır.",
+        "Swarm MMO kuralları: hile veya bot yok, küfürlü sohbet yok, saldırgan ad yok, rahatsız etme (griefing) yok. Cezalar uyarıdan oyundan kaldırmaya kadar gider.",
       heading: "Kurallar",
       body: `
-<p>Bu kurallar sohbeti, seçtiğin tüm adları (kullanıcı adın, klanının adı ve haritadaki cisimlere verdiğin adlar) ve nasıl oynadığını kapsar. Kuralları moderatörler uygular; nasıl uyguladıkları <a href="/tr/wiki/moderation">Moderasyon</a> sayfasında anlatılır.</p>
-<h2>Diğer oyunculara saygılı ol</h2>
 <ul>
-<li>Genel sohbette, klan sohbetinde ya da oyunun herhangi bir yerinde taciz, kişisel hakaret veya tehdit yok.</li>
-<li>Küfür ve nefret söylemi yok; birinin ırkına, etnik kökenine, uyruğuna, dinine, cinsiyetine, cinsel yönelimine veya engeline yönelik saldırılar da buna dahildir.</li>
-<li>Cinsel veya rahatsız edici içerik yok.</li>
-<li>Başkasının gerçek adı, adresi veya fotoğrafları gibi kişisel bilgilerini paylaşmak yok.</li>
-<li>Spam yok: aynı iletiyi tekrarlamak, sohbeti doldurmak veya başka oyunların, sitelerin ya da hizmetlerin reklamını yapmak.</li>
-<li>Saldırgan adlar ve moderatör ya da oyunun sahibi gibi davranmak yok.</li>
+<li><b>Hile veya bot yok:</b> senin yerine oynayan bot, betik, makro, tarayıcı eklentisi ya da değiştirilmiş istemci yok, hataları kötüye kullanmak da yok. Oyun içi otomasyonlar ve <a href="/tr/wiki/command-center">Komuta Merkezi</a> serbesttir.</li>
+<li><b>Küfürlü sohbet yok:</b> genel sohbette de klan sohbetinde de taciz, hakaret, tehdit veya nefret söylemi yok.</li>
+<li><b>Saldırgan ad yok:</b> bu kullanıcı adın, klanının adı ve haritadaki cisimlere verdiğin adlar için geçerlidir.</li>
+<li><b>Rahatsız etme (griefing) yok:</b> diğer oyuncuların oyununu, normal oyunun parçası olmayan yollarla kasıtlı olarak bozmak. Bir oyuncuya saldırmak, güneşlerini almak ve imparatorluğunu yok etmek normal oyunun parçasıdır.</li>
 </ul>
-<p>Bir oyuncunun gezegenlerine saldırmak, güneşlerini almak ve imparatorluğunu yok etmek oyunun parçasıdır ve hiçbir kuralı çiğnemez.</p>
-<h2>Oyunu kendin oyna</h2>
-<ul>
-<li>Senin yerine komut gönderen, tıklayan veya oynayan bot, betik, makro ya da tarayıcı eklentisi yok. İzin verilen tek otomasyon oyun içi otomasyonlar ve <a href="/tr/wiki/command-center">Komuta Merkezi</a>'dir.</li>
-<li>Değiştirilmiş oyun istemcisi yok ve oyun sunucusuna oyunun kendisi dışında bir şeyle bağlanmak yok.</li>
-<li>Hataları kötüye kullanmak yok. Avantaj sağlayan bir hata bulursan onu kullanmak yerine bildir.</li>
-<li>Oyunun sunucularını aşırı yüklemeye veya başka bir oyuncunun hesabına girmeye çalışmak yok.</li>
-</ul>
+<p>Bunlardan birini çiğneyen bir oyuncuyu bildirmek için oyuncu kartındaki ya da genel sohbetteki iletilerinden birindeki <b>Şikâyet et</b> düğmesine tıkla ve neden olarak kuralı seç.</p>
 <h2>Cezalar</h2>
-<p>Moderatörler cezayı olanlara ve daha önce tekrarlanıp tekrarlanmadığına göre seçer. İlk hafif ihlal genellikle uyarıyla sonuçlanır. Hile, tehdit ve nefret söylemi doğrudan yasağa ya da süresiz yasağa yol açabilir. Her ceza gerekçesiyle birlikte herkese açık moderasyon kaydına yazılır.</p>
+<p>Moderatörler cezayı olanlara ve daha önce tekrarlanıp tekrarlanmadığına göre seçer. Her ceza gerekçesiyle birlikte herkese açık moderasyon kaydına yazılır; ayrıntılar <a href="/tr/wiki/moderation">Moderasyon</a> sayfasındadır.</p>
 <ul>
 <li><b>Uyarı:</b> oyunu bir sonraki açışında gördüğün bir ileti.</li>
 <li><b>Susturma:</b> belirlenen bir süre boyunca, en çok <b>${b.modBanDays} gün</b>, genel sohbete ve klan sohbetine yazamazsın.</li>
-<li><b>Yasak:</b> belirlenen bir süre için, en çok <b>${b.modBanDays} gün</b>, askıya alınma. Saldıramaz, yükseltemez, sohbet edemez, ad değiştiremez ve baştan başlayamazsın. Otomasyonların çalışmaya devam eder.</li>
-<li><b>Süresiz yasak:</b> elindeki her gezegen, güneş, üs ve kara delik tarafsız olur, klanından ayrılırsın ve hesap kalıcı olarak yasaklanır. E-posta adresi ve cihaz yeni bir hesap açmak için kullanılamaz.</li>
-</ul>
-<p>Moderatörler ayrıca bir sohbet iletisini silebilir, saldırgan bir adı üretilmiş bir <b>Guest-...</b> adına sıfırlayabilir veya otomasyonlarını silebilir; bunu bir cezayla birlikte ya da tek başına yapabilirler.</p>
-<p>Bu kuralları çiğneyen bir oyuncuyu bildirmek için oyuncu kartındaki ya da genel sohbetteki iletilerinden birindeki <b>Bildir</b> düğmesine tıkla.</p>`,
+<li><b>Adı sıfırla:</b> kullanıcı adın üretilmiş bir <b>Guest-...</b> adına dönüşür ve cisimlere verdiğin adlar silinir.</li>
+<li><b>Yasak:</b> belirlenen bir süre için, en çok <b>${b.modBanDays} gün</b>, askıya alınma. Saldıramaz, yükseltemez, sohbet edemez, ad değiştiremez ve baştan başlayamazsın. İmparatorluğun sende kalır ve otomasyonların çalışmaya devam eder.</li>
+<li><b>Oyundan kaldırma:</b> elindeki her gezegen, güneş, üs ve kara delik tarafsız olur, klanından ayrılırsın ve hesap kalıcı olarak yasaklanır. E-posta adresi ve cihaz yeni bir hesap açmak için kullanılamaz.</li>
+</ul>`,
       related: ["moderation", "automation", "command-center", "clans"],
     },
     {

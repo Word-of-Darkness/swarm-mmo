@@ -74,10 +74,12 @@ test.describe("SEO pages", () => {
     expect(res.status()).toBe(200);
     const html = await res.text();
     expect(html).toContain("<h1>Rules</h1>");
-    expect(html).toContain("Treat other players decently");
-    expect(html).toContain("Play the game yourself");
-    for (const penalty of ["Warning:", "Mute:", "Ban:", "Permanent ban:"]) {
-      expect(html).toContain(`<b>${penalty}</b>`);
+    // One rule per report reason, and one penalty per moderator action.
+    for (const entry of [
+      "No cheating or botting:", "No abusive chat:", "No offensive names:", "No griefing:",
+      "Warning:", "Mute:", "Reset name:", "Ban:", "Removal from the game:",
+    ]) {
+      expect(html).toContain(`<b>${entry}</b>`);
     }
 
     // Reachable from the hub and from the Moderation page, in another locale as well.

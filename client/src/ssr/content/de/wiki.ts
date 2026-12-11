@@ -644,37 +644,25 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
       nav: "Regeln",
       title: "Regeln" + SUFFIX,
       description:
-        "Die Regeln von Swarm MMO: Geh anständig mit anderen Spielern um und spiel dein Konto selbst. Strafen sind Verwarnung, Stummschaltung und Sperre.",
+        "Die Regeln von Swarm MMO: kein Cheating oder Bots, kein beleidigender Chat, keine anstössigen Namen, kein Griefing. Strafen von Verwarnung bis Entfernung.",
       heading: "Regeln",
       body: `
-<p>Diese Regeln gelten für den Chat, für alle Namen, die du wählst (dein Benutzername, der Name deines Clans und die Namen, die du Körpern auf der Karte gibst), und für deine Spielweise. Moderatoren setzen sie durch; wie, steht unter <a href="/de/wiki/moderation">Moderation</a>.</p>
-<h2>Geh anständig mit anderen Spielern um</h2>
 <ul>
-<li>Keine Belästigung, persönlichen Beleidigungen oder Drohungen, weder im globalen Chat noch im Clanchat noch sonst irgendwo im Spiel.</li>
-<li>Keine Beleidigungen oder Hassrede, auch keine Angriffe auf Hautfarbe, Herkunft, Nationalität, Religion, Geschlecht, sexuelle Orientierung oder Behinderung.</li>
-<li>Keine sexuellen oder drastischen Inhalte.</li>
-<li>Keine persönlichen Daten anderer veröffentlichen, etwa echter Name, Adresse oder Fotos.</li>
-<li>Kein Spam: dieselbe Nachricht wiederholen, den Chat fluten oder für andere Spiele, Seiten oder Dienste werben.</li>
-<li>Keine anstössigen Namen und kein Ausgeben als Moderator oder Besitzer des Spiels.</li>
+<li><b>Kein Cheating oder Bots:</b> keine Bots, Skripte, Makros, Browser-Erweiterungen oder veränderten Clients, die für dich spielen, und keine Ausnutzung von Fehlern. Die Automatisierungen im Spiel und die <a href="/de/wiki/command-center">Kommandozentrale</a> sind erlaubt.</li>
+<li><b>Kein beleidigender Chat:</b> keine Belästigung, Beleidigungen, Drohungen, Beschimpfungen oder Hassrede, weder im globalen Chat noch im Clanchat.</li>
+<li><b>Kein anstössiger Name:</b> das gilt für deinen Benutzernamen, den Namen deines Clans und die Namen, die du Körpern auf der Karte gibst.</li>
+<li><b>Kein Griefing:</b> anderen Spielern das Spiel absichtlich auf eine Weise verderben, die nicht zum normalen Spiel gehört. Einen Spieler anzugreifen, seine Sonnen zu nehmen und sein Reich auszulöschen gehört zum normalen Spiel.</li>
 </ul>
-<p>Die Planeten eines Spielers anzugreifen, seine Sonnen zu nehmen und sein Reich auszulöschen gehört zum Spiel und verstösst gegen keine Regel.</p>
-<h2>Spiel selbst</h2>
-<ul>
-<li>Keine Bots, Skripte, Makros oder Browser-Erweiterungen, die Befehle senden, klicken oder für dich spielen. Die Automatisierungen im Spiel und die <a href="/de/wiki/command-center">Kommandozentrale</a> sind die einzige erlaubte Automatisierung.</li>
-<li>Keine veränderten Spielclients und keine Verbindung zum Spielserver mit etwas anderem als dem Spiel selbst.</li>
-<li>Keine Ausnutzung von Fehlern. Wenn du einen findest, der einen Vorteil bringt, melde ihn, statt ihn zu nutzen.</li>
-<li>Keine Versuche, die Server des Spiels zu überlasten oder in das Konto eines anderen Spielers einzudringen.</li>
-</ul>
+<p>Um einen Spieler zu melden, der gegen eine davon verstösst, klicke auf <b>Melden</b> auf seiner Spielerkarte oder bei einer seiner Nachrichten im globalen Chat und wähle die Regel als Grund.</p>
 <h2>Strafen</h2>
-<p>Moderatoren wählen die Strafe passend zum Vorfall und danach, ob er sich wiederholt hat. Ein erstes leichtes Vergehen führt meist zu einer Verwarnung. Cheaten, Drohungen und Hassrede können direkt zu einer Sperre oder einer dauerhaften Sperre führen. Jede Strafe kommt mit Begründung ins öffentliche Moderationsprotokoll.</p>
+<p>Moderatoren wählen die Strafe passend zum Vorfall und danach, ob er sich wiederholt hat. Jede Strafe kommt mit Begründung ins öffentliche Moderationsprotokoll; Details stehen unter <a href="/de/wiki/moderation">Moderation</a>.</p>
 <ul>
 <li><b>Verwarnung:</b> eine Meldung, die du beim nächsten Öffnen des Spiels siehst.</li>
 <li><b>Stummschaltung:</b> Du kannst im globalen Chat und im Clanchat nichts schreiben, für eine festgelegte Zeit von bis zu <b>${b.modBanDays} Tagen</b>.</li>
-<li><b>Sperre:</b> eine Suspendierung für eine festgelegte Zeit von bis zu <b>${b.modBanDays} Tagen</b>. Du kannst nicht angreifen, ausbauen, chatten, umbenennen oder neu starten. Deine Automatisierungen laufen weiter.</li>
-<li><b>Dauerhafte Sperre:</b> Jeder Planet, jede Sonne, jede Basis und jedes Schwarze Loch, die du hältst, wird neutral, du verlässt deinen Clan, und das Konto ist für immer gesperrt. Mit der E-Mail-Adresse und dem Gerät lässt sich kein neues Konto erstellen.</li>
-</ul>
-<p>Moderatoren können ausserdem eine Chatnachricht löschen, einen anstössigen Namen auf einen erzeugten <b>Guest-...</b>-Namen zurücksetzen oder deine Automatisierungen löschen, zusätzlich zu einer Strafe oder für sich allein.</p>
-<p>Um einen Spieler zu melden, der gegen diese Regeln verstösst, klicke auf <b>Melden</b> auf seiner Spielerkarte oder bei einer seiner Nachrichten im globalen Chat.</p>`,
+<li><b>Namen zurücksetzen:</b> Dein Benutzername wird zu einem erzeugten <b>Guest-...</b>-Namen, und die Namen, die du Körpern gegeben hast, werden gelöscht.</li>
+<li><b>Sperre:</b> eine Suspendierung für eine festgelegte Zeit von bis zu <b>${b.modBanDays} Tagen</b>. Du kannst nicht angreifen, ausbauen, chatten, umbenennen oder neu starten. Du behältst dein Reich, und deine Automatisierungen laufen weiter.</li>
+<li><b>Entfernung aus dem Spiel:</b> Jeder Planet, jede Sonne, jede Basis und jedes Schwarze Loch, die du hältst, wird neutral, du verlässt deinen Clan, und das Konto ist für immer gesperrt. Mit der E-Mail-Adresse und dem Gerät lässt sich kein neues Konto erstellen.</li>
+</ul>`,
       related: ["moderation", "automation", "command-center", "clans"],
     },
     {

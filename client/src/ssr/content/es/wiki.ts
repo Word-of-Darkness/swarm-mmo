@@ -643,37 +643,25 @@ inicio desde el menú Compartir.</p>
       nav: "Reglas",
       title: "Reglas" + SUFFIX,
       description:
-        "Las reglas de Swarm MMO: trata con respeto a los demás jugadores y juega tu cuenta tú mismo. Las sanciones son advertencia, silencio y veto.",
+        "Las reglas de Swarm MMO: sin trampas ni bots, sin chat abusivo, sin nombres ofensivos, sin acoso a otros jugadores. Las sanciones van de aviso a expulsión.",
       heading: "Reglas",
       body: `
-<p>Estas reglas cubren el chat, todos los nombres que eliges (tu nombre de usuario, el nombre de tu clan y los nombres que pones a los cuerpos del mapa) y tu forma de jugar. Los moderadores las hacen cumplir; <a href="/es/wiki/moderation">Moderación</a> explica cómo.</p>
-<h2>Trata con respeto a los demás jugadores</h2>
 <ul>
-<li>Nada de acoso, insultos personales ni amenazas, en el chat global, en el chat del clan ni en ningún otro sitio del juego.</li>
-<li>Nada de insultos ni discurso de odio, incluidos los ataques por raza, origen étnico, nacionalidad, religión, género, orientación sexual o discapacidad.</li>
-<li>Nada de contenido sexual o explícito.</li>
-<li>No publiques datos personales de otra persona, como su nombre real, su dirección o sus fotos.</li>
-<li>Nada de spam: repetir el mismo mensaje, inundar el chat o anunciar otros juegos, sitios o servicios.</li>
-<li>Nada de nombres ofensivos ni de hacerse pasar por moderador o por el dueño del juego.</li>
+<li><b>Sin trampas ni bots:</b> nada de bots, scripts, macros, extensiones del navegador ni clientes modificados que jueguen por ti, y nada de aprovechar fallos. Las automatizaciones del juego y el <a href="/es/wiki/command-center">Centro de mando</a> están permitidos.</li>
+<li><b>Sin chat abusivo:</b> nada de acoso, insultos, amenazas ni discurso de odio, ni en el chat global ni en el del clan.</li>
+<li><b>Sin nombres ofensivos:</b> vale para tu nombre de usuario, el nombre de tu clan y los nombres que pones a los cuerpos del mapa.</li>
+<li><b>Sin acoso a otros jugadores:</b> estropear el juego a otros jugadores a propósito de formas que no forman parte del juego normal. Atacar a un jugador, quitarle sus soles y borrar su imperio forma parte del juego normal.</li>
 </ul>
-<p>Atacar los planetas de un jugador, quitarle sus soles y borrar su imperio forman parte del juego y no rompen ninguna regla.</p>
-<h2>Juega tú mismo</h2>
-<ul>
-<li>Nada de bots, scripts, macros ni extensiones del navegador que envíen órdenes, hagan clic o jueguen por ti. Las automatizaciones del juego y el <a href="/es/wiki/command-center">Centro de mando</a> son la única automatización permitida.</li>
-<li>Nada de clientes del juego modificados ni de conectarse al servidor del juego con algo que no sea el propio juego.</li>
-<li>Nada de aprovechar fallos. Si encuentras uno que da ventaja, comunícalo en lugar de usarlo.</li>
-<li>Nada de intentos de sobrecargar los servidores del juego ni de entrar en la cuenta de otro jugador.</li>
-</ul>
+<p>Para denunciar a un jugador que incumple una de ellas, pulsa <b>Denunciar</b> en su tarjeta de jugador o en uno de sus mensajes del chat global y elige la regla como motivo.</p>
 <h2>Sanciones</h2>
-<p>Los moderadores eligen la sanción según lo ocurrido y si ya había pasado antes. Una primera falta leve suele recibir una advertencia. Las trampas, las amenazas y el discurso de odio pueden acabar directamente en un veto o en un veto permanente. Cada sanción queda en el registro de moderación público con su motivo.</p>
+<p>Los moderadores eligen la sanción según lo ocurrido y si ya había pasado antes. Cada sanción queda en el registro de moderación público con su motivo; <a href="/es/wiki/moderation">Moderación</a> da los detalles.</p>
 <ul>
 <li><b>Advertencia:</b> un mensaje que ves la próxima vez que abres el juego.</li>
-<li><b>Silencio:</b> no puedes escribir en el chat global ni en el del clan, durante un tiempo fijado de hasta <b>${b.modBanDays} días</b>.</li>
-<li><b>Veto:</b> una suspensión por un tiempo fijado de hasta <b>${b.modBanDays} días</b>. No puedes atacar, mejorar, chatear, cambiar nombres ni empezar de nuevo. Tus automatizaciones siguen funcionando.</li>
-<li><b>Veto permanente:</b> cada planeta, sol, base y agujero negro que tengas pasa a ser neutral, abandonas tu clan y la cuenta queda vetada para siempre. Con la dirección de correo y el dispositivo no se puede crear una cuenta nueva.</li>
-</ul>
-<p>Los moderadores también pueden borrar un mensaje del chat, restablecer un nombre ofensivo a un nombre generado <b>Guest-...</b> o borrar tus automatizaciones, junto con una sanción o por separado.</p>
-<p>Para denunciar a un jugador que incumple estas reglas, pulsa <b>Denunciar</b> en su tarjeta de jugador o en uno de sus mensajes del chat global.</p>`,
+<li><b>Silenciar:</b> no puedes escribir en el chat global ni en el del clan, durante un tiempo fijado de hasta <b>${b.modBanDays} días</b>.</li>
+<li><b>Restablecer nombre:</b> tu nombre de usuario pasa a ser un nombre generado <b>Guest-...</b> y se borran los nombres que pusiste a cuerpos.</li>
+<li><b>Vetar:</b> una suspensión por un tiempo fijado de hasta <b>${b.modBanDays} días</b>. No puedes atacar, mejorar, chatear, cambiar nombres ni empezar de nuevo. Conservas tu imperio y tus automatizaciones siguen funcionando.</li>
+<li><b>Expulsión del juego:</b> cada planeta, sol, base y agujero negro que tengas pasa a ser neutral, abandonas tu clan y la cuenta queda vetada para siempre. Con la dirección de correo y el dispositivo no se puede crear una cuenta nueva.</li>
+</ul>`,
       related: ["moderation", "automation", "command-center", "clans"],
     },
     {

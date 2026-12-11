@@ -638,37 +638,25 @@ your finger, the dial locking onto a mark, and a send.</p>
     nav: "Rules",
     title: "Rules" + SUFFIX,
     description:
-      "The rules of Swarm MMO: treat other players decently and play your account yourself. The penalties are warnings, mutes, bans and permanent bans.",
+      "The rules of Swarm MMO: no cheating or botting, abusive chat, offensive names or griefing. The penalties are warnings, mutes, bans and removal.",
     heading: "Rules",
     body: `
-<p>These rules cover chat, every name you choose (your username, your clan's name and the names you give to bodies on the map) and how you play. Moderators enforce them; <a href="/wiki/moderation">Moderation</a> says how.</p>
-<h2>Treat other players decently</h2>
 <ul>
-<li>No harassment, personal insults or threats, in global chat, clan chat or anywhere else in the game.</li>
-<li>No slurs or hate speech, including attacks on someone's race, ethnicity, nationality, religion, gender, sexual orientation or disability.</li>
-<li>No sexual or graphic content.</li>
-<li>No posting another person's personal details, such as their real name, address or photos.</li>
-<li>No spam: repeating the same message, flooding chat, or advertising other games, sites or services.</li>
-<li>No offensive names, and no posing as a moderator or the game owner.</li>
+<li><b>No cheating or botting:</b> no bots, scripts, macros, browser extensions or modified clients that play for you, and no exploiting bugs. The in-game automations and the <a href="/wiki/command-center">Command Center</a> are allowed.</li>
+<li><b>No abusive chat:</b> no harassment, insults, threats, slurs or hate speech, in global or clan chat.</li>
+<li><b>No offensive names:</b> this covers your username, your clan's name and the names you give to bodies on the map.</li>
+<li><b>No griefing:</b> deliberately spoiling the game for other players in ways that are not part of normal play. Attacking a player, taking their suns and wiping out their empire is normal play.</li>
 </ul>
-<p>Attacking a player's planets, taking their suns and wiping out their empire are part of the game and break no rule.</p>
-<h2>Play the game yourself</h2>
-<ul>
-<li>No bots, scripts, macros or browser extensions that send commands, click or play for you. The in-game automations and the <a href="/wiki/command-center">Command Center</a> are the only automation allowed.</li>
-<li>No modified game clients, and no connecting to the game server with anything other than the game itself.</li>
-<li>No exploiting bugs. If you find one that gives an advantage, report it instead of using it.</li>
-<li>No attempts to overload the game's servers or to get into another player's account.</li>
-</ul>
+<p>To report a player who breaks one, click <b>Report</b> on their player card or on one of their messages in global chat, and pick the rule as the reason.</p>
 <h2>Penalties</h2>
-<p>Moderators choose the penalty to fit what happened and whether it has happened before. A first minor offence usually gets a warning. Cheating, threats and hate speech can go straight to a ban or a permanent ban. Every penalty goes into the public moderation log with its reason.</p>
+<p>Moderators choose the penalty to fit what happened and whether it has happened before. Every penalty goes into the public moderation log with its reason; <a href="/wiki/moderation">Moderation</a> has the details.</p>
 <ul>
 <li><b>Warning:</b> a message you see the next time you open the game.</li>
 <li><b>Mute:</b> you cannot post in global or clan chat, for a set time of up to <b>${b.modBanDays} days</b>.</li>
-<li><b>Ban:</b> a suspension for a set time of up to <b>${b.modBanDays} days</b>. You cannot attack, upgrade, chat, rename or restart. Your automations keep running.</li>
-<li><b>Permanent ban:</b> every planet, sun, base and black hole you hold goes neutral, you leave your clan, and the account is banned for good. Its email address and device cannot be used for a new account.</li>
-</ul>
-<p>Moderators can also delete a chat message, reset an offensive name to a generated <b>Guest-...</b> name, or delete your automations, alongside a penalty or on their own.</p>
-<p>To report a player who breaks these rules, click <b>Report</b> on their player card or on one of their messages in global chat.</p>`,
+<li><b>Reset name:</b> your username becomes a generated <b>Guest-...</b> name and the names you gave to bodies are cleared.</li>
+<li><b>Ban:</b> a suspension for a set time of up to <b>${b.modBanDays} days</b>. You cannot attack, upgrade, chat, rename or restart. You keep your empire and your automations keep running.</li>
+<li><b>Removal from the game:</b> every planet, sun, base and black hole you hold goes neutral, you leave your clan, and the account is banned for good. Its email address and device cannot be used for a new account.</li>
+</ul>`,
     related: ["moderation", "automation", "command-center", "clans"],
   },
   {
