@@ -39,6 +39,18 @@ export const PATCH_NOTES: PatchNote[] = [
     },
   },
   {
+    at: "2026-12-10T08:49:24.000Z",
+    text: {
+      en: "Smoother map when zoomed in on an area with thousands of swarms in flight. Since the redraw, busy views could drop to 15 to 25 frames per second.",
+      de: "Flüssigere Karte beim Hineinzoomen in Gebiete mit Tausenden fliegenden Schwärmen. Seit der Neuzeichnung konnten belebte Ansichten auf 15 bis 25 Bilder pro Sekunde fallen.",
+      es: "Mapa más fluido al acercar el zoom a zonas con miles de enjambres en vuelo. Desde el redibujado, las vistas concurridas podían bajar a 15 a 25 fotogramas por segundo.",
+      fr: "Carte plus fluide en zoomant sur une zone où des milliers d'essaims sont en vol. Depuis le redessin, les vues chargées pouvaient tomber à 15 à 25 images par seconde.",
+      tr: "Binlerce sürünün uçtuğu bir bölgeye yakınlaştırıldığında harita daha akıcı. Yeniden çizimden beri kalabalık görünümler saniyede 15 ila 25 kareye düşebiliyordu.",
+      ru: "Карта плавнее при приближении к области, где летят тысячи роёв. После перерисовки загруженные участки могли проседать до 15–25 кадров в секунду.",
+      zh: "放大到有数千个蜂群飞行的区域时，地图更流畅。自地图重绘以来，繁忙区域的帧率可能降到每秒 15 到 25 帧。",
+    },
+  },
+  {
     at: "2026-12-09T09:34:54.000Z",
     text: {
       en: "The map is redrawn. A planet shows its level as a ring of ten segments outside the rim, and the level number is gone. Suns have rays, black holes have rings falling inward, meteorites are rocks with their hour shown as twelve segments, and bases are built from simple blocks with a row of slot squares. The Default, Strategic and Logistics map modes are replaced by one map, and relation colours are now the Colour the map by relation option in the Account panel. New Incoming and Idle buttons jump to bodies under attack and to planets with nothing to do. A body under attack shows a countdown ring until the swarm lands, at every zoom. Nothing on the map blinks any more, and selection is a cyan ring.",
