@@ -1,4 +1,4 @@
-// The patch notes: one entry per player-visible change, timestamped, in all six locales.
+﻿// The patch notes: one entry per player-visible change, timestamped, in all six locales.
 //
 // Deliberately not a content/<locale>/ file. numbers.test.ts globs content/<locale>/*.ts and
 // flags hand-typed figures that look like balance constants — correctly so for the wiki, since
@@ -26,6 +26,18 @@ export interface PatchNote {
 
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    at: "2026-12-11T10:38:10.000Z",
+    text: {
+      en: "The wiki has a Rules page: no cheating or botting, no abusive chat, no offensive names and no griefing, the same four reasons the Report form offers. It also lists the penalties moderators give: warnings, mutes and bans of up to 30 days, name resets, and removal from the game.",
+      de: "Das Wiki hat eine Seite mit den Regeln: kein Cheating oder Bots, kein beleidigender Chat, keine anstössigen Namen und kein Griefing, dieselben vier Gründe wie im Meldeformular. Dort stehen auch die Strafen der Moderatoren: Verwarnungen, Stummschaltungen und Sperren bis zu 30 Tagen, Namen zurücksetzen und Entfernung aus dem Spiel.",
+      es: "La wiki tiene una página de Reglas: sin trampas ni bots, sin chat abusivo, sin nombres ofensivos y sin acoso a otros jugadores, los mismos cuatro motivos que ofrece el formulario de denuncia. También enumera las sanciones de los moderadores: advertencias, silencios y vetos de hasta 30 días, restablecer el nombre y la expulsión del juego.",
+      fr: "Le wiki a une page Règles : pas de triche ni de bots, pas de chat abusif, pas de nom offensant et pas de harcèlement (griefing), les quatre mêmes motifs que propose le formulaire de signalement. Elle liste aussi les sanctions des modérateurs : avertissements, mutismes et bannissements jusqu'à 30 jours, réinitialisation du nom et retrait du jeu.",
+      tr: "Vikide bir Kurallar sayfası var: hile veya bot yok, küfürlü sohbet yok, saldırgan ad yok ve rahatsız etme (griefing) yok; Şikâyet formunun sunduğu aynı dört neden. Sayfa moderatörlerin verdiği cezaları da listeler: uyarılar, 30 güne kadar susturma ve yasaklar, adı sıfırlama ve oyundan kaldırma.",
+      ru: "В вики появилась страница «Правила»: без читерства и ботов, без оскорблений в чате, без неприемлемых имён и без гриферства, те же четыре причины, что предлагает форма жалобы. Там же перечислены наказания от модераторов: предупреждения, заглушения и баны до 30 дней, сброс имени и удаление из игры.",
+      zh: "百科新增了规则页面：禁止作弊或脚本、禁止辱骂性聊天、禁止冒犯性名字、禁止恶意破坏，与举报表单提供的四个理由一致。页面还列出了管理员的处罚：警告、最长 30 天的禁言和封禁、重置名字，以及移出游戏。",
+    },
+  },
   {
     at: "2026-12-10T08:49:24.000Z",
     text: {
