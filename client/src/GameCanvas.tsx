@@ -5690,7 +5690,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         if (targetBhGalaxyId !== null) {
           if (keys.has(" ")) {
             // Quick SPACE-drag uses the default (one megaprobe) threshold; use the
-            // radial menu's Auto dial to pick a custom one.
+            // radial menu's Repeat mode to pick a custom one.
             // Raised to the crossing floor when the relay leaves its galaxy: below it the
             // sun would drain into a border that converts the payload to zero, forever.
             // No range at all means the target galaxy takes nothing, so there is no relay
@@ -5760,7 +5760,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
         // source has 0 super-probes (the automation fires once probes build up).
         if (keys.has(" ")) {
           // At the floor, not the probe-scale default: see `quickAutomationThreshold`. The
-          // Auto dial is where a larger bank is picked.
+          // Repeat mode is where a larger bank is picked.
           const srcGalaxy = conn.db.sun2.sun_id.find(drag.sourceSunId)?.galaxyId;
           const tgtGalaxy = conn.db.sun2.sun_id.find(targetSunId)?.galaxyId;
           const range = srcGalaxy === undefined || tgtGalaxy === undefined ? null : relayThresholdRange(
@@ -5876,7 +5876,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // If SPACE is held, set attack automation instead of launching
           if (keys.has(" ")) {
             // Quick SPACE-drag setup uses the default threshold; use the radial
-            // menu's Auto dial to pick a custom one.
+            // menu's Repeat mode to pick a custom one.
             // Clamped into the range `set_attack_automation` enforces rather than
             // trusting the literal to sit inside it, which is only true today because
             // both constants happen to be 100/10,000.
@@ -5949,7 +5949,7 @@ const GameCanvas = forwardRef<GameCanvasHandle, Props>(function GameCanvas({ con
           // If SPACE is held, set planet→sun attack automation instead of launching.
           if (keys.has(" ")) {
             // Quick SPACE-drag setup uses the default threshold; use the radial
-            // menu's Auto dial to pick a custom one.
+            // menu's Repeat mode to pick a custom one.
             // Raised to the crossing floor when the relay leaves its galaxy: below it the
             // planet would drain into a border that converts the payload to zero, forever.
             const srcGalaxyId = conn.db.planet.planetId.find(drag.sourcePlanetId)?.galaxyId;
