@@ -639,6 +639,45 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
       related: ["controls", "attacking", "black-holes", "clans"],
     },
     {
+      page: "rules",
+      slug: "rules",
+      nav: "Regeln",
+      title: "Regeln" + SUFFIX,
+      description:
+        "Die Regeln von Swarm MMO: Geh anständig mit anderen Spielern um und spiel dein Konto selbst. Strafen sind Verwarnung, Stummschaltung und Sperre.",
+      heading: "Regeln",
+      body: `
+<p>Diese Regeln gelten für den Chat, für alle Namen, die du wählst (dein Benutzername, der Name deines Clans und die Namen, die du Körpern auf der Karte gibst), und für deine Spielweise. Moderatoren setzen sie durch; wie, steht unter <a href="/de/wiki/moderation">Moderation</a>.</p>
+<h2>Geh anständig mit anderen Spielern um</h2>
+<ul>
+<li>Keine Belästigung, persönlichen Beleidigungen oder Drohungen, weder im globalen Chat noch im Clanchat noch sonst irgendwo im Spiel.</li>
+<li>Keine Beleidigungen oder Hassrede, auch keine Angriffe auf Hautfarbe, Herkunft, Nationalität, Religion, Geschlecht, sexuelle Orientierung oder Behinderung.</li>
+<li>Keine sexuellen oder drastischen Inhalte.</li>
+<li>Keine persönlichen Daten anderer veröffentlichen, etwa echter Name, Adresse oder Fotos.</li>
+<li>Kein Spam: dieselbe Nachricht wiederholen, den Chat fluten oder für andere Spiele, Seiten oder Dienste werben.</li>
+<li>Keine anstössigen Namen und kein Ausgeben als Moderator oder Besitzer des Spiels.</li>
+</ul>
+<p>Die Planeten eines Spielers anzugreifen, seine Sonnen zu nehmen und sein Reich auszulöschen gehört zum Spiel und verstösst gegen keine Regel.</p>
+<h2>Spiel selbst</h2>
+<ul>
+<li>Keine Bots, Skripte, Makros oder Browser-Erweiterungen, die Befehle senden, klicken oder für dich spielen. Die Automatisierungen im Spiel und die <a href="/de/wiki/command-center">Kommandozentrale</a> sind die einzige erlaubte Automatisierung.</li>
+<li>Keine veränderten Spielclients und keine Verbindung zum Spielserver mit etwas anderem als dem Spiel selbst.</li>
+<li>Keine Ausnutzung von Fehlern. Wenn du einen findest, der einen Vorteil bringt, melde ihn, statt ihn zu nutzen.</li>
+<li>Keine Versuche, die Server des Spiels zu überlasten oder in das Konto eines anderen Spielers einzudringen.</li>
+</ul>
+<h2>Strafen</h2>
+<p>Moderatoren wählen die Strafe passend zum Vorfall und danach, ob er sich wiederholt hat. Ein erstes leichtes Vergehen führt meist zu einer Verwarnung. Cheaten, Drohungen und Hassrede können direkt zu einer Sperre oder einer dauerhaften Sperre führen. Jede Strafe kommt mit Begründung ins öffentliche Moderationsprotokoll.</p>
+<ul>
+<li><b>Verwarnung:</b> eine Meldung, die du beim nächsten Öffnen des Spiels siehst.</li>
+<li><b>Stummschaltung:</b> Du kannst im globalen Chat und im Clanchat nichts schreiben, für eine festgelegte Zeit von bis zu <b>${b.modBanDays} Tagen</b>.</li>
+<li><b>Sperre:</b> eine Suspendierung für eine festgelegte Zeit von bis zu <b>${b.modBanDays} Tagen</b>. Du kannst nicht angreifen, ausbauen, chatten, umbenennen oder neu starten. Deine Automatisierungen laufen weiter.</li>
+<li><b>Dauerhafte Sperre:</b> Jeder Planet, jede Sonne, jede Basis und jedes Schwarze Loch, die du hältst, wird neutral, du verlässt deinen Clan, und das Konto ist für immer gesperrt. Mit der E-Mail-Adresse und dem Gerät lässt sich kein neues Konto erstellen.</li>
+</ul>
+<p>Moderatoren können ausserdem eine Chatnachricht löschen, einen anstössigen Namen auf einen erzeugten <b>Guest-...</b>-Namen zurücksetzen oder deine Automatisierungen löschen, zusätzlich zu einer Strafe oder für sich allein.</p>
+<p>Um einen Spieler zu melden, der gegen diese Regeln verstösst, klicke auf <b>Melden</b> auf seiner Spielerkarte oder bei einer seiner Nachrichten im globalen Chat.</p>`,
+      related: ["moderation", "automation", "command-center", "clans"],
+    },
+    {
       page: "moderation",
       slug: "moderation",
       nav: "Moderation",
@@ -673,7 +712,7 @@ Teilen-Menü zum Startbildschirm hinzufügt.</p>
 <p>Jede Aktion wird im Moderationsprotokoll festgehalten, das alle Spieler lesen können. Auch Sperren sind öffentlich: Die Karte eines gesperrten Spielers weist darauf hin. Entzieht der Besitzer einem Moderator die Rolle, werden die Sperren und Stummschaltungen aufgehoben, die dieser Moderator allein verhängt hat.</p>
 <h2>Wenn du gesperrt bist</h2>
 <p>Ein gesperrter Spieler sieht einen Bildschirm mit dem Grund und dem Zeitpunkt, an dem die Sperre endet, oder dem Hinweis, dass sie dauerhaft ist.</p>`,
-      related: ["controls", "automation", "clans", "notifications"],
+      related: ["rules", "controls", "automation", "clans", "notifications"],
     },
     {
       page: "cosmetics",

@@ -1,4 +1,4 @@
-// The patch notes: one entry per player-visible change, timestamped, in all six locales.
+﻿// The patch notes: one entry per player-visible change, timestamped, in all six locales.
 //
 // Deliberately not a content/<locale>/ file. numbers.test.ts globs content/<locale>/*.ts and
 // flags hand-typed figures that look like balance constants — correctly so for the wiki, since
@@ -26,6 +26,18 @@ export interface PatchNote {
 
 // Newest first: prepend a new entry at the top, with `at` set to the current UTC time.
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    at: "2026-12-11T10:38:10.000Z",
+    text: {
+      en: "The wiki has a Rules page. Treat other players decently, and play the game yourself: no bots, scripts, macros, modified clients or bug exploits. It also lists the penalties moderators give: warnings, mutes and bans of up to 30 days, and permanent bans.",
+      de: "Das Wiki hat eine Seite mit den Regeln. Behandle andere Spieler anständig und spiel selbst: keine Bots, Skripte, Makros, veränderten Clients oder ausgenutzten Fehler. Dort stehen auch die Strafen, die Moderatoren verhängen: Verwarnungen, Stummschaltungen und Sperren bis zu 30 Tagen sowie dauerhafte Sperren.",
+      es: "La wiki tiene una página de Reglas. Trata a los demás jugadores con respeto y juega tú mismo: nada de bots, scripts, macros, clientes modificados ni aprovechar errores. También enumera las sanciones que aplican los moderadores: avisos, silencios y bloqueos de hasta 30 días, y bloqueos permanentes.",
+      fr: "Le wiki a une page Règles. Respectez les autres joueurs et jouez vous-même : pas de bots, de scripts, de macros, de clients modifiés ni d'exploitation de bugs. Elle liste aussi les sanctions des modérateurs : avertissements, mises en sourdine et bannissements jusqu'à 30 jours, et bannissements définitifs.",
+      tr: "Vikide artık bir Kurallar sayfası var. Diğer oyunculara düzgün davran ve oyunu kendin oyna: bot, betik, makro, değiştirilmiş istemci ya da hata istismarı yok. Sayfa moderatörlerin verdiği cezaları da listeler: uyarılar, 30 güne kadar susturma ve yasaklar, ve kalıcı yasaklar.",
+      ru: "В вики появилась страница «Правила». Относитесь к другим игрокам достойно и играйте сами: никаких ботов, скриптов, макросов, изменённых клиентов и использования ошибок. Там же перечислены наказания от модераторов: предупреждения, заглушения и блокировки до 30 дней, а также вечные блокировки.",
+      zh: "百科新增了规则页面。善待其他玩家，并亲自玩游戏：不得使用机器人、脚本、宏、修改过的客户端，也不得利用漏洞。页面还列出了版主的处罚：警告、最长 30 天的禁言和封禁，以及永久封禁。",
+    },
+  },
   {
     at: "2026-12-09T09:34:54.000Z",
     text: {

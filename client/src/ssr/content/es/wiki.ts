@@ -638,6 +638,45 @@ inicio desde el menú Compartir.</p>
       related: ["controls", "attacking", "black-holes", "clans"],
     },
     {
+      page: "rules",
+      slug: "rules",
+      nav: "Reglas",
+      title: "Reglas" + SUFFIX,
+      description:
+        "Las reglas de Swarm MMO: trata con respeto a los demás jugadores y juega tu cuenta tú mismo. Las sanciones son advertencia, silencio y veto.",
+      heading: "Reglas",
+      body: `
+<p>Estas reglas cubren el chat, todos los nombres que eliges (tu nombre de usuario, el nombre de tu clan y los nombres que pones a los cuerpos del mapa) y tu forma de jugar. Los moderadores las hacen cumplir; <a href="/es/wiki/moderation">Moderación</a> explica cómo.</p>
+<h2>Trata con respeto a los demás jugadores</h2>
+<ul>
+<li>Nada de acoso, insultos personales ni amenazas, en el chat global, en el chat del clan ni en ningún otro sitio del juego.</li>
+<li>Nada de insultos ni discurso de odio, incluidos los ataques por raza, origen étnico, nacionalidad, religión, género, orientación sexual o discapacidad.</li>
+<li>Nada de contenido sexual o explícito.</li>
+<li>No publiques datos personales de otra persona, como su nombre real, su dirección o sus fotos.</li>
+<li>Nada de spam: repetir el mismo mensaje, inundar el chat o anunciar otros juegos, sitios o servicios.</li>
+<li>Nada de nombres ofensivos ni de hacerse pasar por moderador o por el dueño del juego.</li>
+</ul>
+<p>Atacar los planetas de un jugador, quitarle sus soles y borrar su imperio forman parte del juego y no rompen ninguna regla.</p>
+<h2>Juega tú mismo</h2>
+<ul>
+<li>Nada de bots, scripts, macros ni extensiones del navegador que envíen órdenes, hagan clic o jueguen por ti. Las automatizaciones del juego y el <a href="/es/wiki/command-center">Centro de mando</a> son la única automatización permitida.</li>
+<li>Nada de clientes del juego modificados ni de conectarse al servidor del juego con algo que no sea el propio juego.</li>
+<li>Nada de aprovechar fallos. Si encuentras uno que da ventaja, comunícalo en lugar de usarlo.</li>
+<li>Nada de intentos de sobrecargar los servidores del juego ni de entrar en la cuenta de otro jugador.</li>
+</ul>
+<h2>Sanciones</h2>
+<p>Los moderadores eligen la sanción según lo ocurrido y si ya había pasado antes. Una primera falta leve suele recibir una advertencia. Las trampas, las amenazas y el discurso de odio pueden acabar directamente en un veto o en un veto permanente. Cada sanción queda en el registro de moderación público con su motivo.</p>
+<ul>
+<li><b>Advertencia:</b> un mensaje que ves la próxima vez que abres el juego.</li>
+<li><b>Silencio:</b> no puedes escribir en el chat global ni en el del clan, durante un tiempo fijado de hasta <b>${b.modBanDays} días</b>.</li>
+<li><b>Veto:</b> una suspensión por un tiempo fijado de hasta <b>${b.modBanDays} días</b>. No puedes atacar, mejorar, chatear, cambiar nombres ni empezar de nuevo. Tus automatizaciones siguen funcionando.</li>
+<li><b>Veto permanente:</b> cada planeta, sol, base y agujero negro que tengas pasa a ser neutral, abandonas tu clan y la cuenta queda vetada para siempre. Con la dirección de correo y el dispositivo no se puede crear una cuenta nueva.</li>
+</ul>
+<p>Los moderadores también pueden borrar un mensaje del chat, restablecer un nombre ofensivo a un nombre generado <b>Guest-...</b> o borrar tus automatizaciones, junto con una sanción o por separado.</p>
+<p>Para denunciar a un jugador que incumple estas reglas, pulsa <b>Denunciar</b> en su tarjeta de jugador o en uno de sus mensajes del chat global.</p>`,
+      related: ["moderation", "automation", "command-center", "clans"],
+    },
+    {
       page: "moderation",
       slug: "moderation",
       nav: "Moderación",
@@ -672,7 +711,7 @@ inicio desde el menú Compartir.</p>
 <p>Cada acción queda anotada en el registro de moderación, que puede leer cualquier jugador. Los vetos también son públicos: la tarjeta de un jugador vetado lo indica. Si el dueño retira el rol a un moderador, se levantan los vetos y silencios que ese moderador impuso solo.</p>
 <h2>Si te vetan</h2>
 <p>Un jugador vetado ve una pantalla con el motivo y la hora en que termina el veto, o con la indicación de que es permanente.</p>`,
-      related: ["controls", "automation", "clans", "notifications"],
+      related: ["rules", "controls", "automation", "clans", "notifications"],
     },
     {
       page: "cosmetics",
